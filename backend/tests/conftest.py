@@ -5,6 +5,7 @@ from dataclasses import replace
 from datetime import date
 
 import pytest
+import yfinance
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session, sessionmaker
@@ -42,6 +43,24 @@ engine = create_engine(
     poolclass=StaticPool,
 )
 TestingSessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
+
+
+@pytest.fixture(autouse=True)
+def yfinance_unreachable(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Make every yfinance fetch fail, so no test reaches Yahoo by accident.
+
+    Tracking (the Yahoo Coverage adapter) fetches more than a test may mock:
+    a new ticker's currency, a ticker's history repair. Those fetches fail
+    here like an outage would, and tracking reports them instead of raising.
+    A test that mocks a fetch (`patch(".._service.fetch_from_yfinance")`,
+    `patch(".._service.yf.Ticker")`) still gets its mock.
+    """
+
+    def unreachable(*args, **kwargs):
+        raise ConnectionError("Tests don't reach Yahoo: mock the yfinance call")
+
+    monkeypatch.setattr(yfinance, "Ticker", unreachable)
+    monkeypatch.setattr(yfinance, "download", unreachable)
 
 
 @pytest.fixture(autouse=True)
