@@ -18,7 +18,6 @@ from sqlalchemy.orm import Session
 from asistrader import market_data
 from asistrader.market_data import Quotes
 from asistrader.models.db import Strategy, SweepResultCache
-from asistrader.services.market_data_service import get_data_bounds, get_market_data
 
 from .candidate_sweep import (
     Candidate,
@@ -132,7 +131,7 @@ def draft_trade(db: Session, strategy: Strategy, overrides: dict) -> dict:
     if engine is None:
         return fail(f"Unknown strategy engine '{engine_id}'.")
 
-    _, last_bar = get_data_bounds(db, ticker)
+    last_bar = market_data.bars(db).get_bounds([ticker])[ticker.upper()].latest
     if last_bar is None:
         return fail(f"No market data for {ticker}.")
 
@@ -216,7 +215,7 @@ def _apply_live_price(payload: dict, quotes: Quotes) -> dict:
 
 
 def _compute(db, ticker, sweep_cfg, rec_cfg, side, order_type, breakeven, last_bar) -> dict:
-    rows = get_market_data(db, ticker)
+    rows = market_data.bars(db).get_bars([ticker])[ticker.upper()]
     bars = [
         r for r in rows
         if None not in (r.open, r.high, r.low, r.close)
@@ -368,7 +367,7 @@ def _resolve_dm(
 
 
 def _compute_dm(db, ticker, cfg: CandidateSweepConfig, rec_cfg, side, order_type, breakeven, last_bar) -> dict:
-    rows = get_market_data(db, ticker)
+    rows = market_data.bars(db).get_bars([ticker])[ticker.upper()]
     bars = [r for r in rows if None not in (r.open, r.high, r.low, r.close)]
     base = {
         "breakeven_win_rate": breakeven,

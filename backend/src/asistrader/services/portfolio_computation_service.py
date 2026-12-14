@@ -33,21 +33,21 @@ The summary subtotals Holdings per Asset Class.
 """
 
 from collections import defaultdict
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from datetime import date
 from decimal import Decimal
 
 from sqlalchemy.orm import Session
 
+from asistrader import market_data
+from asistrader.market_data import FxRateTable
 from asistrader.models.db import (
     AssetClass,
     InstrumentType,
-    MarketData,
     Portfolio,
     PortfolioTransaction,
     Ticker,
-    TickerSplit,
     TransactionKind,
 )
 from asistrader.services import fund_service, fx_service
@@ -165,12 +165,12 @@ class SummaryFigures:
 
 
 def _to_portfolio_currency(
-    db: Session, amount: float, from_ccy: str, to_ccy: str, on_date: date
+    rates: FxRateTable, amount: float, from_ccy: str, to_ccy: str, on_date: date
 ) -> float:
     """Convert a Transaction's amount at the stored rate for its date (within
-    fx_service's fallback window)."""
+    the FX port's fallback window)."""
     try:
-        return fx_service.convert(db, amount, from_ccy, to_ccy, on_date)
+        return rates.convert(amount, from_ccy, to_ccy, on_date)
     except fx_service.FxRateUnavailable as e:
         raise PortfolioFxUnavailableError(
             f"No {from_ccy}→{to_ccy} FX rate for {on_date.isoformat()}; "
@@ -179,7 +179,7 @@ def _to_portfolio_currency(
 
 
 def _transaction_amount(
-    db: Session,
+    rates: FxRateTable,
     tx: PortfolioTransaction,
     native_amount: float,
     instrument_ccy: str,
@@ -189,7 +189,7 @@ def _transaction_amount(
     if tx.fx_rate is not None:
         return native_amount * float(tx.fx_rate)
     return _to_portfolio_currency(
-        db, native_amount, instrument_ccy, portfolio_ccy, tx.date
+        rates, native_amount, instrument_ccy, portfolio_ccy, tx.date
     )
 
 
@@ -231,25 +231,18 @@ class _SplitFactors:
     the split events dated after it."""
 
     def __init__(self, db: Session, symbols: set[str]) -> None:
-        self._splits: dict[str, list[tuple[date, Decimal]]] = defaultdict(list)
-        rows = (
-            db.query(TickerSplit.ticker, TickerSplit.date, TickerSplit.ratio)
-            .filter(TickerSplit.ticker.in_(symbols))
-            .all()
-        )
-        for symbol, day, ratio in rows:
-            self._splits[symbol].append((day, Decimal(ratio)))
+        self._splits = market_data.splits(db).get_splits(sorted(symbols))
 
     def at(self, symbol: str, on_date: date) -> Decimal:
         factor = Decimal(1)
-        for day, ratio in self._splits.get(symbol, ()):
-            if day > on_date:
-                factor *= ratio
+        for split in self._splits.get(symbol.upper(), ()):
+            if split.date > on_date:
+                factor *= split.ratio
         return factor
 
 
 def _apply(
-    db: Session,
+    rates: FxRateTable,
     ledger: Ledger,
     tx: PortfolioTransaction,
     ccy: str | None,
@@ -264,7 +257,7 @@ def _apply(
     units = Decimal(tx.units) * factor
     if tx.kind == TransactionKind.BUY.value:
         native_cost = float(Decimal(tx.units) * Decimal(tx.price) + Decimal(tx.fees or 0))
-        cost = _transaction_amount(db, tx, native_cost, ccy, ledger.currency)
+        cost = _transaction_amount(rates, tx, native_cost, ccy, ledger.currency)
         ledger.lots[tx.ticker].append(
             Lot(ticker=tx.ticker, date=tx.date, units=units, cost=cost)
         )
@@ -272,12 +265,27 @@ def _apply(
     elif tx.kind == TransactionKind.SELL.value:
         consumed_cost = _consume_fifo(ledger.lots[tx.ticker], units, factor, tx)
         native_proceeds = float(Decimal(tx.units) * Decimal(tx.price) - Decimal(tx.fees or 0))
-        proceeds = _transaction_amount(db, tx, native_proceeds, ccy, ledger.currency)
+        proceeds = _transaction_amount(rates, tx, native_proceeds, ccy, ledger.currency)
         ledger.realized_gain += proceeds - consumed_cost
         ledger.cash_flows.append((tx.date, proceeds))
     else:
         raise PortfolioReplayError(f"Unsupported Transaction kind: {tx.kind}")
     ledger.last_price[tx.ticker] = (tx.date, float(Decimal(tx.price) / factor))
+
+
+def _transaction_rates(
+    db: Session,
+    portfolio: Portfolio,
+    transactions: list[PortfolioTransaction],
+    currencies: dict[str, str | None],
+) -> FxRateTable:
+    """One FX rate table for every Transaction's conversion: its instruments'
+    currencies and the Portfolio's, over the Transactions' dates."""
+    if not transactions:
+        return FxRateTable(start=date.today(), end=date.today())
+    days = [tx.date for tx in transactions]
+    wanted = {portfolio.currency} | {c for c in currencies.values() if c}
+    return market_data.fx(db).rate_table(sorted(wanted), min(days), max(days))
 
 
 def transactions_of(db: Session, portfolio_id: int) -> list[PortfolioTransaction]:
@@ -288,6 +296,16 @@ def transactions_of(db: Session, portfolio_id: int) -> list[PortfolioTransaction
         .order_by(PortfolioTransaction.date, PortfolioTransaction.id)
         .all()
     )
+
+
+def instruments_of(db: Session, portfolio_id: int) -> set[str]:
+    """Every ticker a Portfolio's Transactions have touched."""
+    return {
+        symbol
+        for (symbol,) in db.query(PortfolioTransaction.ticker)
+        .filter(PortfolioTransaction.portfolio_id == portfolio_id)
+        .distinct()
+    }
 
 
 def replay(
@@ -311,6 +329,7 @@ def replay(
     )
 
     factors = _SplitFactors(db, symbols)
+    rates = _transaction_rates(db, portfolio, transactions, currencies)
     ledger = Ledger(currency=portfolio.currency)
     replayed_date: date | None = None
     for tx in transactions:
@@ -318,7 +337,7 @@ def replay(
             on_new_date(tx.date, ledger)
             replayed_date = tx.date
         try:
-            _apply(db, ledger, tx, currencies.get(tx.ticker), factors)
+            _apply(rates, ledger, tx, currencies.get(tx.ticker), factors)
         except PortfolioReplayError as e:
             e.transaction = tx
             raise
@@ -383,30 +402,31 @@ class Valuation:
     (so a market holiday carries it forward); before its first stored close,
     at its latest Transaction price (split-adjusted, from the Ledger). Money
     is converted into the Portfolio currency at the day's FX rate: the latest
-    stored rate on or before it, however old. Closes and rates are read from
-    the database once per instrument / currency, up to `end`.
+    stored rate on or before it, however old. The raw closes of `symbols`
+    (every instrument it will be asked to price) are read in one market-data
+    read, up to `end`; rates once per currency.
     """
 
-    def __init__(self, db: Session, currency: str, end: date) -> None:
+    def __init__(self, db: Session, currency: str, end: date, symbols: Iterable[str]) -> None:
         self._db = db
         self._currency = currency
         self._end = end
         self._closes: dict[str, CarriedSeries] = {}
+        self._load_closes(symbols)
         self._rates = fx_service.RateTable(db, end)
+
+    def _load_closes(self, symbols: Iterable[str]) -> None:
+        wanted = sorted(set(symbols) - self._closes.keys())
+        if not wanted:
+            return
+        closes = market_data.bars(self._db).get_closes(wanted, end=self._end)
+        for symbol in wanted:
+            self._closes[symbol] = CarriedSeries(closes[symbol.upper()].raw())
 
     def _close_series(self, symbol: str) -> CarriedSeries:
         if symbol not in self._closes:
-            rows = (
-                self._db.query(MarketData.date, MarketData.close)
-                .filter(
-                    MarketData.ticker == symbol,
-                    MarketData.date <= self._end,
-                    MarketData.close.isnot(None),
-                )
-                .order_by(MarketData.date)
-                .all()
-            )
-            self._closes[symbol] = CarriedSeries([(d, c) for d, c in rows])
+            # Not announced up front: still priced, at the cost of a read.
+            self._load_closes([symbol])
         return self._closes[symbol]
 
     def price(self, ledger: Ledger, symbol: str, day: date) -> tuple[date, float]:
@@ -494,7 +514,7 @@ def compute_summary(
         for t in db.query(Ticker).filter(Ticker.symbol.in_(ledger.open_tickers()))
     }
     home_market = fund_service.get_home_market(db, portfolio.user_id)
-    valuation = Valuation(db, portfolio.currency, as_of)
+    valuation = Valuation(db, portfolio.currency, as_of, ledger.open_tickers())
 
     rows: list[dict] = []
     for symbol in ledger.open_tickers():

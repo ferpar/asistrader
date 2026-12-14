@@ -26,7 +26,6 @@ export interface BenchmarkSearchResponse {
 }
 
 export interface BenchmarkMarketDataRowDTO {
-  id: number
   benchmark: string
   date: string
   open: number | null

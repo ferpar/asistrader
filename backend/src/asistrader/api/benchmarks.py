@@ -3,9 +3,10 @@
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
 
+from asistrader import market_data
 from asistrader.auth.dependencies import get_current_user
 from asistrader.db.database import get_db
-from asistrader.market_data import Instruments, get_instruments
+from asistrader.market_data import Bars, Instruments, get_instruments
 from asistrader.market_data.instruments import INDEX
 from asistrader.models.schemas import (
     BenchmarkCreateRequest,
@@ -107,19 +108,33 @@ def sync_all_benchmarks(
 @router.post("/bulk", response_model=BulkBenchmarkDataResponse)
 def get_bulk_benchmark_data(
     request: BulkBenchmarkDataRequest,
-    db: Session = Depends(get_db),
+    bars: Bars = Depends(market_data.get_bars),
 ) -> BulkBenchmarkDataResponse:
-    """Get stored benchmark OHLCV for multiple symbols in a single request."""
-    data: dict[str, list[BenchmarkMarketDataSchema]] = {}
-    errors: dict[str, str] = {}
+    """Get stored benchmark OHLCV for multiple symbols in a single request.
 
-    for symbol in request.symbols:
-        try:
-            rows = benchmark_service.get_benchmark_market_data(
-                db, symbol, start_date=request.start_date
+    A benchmark is an index Instrument, read through the Bars port like any
+    other Symbol.
+    """
+    try:
+        found = bars.get_bars(request.symbols, start=request.start_date)
+    except Exception as e:
+        return BulkBenchmarkDataResponse(
+            data={}, errors={symbol: str(e) for symbol in request.symbols}
+        )
+
+    data = {
+        symbol: [
+            BenchmarkMarketDataSchema(
+                benchmark=symbol.upper(),
+                date=b.date,
+                open=b.open,
+                high=b.high,
+                low=b.low,
+                close=b.close,
+                volume=b.volume,
             )
-            data[symbol] = [BenchmarkMarketDataSchema.model_validate(r) for r in rows]
-        except Exception as e:
-            errors[symbol] = str(e)
-
-    return BulkBenchmarkDataResponse(data=data, errors=errors)
+            for b in found[symbol.upper()]
+        ]
+        for symbol in request.symbols
+    }
+    return BulkBenchmarkDataResponse(data=data, errors={})
