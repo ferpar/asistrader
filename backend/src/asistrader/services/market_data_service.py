@@ -17,7 +17,8 @@ from asistrader.services.ticker_service import (
     TickerValidationError,
     backfill_instrument_metadata,
     backfill_ticker_metadata,
-    validate_ticker_with_yfinance,
+    lookup_instrument,
+    ticker_from_facts,
 )
 
 logger = logging.getLogger(__name__)
@@ -827,9 +828,9 @@ def sync_ticker(
 def ensure_ticker_with_history(db: Session, symbol: str, since: date) -> Ticker:
     """Return the ticker, creating it and loading its history if it's unknown.
 
-    An unknown symbol is validated against yfinance (raising
-    `TickerValidationError` when Yahoo doesn't know it either), stored with
-    its name/currency/price hint, and its market data synced from `since`.
+    An unknown symbol is validated through the Instruments port (raising
+    `TickerValidationError` when the market doesn't know it either), stored
+    with a copy of its facts, and its market data synced from `since`.
     A failed history load doesn't undo the creation: the regular syncs fill
     the gap later. A known ticker missing its currency gets its metadata
     backfilled, since prices can't be converted without it.
@@ -840,17 +841,10 @@ def ensure_ticker_with_history(db: Session, symbol: str, since: date) -> Ticker:
             backfill_ticker_metadata(db, ticker)
         return ticker
 
-    validation = validate_ticker_with_yfinance(symbol)
-    if not validation["valid"]:
+    facts = lookup_instrument(db, symbol)
+    if facts is None:
         raise TickerValidationError(f"Unknown ticker symbol: {symbol}")
-    ticker = Ticker(
-        symbol=symbol,
-        name=validation["name"],
-        currency=validation["currency"],
-        price_hint=validation["price_hint"],
-        instrument_type=validation["instrument_type"],
-        listing_country=validation["listing_country"],
-    )
+    ticker = ticker_from_facts(facts)
     db.add(ticker)
     db.commit()
     db.refresh(ticker)

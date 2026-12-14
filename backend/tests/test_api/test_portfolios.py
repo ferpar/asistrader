@@ -15,6 +15,7 @@ from sqlalchemy.orm import Session
 
 from asistrader.auth.jwt import create_access_token
 from asistrader.auth.password import hash_password
+from asistrader.market_data.instruments.fake import FakeInstruments
 from asistrader.models.db import FxRate, MarketData, Ticker, User
 from asistrader.services import fund_service
 
@@ -337,23 +338,16 @@ class TestFx:
         assert summary["portfolio_value"] == pytest.approx(1000.0)
 
 
-def _yf_ticker(info: dict) -> MagicMock:
-    mock = MagicMock()
-    mock.info = info
-    return mock
-
-
 class TestUnknownTicker:
     @patch("asistrader.services.market_data_service.fetch_from_yfinance")
-    @patch("asistrader.services.ticker_service.yf.Ticker")
     def test_buying_an_unknown_ticker_creates_it_and_loads_its_history(
         self,
-        mock_yf_ticker: MagicMock,
         mock_md_fetch: MagicMock,
         client: TestClient,
+        fake_instruments: FakeInstruments,
     ) -> None:
-        mock_yf_ticker.return_value = _yf_ticker(
-            {"quoteType": "ETF", "currency": "USD", "shortName": "Vanguard S&P 500", "priceHint": 2}
+        fake_instruments.add(
+            "VOO", name="Vanguard S&P 500", currency="USD", instrument_type="etf", price_hint=2
         )
         mock_md_fetch.return_value = pd.DataFrame(
             {"Open": [500.0], "High": [500.0], "Low": [500.0], "Close": [500.0],
@@ -374,11 +368,7 @@ class TestUnknownTicker:
         assert holding["last_price"] == 500.0
         assert holding["value"] == pytest.approx(250.0)
 
-    @patch("asistrader.services.ticker_service.yf.Ticker")
-    def test_buying_a_symbol_yahoo_does_not_know_is_rejected(
-        self, mock_yf_ticker: MagicMock, client: TestClient
-    ) -> None:
-        mock_yf_ticker.return_value = _yf_ticker({})
+    def test_buying_a_symbol_yahoo_does_not_know_is_rejected(self, client: TestClient) -> None:
         pid = _create_portfolio(client, "US", "USD")
 
         response = client.post(

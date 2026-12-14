@@ -21,6 +21,9 @@ from asistrader.market_data.config import MarketDataConfig, env_var
 from asistrader.market_data.fx import Fx
 from asistrader.market_data.fx.fake import FakeFx
 from asistrader.market_data.fx.yahoo import YahooFx
+from asistrader.market_data.instruments import Instruments
+from asistrader.market_data.instruments.fake import FakeInstruments
+from asistrader.market_data.instruments.yahoo import YahooInstruments
 from asistrader.market_data.quotes import Quotes
 from asistrader.market_data.quotes.fake import FakeQuotes
 from asistrader.market_data.quotes.yahoo import YahooQuotes
@@ -42,6 +45,11 @@ QUOTES_ADAPTERS: Mapping[str, Callable[[], Factory[Quotes]]] = {
     "fake": lambda: shared(FakeQuotes()),
 }
 
+INSTRUMENTS_ADAPTERS: Mapping[str, Callable[[], Factory[Instruments]]] = {
+    "yahoo": lambda: shared(YahooInstruments()),
+    "fake": lambda: shared(FakeInstruments()),
+}
+
 FX_ADAPTERS: Mapping[str, Callable[[], Factory[Fx]]] = {
     "yahoo": lambda: YahooFx,
     "fake": lambda: shared(FakeFx()),
@@ -57,6 +65,7 @@ class Wiring:
     """The adapter factory chosen for each capability."""
 
     quotes: Factory[Quotes]
+    instruments: Factory[Instruments]
     fx: Factory[Fx]
 
 
@@ -72,6 +81,7 @@ def _pick(capability: str, registry: Mapping[str, Callable[[], Factory[T]]], nam
 def build_wiring(config: MarketDataConfig) -> Wiring:
     return Wiring(
         quotes=_pick("quotes", QUOTES_ADAPTERS, config.quotes),
+        instruments=_pick("instruments", INSTRUMENTS_ADAPTERS, config.instruments),
         fx=_pick("fx", FX_ADAPTERS, config.fx),
     )
 

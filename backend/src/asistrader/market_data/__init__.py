@@ -6,7 +6,7 @@ capabilities: Bars, Splits, FX, Instruments, Quotes and Coverage. Each
 capability is a subpackage holding its plain value types, its interface and
 its adapters; `config` and `wiring` pick each capability's adapter at startup.
 
-Capabilities behind the port so far: Quotes, FX.
+Capabilities behind the port so far: Quotes, Instruments, FX.
 
 From a service:
 
@@ -25,20 +25,24 @@ from sqlalchemy.orm import Session
 from asistrader.db.database import get_db
 from asistrader.market_data import wiring
 from asistrader.market_data.fx import Fx, FxRate, FxRateTable, FxRateUnavailable
+from asistrader.market_data.instruments import Instruments
 from asistrader.market_data.quotes import Quote, QuoteBatch, Quotes
 
 __all__ = [
+    "Quote",
+    "QuoteBatch",
+    "Quotes",
+    "get_quotes",
+    "quotes",
+    "Instruments",
+    "get_instruments",
+    "instruments",
     "Fx",
     "FxRate",
     "FxRateTable",
     "FxRateUnavailable",
-    "Quote",
-    "QuoteBatch",
-    "Quotes",
     "fx",
     "get_fx",
-    "get_quotes",
-    "quotes",
 ]
 
 
@@ -55,6 +59,17 @@ def get_quotes(db: Session = Depends(get_db)) -> Quotes:
     """FastAPI dependency for the configured Quotes adapter, bound to the
     request's session."""
     return quotes(db)
+
+
+def instruments(db: Session | None = None) -> Instruments:
+    """The configured Instruments adapter, bound to `db`."""
+    return wiring.current().instruments(db)
+
+
+def get_instruments(db: Session = Depends(get_db)) -> Instruments:
+    """FastAPI dependency for the configured Instruments adapter, bound to the
+    request's session."""
+    return instruments(db)
 
 
 def fx(db: Session) -> Fx:

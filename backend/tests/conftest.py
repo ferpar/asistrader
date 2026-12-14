@@ -1,7 +1,7 @@
 """Pytest configuration and fixtures."""
 
-import dataclasses
 from collections.abc import Generator
+from dataclasses import replace
 from datetime import date
 
 import pytest
@@ -16,6 +16,7 @@ from asistrader.db.database import get_db
 from asistrader.main import app
 from asistrader.market_data import wiring
 from asistrader.market_data.fx.fake import FakeFx
+from asistrader.market_data.instruments.fake import FakeInstruments
 from asistrader.market_data.quotes.fake import FakeQuotes
 from asistrader.models.db import (
     Base,
@@ -50,9 +51,20 @@ def fake_quotes() -> Generator[FakeQuotes, None, None]:
     Request this fixture by name to give symbols a price.
     """
     fake = FakeQuotes()
-    previous = wiring.install(
-        dataclasses.replace(wiring.current(), quotes=wiring.shared(fake))
-    )
+    previous = wiring.install(replace(wiring.current(), quotes=wiring.shared(fake)))
+    yield fake
+    wiring.install(previous)
+
+
+@pytest.fixture(autouse=True)
+def fake_instruments() -> Generator[FakeInstruments, None, None]:
+    """Serve every test's Instruments from memory, so nothing reaches Yahoo.
+
+    Starts empty — every symbol unknown and every search empty. Request this
+    fixture by name to describe instruments.
+    """
+    fake = FakeInstruments()
+    previous = wiring.install(replace(wiring.current(), instruments=wiring.shared(fake)))
     yield fake
     wiring.install(previous)
 
@@ -66,7 +78,7 @@ def fake_fx() -> Generator[FakeFx, None, None]:
     `set_rate`, or to count the port's calls.
     """
     fake = FakeFx()
-    previous = wiring.install(dataclasses.replace(wiring.current(), fx=wiring.shared(fake)))
+    previous = wiring.install(replace(wiring.current(), fx=wiring.shared(fake)))
     yield fake
     wiring.install(previous)
 

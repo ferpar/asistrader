@@ -38,6 +38,7 @@ services:
       # Which adapter serves each market-data capability (ADR 0005); read once
       # at startup. See asistrader/market_data/config.py.
       MARKET_DATA_QUOTES_ADAPTER: "${MARKET_DATA_QUOTES_ADAPTER:-yahoo}"
+      MARKET_DATA_INSTRUMENTS_ADAPTER: "${MARKET_DATA_INSTRUMENTS_ADAPTER:-yahoo}"
       MARKET_DATA_FX_ADAPTER: "${MARKET_DATA_FX_ADAPTER:-yahoo}"
     # Not published: the frontend's nginx proxies /api and /health to
     # backend:8005 over the compose network.

@@ -7,12 +7,13 @@ and no splits for their Portfolios. The repair fills all three from Yahoo
 """
 
 from datetime import date, datetime
-from unittest.mock import MagicMock, patch
+from unittest.mock import patch
 
 import pandas as pd
 import pytest
 from sqlalchemy.orm import Session
 
+from asistrader.market_data.instruments.fake import FakeInstruments
 from asistrader.models.db import MarketData, Ticker, TickerSplit
 from asistrader.services import market_data_service
 
@@ -44,31 +45,22 @@ def _restated_frame(days: list[date]) -> pd.DataFrame:
     )
 
 
-def _yahoo_info(info: dict) -> MagicMock:
-    ticker = MagicMock()
-    ticker.info = info
-    return MagicMock(return_value=ticker)
-
-
 @pytest.fixture
-def yahoo():
-    """Yahoo answering for any symbol: restated bars, US stock metadata and a
+def yahoo(fake_instruments: FakeInstruments):
+    """Yahoo answering for NVDA: restated bars, US stock metadata and a
     10-for-1 split on 2024-06-10."""
+    fake_instruments.add("NVDA", instrument_type="stock", listing_country="US")
     with (
         patch(
             "asistrader.services.market_data_service.fetch_from_yfinance",
             side_effect=lambda symbol, start, end: _restated_frame(OLD_DAYS),
         ) as bars,
         patch(
-            "asistrader.services.ticker_service.yf.Ticker",
-            _yahoo_info({"quoteType": "EQUITY", "market": "us_market"}),
-        ) as info,
-        patch(
             "asistrader.services.market_data_service.fetch_splits_from_yfinance",
             side_effect=lambda symbol: pd.Series([10.0], index=pd.DatetimeIndex([date(2024, 6, 10)])),
         ) as splits,
     ):
-        yield {"bars": bars, "info": info, "splits": splits}
+        yield {"bars": bars, "info": fake_instruments, "splits": splits}
 
 
 class TestRepairTickerHistory:
@@ -93,14 +85,15 @@ class TestRepairTickerHistory:
     ) -> None:
         _seed_legacy_ticker(db_session, "NVDA")
         market_data_service.repair_ticker_history(db_session, ["NVDA"])
-        for mock in yahoo.values():
-            mock.reset_mock()
+        yahoo["bars"].reset_mock()
+        yahoo["splits"].reset_mock()
+        yahoo["info"].lookups.clear()
 
         result = market_data_service.repair_ticker_history(db_session, ["NVDA"])
 
         assert result == {"repaired": [], "errors": {}}
         assert not yahoo["bars"].called
-        assert not yahoo["info"].called
+        assert yahoo["info"].lookups == []
         assert not yahoo["splits"].called
 
     def test_a_failed_repair_is_retried_on_the_next_sync(
@@ -155,6 +148,6 @@ class TestRepairTickerHistory:
 
         assert result == {"repaired": ["KO"], "errors": {}}
         assert not yahoo["bars"].called
-        assert not yahoo["info"].called
+        assert yahoo["info"].lookups == []
         assert yahoo["splits"].called
         assert isinstance(db_session.get(Ticker, "KO").history_repaired_at, datetime)
