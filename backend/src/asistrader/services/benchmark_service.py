@@ -8,8 +8,9 @@ from sqlalchemy import func
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
 
+from asistrader import market_data
 from asistrader.models.db import Benchmark, BenchmarkMarketData
-from asistrader.services import finished_bars
+from asistrader.services import coverage_service, finished_bars
 from asistrader.services.market_data_service import (
     fetch_from_yfinance,
     get_last_trading_day,
@@ -183,31 +184,27 @@ def sync_benchmark(db: Session, symbol: str, start_date: date) -> dict:
     return {"fetched": fetched, "skipped": fetched == 0}
 
 
-def sync_all(db: Session, start_date: date, symbols: list[str] | None = None) -> dict:
-    """Sync all benchmarks from start_date to the last finished day, filling only gaps."""
+def track_benchmarks(db: Session, start_date: date, symbols: list[str] | None = None) -> dict:
+    """Track benchmarks (all of them by default) from start_date onwards,
+    through the market-data port's Coverage capability.
+
+    A symbol that isn't a benchmark yet is registered as one first. Returns
+    `{"results", "total_rows", "skipped", "errors"}` keyed by symbol.
+    """
     if symbols is None:
         symbols = get_all_benchmark_symbols(db)
 
-    results: dict[str, int] = {}
+    registered: list[str] = []
     errors: dict[str, str] = {}
-    skipped: list[str] = []
-    total_rows = 0
-
     for symbol in symbols:
         try:
             ensure_benchmark_exists(db, symbol)
-            result = sync_benchmark(db, symbol, start_date)
-            results[symbol] = result["fetched"]
-            total_rows += result["fetched"]
-            if result["skipped"]:
-                skipped.append(symbol)
+            registered.append(symbol)
         except Exception as e:
             errors[symbol] = str(e)
-            results[symbol] = 0
 
-    return {
-        "results": results,
-        "total_rows": total_rows,
-        "skipped": skipped,
-        "errors": errors,
-    }
+    report = market_data.coverage(db).track(registered, [], start_date)
+    result = coverage_service.symbols_result(report, registered)
+    result["errors"].update(errors)
+    result["results"].update({symbol: 0 for symbol in errors})
+    return result

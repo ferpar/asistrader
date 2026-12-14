@@ -1,9 +1,9 @@
 """Bundled auto-sync of user-relevant external data.
 
-Hook target: /api/auth/me, called once per session start by the frontend's
-AuthContext. Gap-detection in each downstream sync function makes this cheap
-in steady state — DB-only bounds checks when data is current, yfinance only
-when there's a real gap to fill.
+Hook target: /api/auth/bootstrap-sync, called once per session start by the
+frontend's AuthContext. Every stage tracks its data through the market-data
+port's Coverage capability (`track`), which makes this cheap in steady state:
+tracking data that is already current stores nothing.
 """
 
 import logging
@@ -21,8 +21,8 @@ from asistrader.models.db import (
 from asistrader.services import (
     basket_service,
     benchmark_service,
+    coverage_service,
     fx_service,
-    market_data_service,
 )
 
 
@@ -92,32 +92,30 @@ def _visible_basket_members(db: Session, user_id: int) -> list[str]:
 
 
 def ensure_user_data_fresh(db: Session, user_id: int) -> dict:
-    """Best-effort sync of FX rates, ticker market data, Basket members and
-    benchmark market data.
+    """Best-effort tracking of the user's FX rates, ticker market data,
+    Basket members and benchmark market data.
 
     Each stage is wrapped individually so a single failure (e.g. yfinance
     flake) doesn't poison the others. Returns a summary keyed by stage:
         {"fx": {...}, "tickers": {...}, "basket_members": {...},
-         "benchmarks": {...}, "history": {...}, "errors": {...}}
+         "benchmarks": {...}, "errors": {...}}
 
-    Basket members are synced over the radar window
+    Basket members are tracked over the radar window
     (`basket_service.MEMBER_HISTORY_DAYS`), so the Basket ranking and its
     Momentum Scores are current.
 
-    Last, the user's tickers and Basket members not yet repaired get their
-    history repaired once (`market_data_service.repair_ticker_history`):
-    adjusted closes, instrument metadata and split events that tickers stored
-    before those were recorded lack.
+    Tracking also repairs, once, the history of tickers stored before
+    adjusted closes, instrument metadata and split events were recorded (in
+    Yahoo mode; see `market_data.coverage.yahoo`).
 
-    Idempotent: gap detection inside each downstream function short-circuits
-    when the data is already current — at most a few DB bounds queries.
+    Idempotent: tracking data that is already current stores nothing — at
+    most a few DB bounds queries.
     """
     summary: dict = {
         "fx": None,
         "tickers": None,
         "basket_members": None,
         "benchmarks": None,
-        "history": None,
         "errors": {},
     }
     since_date = _user_oldest_date(db, user_id)
@@ -131,7 +129,7 @@ def ensure_user_data_fresh(db: Session, user_id: int) -> dict:
     try:
         symbols = _user_ticker_symbols(db, user_id)
         if symbols:
-            summary["tickers"] = market_data_service.sync_all(db, since_date, symbols)
+            summary["tickers"] = coverage_service.track_symbols(db, symbols, since_date)
     except Exception as e:
         logger.warning("Auto-sync: tickers failed for user %s: %s", user_id, e)
         summary["errors"]["tickers"] = str(e)
@@ -140,25 +138,15 @@ def ensure_user_data_fresh(db: Session, user_id: int) -> dict:
         members = _visible_basket_members(db, user_id)
         if members:
             radar_start = date.today() - timedelta(days=basket_service.MEMBER_HISTORY_DAYS)
-            summary["basket_members"] = market_data_service.sync_all(db, radar_start, members)
+            summary["basket_members"] = coverage_service.track_symbols(db, members, radar_start)
     except Exception as e:
         logger.warning("Auto-sync: Basket members failed for user %s: %s", user_id, e)
         summary["errors"]["basket_members"] = str(e)
 
     try:
-        summary["benchmarks"] = benchmark_service.sync_all(db, since_date)
+        summary["benchmarks"] = benchmark_service.track_benchmarks(db, since_date)
     except Exception as e:
         logger.warning("Auto-sync: benchmarks failed for user %s: %s", user_id, e)
         summary["errors"]["benchmarks"] = str(e)
-
-    try:
-        symbols = sorted(
-            set(_user_ticker_symbols(db, user_id)) | set(_visible_basket_members(db, user_id))
-        )
-        if symbols:
-            summary["history"] = market_data_service.repair_ticker_history(db, symbols)
-    except Exception as e:
-        logger.warning("Auto-sync: history repair failed for user %s: %s", user_id, e)
-        summary["errors"]["history"] = str(e)
 
     return summary

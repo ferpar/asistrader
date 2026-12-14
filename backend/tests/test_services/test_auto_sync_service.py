@@ -1,11 +1,12 @@
 """Tests for the unified auto-sync service.
 
-Hooked into /api/auth/me; bundles FX, ticker MD, and benchmark MD sync.
+Hooked into /api/auth/bootstrap-sync; bundles FX, ticker MD, and benchmark MD
+tracking.
 """
 
 from datetime import date, timedelta
 from decimal import Decimal
-from unittest.mock import MagicMock, patch
+from unittest.mock import MagicMock, call, patch
 
 import pandas as pd
 import pytest
@@ -405,8 +406,13 @@ class TestEnsureUserDataFreshRepairsHistory:
 
         result = auto_sync_service.ensure_user_data_fresh(db_session, user_with_eur_trade.id)
 
-        mock_repair.assert_called_once_with(db_session, ["CUR", "MINE", "MTS.MC"])
-        assert result["history"] == {"repaired": ["CUR", "MINE", "MTS.MC"], "errors": {}}
+        # Tracking repairs what it tracks: the user's tickers, then the
+        # visible Basket members (each tracked from its own date).
+        assert mock_repair.call_args_list == [
+            call(db_session, ["MTS.MC"]),
+            call(db_session, ["CUR", "MINE"]),
+        ]
+        assert result["errors"] == {}
 
     @patch("asistrader.services.market_data_service.fetch_splits_from_yfinance")
     @patch("asistrader.services.market_data_service.fetch_from_yfinance")
@@ -437,20 +443,21 @@ class TestEnsureUserDataFreshRepairsHistory:
         )
         db_session.commit()
 
-        result = auto_sync_service.ensure_user_data_fresh(db_session, user_with_eur_trade.id)
+        auto_sync_service.ensure_user_data_fresh(db_session, user_with_eur_trade.id)
 
-        assert result["history"] == {"repaired": ["MTS.MC"], "errors": {}}
         ticker = db_session.get(Ticker, "MTS.MC")
+        assert mock_splits.called
         assert (ticker.instrument_type, ticker.listing_country) == ("stock", "ES")
         assert ticker.history_repaired_at is not None
         assert db_session.query(MarketData).filter(
             MarketData.ticker == "MTS.MC", MarketData.adj_close.is_(None)
         ).count() == 0
 
+        repaired_at = ticker.history_repaired_at
         mock_splits.reset_mock()
-        again = auto_sync_service.ensure_user_data_fresh(db_session, user_with_eur_trade.id)
+        auto_sync_service.ensure_user_data_fresh(db_session, user_with_eur_trade.id)
 
-        assert again["history"] == {"repaired": [], "errors": {}}
+        assert db_session.get(Ticker, "MTS.MC").history_repaired_at == repaired_at
         assert not mock_splits.called
 
     @patch("asistrader.services.market_data_service.repair_ticker_history")
@@ -471,5 +478,6 @@ class TestEnsureUserDataFreshRepairsHistory:
 
         result = auto_sync_service.ensure_user_data_fresh(db_session, user_with_eur_trade.id)
 
-        assert result["errors"] == {"history": "database hiccup"}
+        assert mock_repair.called
+        assert result["errors"] == {}
         assert result["tickers"] is not None
