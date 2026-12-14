@@ -18,6 +18,9 @@ from typing import TypeVar
 from sqlalchemy.orm import Session
 
 from asistrader.market_data.config import MarketDataConfig, env_var
+from asistrader.market_data.fx import Fx
+from asistrader.market_data.fx.fake import FakeFx
+from asistrader.market_data.fx.yahoo import YahooFx
 from asistrader.market_data.quotes import Quotes
 from asistrader.market_data.quotes.fake import FakeQuotes
 from asistrader.market_data.quotes.yahoo import YahooQuotes
@@ -39,6 +42,11 @@ QUOTES_ADAPTERS: Mapping[str, Callable[[], Factory[Quotes]]] = {
     "fake": lambda: shared(FakeQuotes()),
 }
 
+FX_ADAPTERS: Mapping[str, Callable[[], Factory[Fx]]] = {
+    "yahoo": lambda: YahooFx,
+    "fake": lambda: shared(FakeFx()),
+}
+
 
 class UnknownAdapterError(ValueError):
     """A capability was configured with an adapter that doesn't exist."""
@@ -49,6 +57,7 @@ class Wiring:
     """The adapter factory chosen for each capability."""
 
     quotes: Factory[Quotes]
+    fx: Factory[Fx]
 
 
 def _pick(capability: str, registry: Mapping[str, Callable[[], Factory[T]]], name: str) -> Factory[T]:
@@ -61,7 +70,10 @@ def _pick(capability: str, registry: Mapping[str, Callable[[], Factory[T]]], nam
 
 
 def build_wiring(config: MarketDataConfig) -> Wiring:
-    return Wiring(quotes=_pick("quotes", QUOTES_ADAPTERS, config.quotes))
+    return Wiring(
+        quotes=_pick("quotes", QUOTES_ADAPTERS, config.quotes),
+        fx=_pick("fx", FX_ADAPTERS, config.fx),
+    )
 
 
 # Read at startup (first import, when the app loads its services). A bad
