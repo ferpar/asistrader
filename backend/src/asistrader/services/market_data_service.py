@@ -606,20 +606,21 @@ def fetch_bulk_from_yfinance(
     if df is None or df.empty:
         return {}
 
+    # With group_by="ticker" yfinance returns MultiIndex columns keyed by
+    # symbol on the outer level, even for a single symbol. A flat frame is
+    # still accepted, but is only unambiguous when one symbol was asked for.
     out: dict[str, pd.DataFrame] = {}
-    if len(symbols) == 1:
-        # Flat OHLCV frame for a single symbol.
-        single = finished_bars.drop_unfinished(df, end_date)
-        if not single.empty:
-            out[symbols[0]] = single
-        return out
-
-    # Multi-symbol → MultiIndex columns keyed by symbol on the outer level.
-    available = set(df.columns.get_level_values(0))
+    multi = isinstance(df.columns, pd.MultiIndex)
+    available = set(df.columns.get_level_values(0)) if multi else set()
     for sym in symbols:
-        if sym not in available:
+        if multi:
+            if sym not in available:
+                continue
+            sub = df[sym]
+        elif len(symbols) == 1:
+            sub = df
+        else:
             continue
-        sub = df[sym]
         # Action columns (Dividends, Stock Splits) are 0 on days the symbol
         # didn't trade, so drop by the price columns only.
         prices = [c for c in ("Open", "High", "Low", "Close") if c in sub.columns]

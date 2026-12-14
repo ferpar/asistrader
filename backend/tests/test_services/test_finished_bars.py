@@ -83,8 +83,7 @@ class FakeYahoo:
         for symbol in tickers:
             self.calls.append((symbol, start, end_date))
         frames = {symbol: self.frame(start, end_date) for symbol in tickers}
-        if len(tickers) == 1:
-            return frames[tickers[0]]
+        # group_by="ticker": MultiIndex columns keyed by symbol, even for one.
         return pd.concat(frames, axis=1)
 
 

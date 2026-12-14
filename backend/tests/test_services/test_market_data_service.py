@@ -390,6 +390,42 @@ def test_bulk_fetch_uses_one_call_for_multiple_symbols(
     assert counts["BBB"] == 2
 
 
+@patch("asistrader.services.market_data_service.yf.download")
+def test_bulk_fetch_of_one_symbol_reads_the_multiindex_frame_yfinance_returns(
+    mock_download: MagicMock, db_session: Session
+) -> None:
+    """With group_by="ticker", yfinance keys columns by symbol even for one
+    symbol; storage gets the flat sub-frame, not the MultiIndex one."""
+    mock_download.return_value = _multi_history_frame({"AAA": [100.0, 101.0]})
+
+    counts = market_data_service.bulk_fetch_and_store(
+        db_session, ["AAA"], date(2024, 1, 2), date(2024, 1, 3)
+    )
+
+    assert counts["AAA"] == 2
+    closes = [
+        r.close
+        for r in db_session.query(MarketData)
+        .filter(MarketData.ticker == "AAA")
+        .order_by(MarketData.date)
+    ]
+    assert closes == [100.0, 101.0]
+
+
+@patch("asistrader.services.market_data_service.yf.download")
+def test_bulk_fetch_of_one_symbol_still_accepts_a_flat_frame(
+    mock_download: MagicMock, db_session: Session
+) -> None:
+    mock_download.return_value = _multi_history_frame({"AAA": [100.0, 101.0]})["AAA"]
+
+    fetched = market_data_service.fetch_bulk_from_yfinance(
+        ["AAA"], date(2024, 1, 2), date(2024, 1, 3)
+    )
+
+    assert list(fetched) == ["AAA"]
+    assert list(fetched["AAA"]["Close"]) == [100.0, 101.0]
+
+
 @patch("asistrader.services.market_data_service.time.sleep")
 @patch("asistrader.services.market_data_service.yf.download")
 def test_bulk_fetch_chunks_with_cooldown(
