@@ -15,9 +15,10 @@ import json
 import numpy as np
 from sqlalchemy.orm import Session
 
+from asistrader import market_data
+from asistrader.market_data import Quotes
 from asistrader.models.db import Strategy, SweepResultCache
 from asistrader.services.market_data_service import get_data_bounds, get_market_data
-from asistrader.services.ticker_service import get_current_price
 
 from .candidate_sweep import (
     Candidate,
@@ -158,7 +159,7 @@ def draft_trade(db: Session, strategy: Strategy, overrides: dict) -> dict:
     )
     if cached is not None:
         # Merge meta so older cache rows (pre-meta) still carry the description.
-        return _apply_live_price({**meta, **cached.payload})
+        return _apply_live_price({**meta, **cached.payload}, market_data.quotes(db))
 
     payload = {**meta, **compute()}
 
@@ -171,14 +172,14 @@ def draft_trade(db: Session, strategy: Strategy, overrides: dict) -> dict:
         )
     )
     db.commit()
-    return _apply_live_price(payload)
+    return _apply_live_price(payload, market_data.quotes(db))
 
 
-def _apply_live_price(payload: dict) -> dict:
+def _apply_live_price(payload: dict, quotes: Quotes) -> dict:
     """Re-anchor preset entry/SL/TP on the live quote before returning.
 
     The sweep is cached against the last *daily close*, but the trade dialog
-    shows the live `fast_info` price — anchoring the draft on the stale close
+    shows the live Quote — anchoring the draft on the stale close
     pushes the levels off the current market (e.g. a long stop-limit's entry
     can land below price and degrade to a plain limit). The price geometry is
     purely multiplicative in the anchor (every level is ``price * factor``), so
@@ -194,8 +195,8 @@ def _apply_live_price(payload: dict) -> dict:
         payload["reference_price_live"] = False
         return payload
 
-    quote = get_current_price(payload["ticker"])
-    live = quote.get("price") if quote.get("valid") else None
+    quote = quotes.get_quote(payload["ticker"])
+    live = quote.price if quote is not None else None
     if not live or live <= 0:
         payload["reference_price_live"] = False
         return payload

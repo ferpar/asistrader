@@ -5,6 +5,7 @@ from sqlalchemy.orm import Session
 
 from asistrader.auth.dependencies import get_current_user
 from asistrader.db.database import get_db
+from asistrader.market_data import Quotes, get_quotes
 from asistrader.models.schemas import (
     BatchPriceRequest,
     BatchPriceResponse,
@@ -25,8 +26,6 @@ from asistrader.services.ticker_service import (
     TickerValidationError,
     create_ticker,
     get_all_tickers,
-    get_batch_prices,
-    get_current_price,
     get_existing_symbols,
     set_asset_class_override,
 )
@@ -125,30 +124,32 @@ def clear_asset_class(symbol: str, db: Session = Depends(get_db)) -> TickerRespo
 
 
 @router.get("/{symbol}/price", response_model=TickerPriceResponse)
-def get_ticker_price(symbol: str) -> TickerPriceResponse:
+def get_ticker_price(
+    symbol: str, quotes: Quotes = Depends(get_quotes)
+) -> TickerPriceResponse:
     """Get current price for a ticker."""
-    result = get_current_price(symbol.upper())
+    quote = quotes.get_quote(symbol.upper())
+    if quote is None:
+        return TickerPriceResponse(symbol=symbol.upper(), valid=False)
     return TickerPriceResponse(
         symbol=symbol.upper(),
-        price=result["price"],
-        currency=result["currency"],
-        valid=result["valid"],
+        price=quote.price,
+        currency=quote.currency,
+        valid=True,
     )
 
 
 @router.post("/prices", response_model=BatchPriceResponse)
 def get_batch_prices_endpoint(
     request: BatchPriceRequest,
-    db: Session = Depends(get_db),
+    quotes: Quotes = Depends(get_quotes),
 ) -> BatchPriceResponse:
-    """Get current prices for multiple tickers in one yfinance call."""
-    results = get_batch_prices(request.symbols, db=db)
+    """Get current prices for multiple tickers. Unpriced symbols come back
+    with valid=False rather than being dropped."""
+    batch = quotes.get_quotes(request.symbols)
     prices = {
-        symbol: PriceData(
-            price=data["price"],
-            currency=data["currency"],
-            valid=data["valid"],
-        )
-        for symbol, data in results.items()
+        symbol: PriceData(price=quote.price, currency=quote.currency, valid=True)
+        for symbol, quote in batch.quotes.items()
     }
+    prices.update({symbol: PriceData(valid=False) for symbol in batch.unpriced})
     return BatchPriceResponse(prices=prices)

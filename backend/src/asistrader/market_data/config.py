@@ -1,0 +1,35 @@
+"""Which adapter serves each market-data capability.
+
+Chosen per capability at deploy time through the environment, read once at
+startup (ADR 0005). Never switched at runtime, and never failed over: each
+adapter reads a different data set.
+
+    MARKET_DATA_QUOTES_ADAPTER=yahoo   # default
+"""
+
+import os
+from collections.abc import Mapping
+from dataclasses import dataclass, fields
+
+DEFAULT_ADAPTER = "yahoo"
+
+
+def env_var(capability: str) -> str:
+    """The environment variable that picks `capability`'s adapter."""
+    return f"MARKET_DATA_{capability.upper()}_ADAPTER"
+
+
+@dataclass(frozen=True)
+class MarketDataConfig:
+    """One adapter name per capability. Add a field to add a capability."""
+
+    quotes: str = DEFAULT_ADAPTER
+
+    @classmethod
+    def from_env(cls, env: Mapping[str, str] = os.environ) -> "MarketDataConfig":
+        return cls(
+            **{
+                f.name: (env.get(env_var(f.name)) or DEFAULT_ADAPTER).strip().lower()
+                for f in fields(cls)
+            }
+        )

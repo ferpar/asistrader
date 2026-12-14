@@ -10,7 +10,6 @@ from datetime import date, timedelta
 import pytest
 
 from asistrader.models.db import FxRate, Ticker, Trade, TradeStatus, User
-from asistrader.services import irr_service
 from asistrader.services.irr_service import (
     _holding_days,
     _simple_tir,
@@ -250,7 +249,7 @@ def test_portfolio_winners_losers_none_on_empty_scope(db_session, sample_user):
 
 
 def test_unrealized_scope_marks_at_current_price(
-    db_session, sample_user, monkeypatch
+    db_session, sample_user, fake_quotes
 ):
     """Open trades are marked at the live price for the unrealized scope."""
     db_session.add(Ticker(symbol="OPN", name="Open Co", currency="USD"))
@@ -269,11 +268,7 @@ def test_unrealized_scope_marks_at_current_price(
     )
     db_session.commit()
 
-    monkeypatch.setattr(
-        irr_service,
-        "get_batch_prices",
-        lambda symbols, db=None: {"OPN": {"price": 110.0, "currency": "USD", "valid": True}},
-    )
+    fake_quotes.set_quote("OPN", 110.0, "USD")
 
     analysis = compute_analysis(db_session, sample_user.id)
 
@@ -339,7 +334,7 @@ def test_fx_drift_decomposes_base_profit(db_session, sample_user):
 
 
 def test_pipeline_proportions_by_count_and_capital(
-    db_session, sample_user, monkeypatch
+    db_session, sample_user, fake_quotes
 ):
     """The pipeline snapshot splits active trades into plan/ordered/open and
     reports each slice's share of the total by count and by capital. Open
@@ -384,11 +379,7 @@ def test_pipeline_proportions_by_count_and_capital(
     )
     db_session.commit()
 
-    monkeypatch.setattr(
-        irr_service,
-        "get_batch_prices",
-        lambda symbols, db=None: {"ACT": {"price": 120.0, "currency": "USD", "valid": True}},
-    )
+    fake_quotes.set_quote("ACT", 120.0, "USD")
 
     pipeline = compute_analysis(db_session, sample_user.id).pipeline
 
@@ -456,7 +447,7 @@ def test_pipeline_ratio_none_when_no_open_trades(db_session, sample_user):
 
 
 def test_pipeline_open_falls_back_to_entry_basis_when_no_quote(
-    db_session, sample_user, monkeypatch
+    db_session, sample_user
 ):
     """When no live quote is available, the open position still contributes
     to the pipeline at its entry-price basis — so composition reflects what
@@ -476,7 +467,7 @@ def test_pipeline_open_falls_back_to_entry_basis_when_no_quote(
     )
     db_session.commit()
 
-    monkeypatch.setattr(irr_service, "get_batch_prices", lambda symbols, db=None: {})
+    # No Quote for the symbol (the default fake prices nothing).
 
     pipeline = compute_analysis(db_session, sample_user.id).pipeline
 
