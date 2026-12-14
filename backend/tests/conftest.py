@@ -1,6 +1,7 @@
 """Pytest configuration and fixtures."""
 
 from collections.abc import Generator
+from dataclasses import replace
 from datetime import date
 
 import pytest
@@ -14,6 +15,7 @@ from asistrader.auth.password import hash_password
 from asistrader.db.database import get_db
 from asistrader.main import app
 from asistrader.market_data import wiring
+from asistrader.market_data.config import MarketDataConfig
 from asistrader.market_data.quotes.fake import FakeQuotes
 from asistrader.models.db import (
     Base,
@@ -45,10 +47,13 @@ def fake_quotes() -> Generator[FakeQuotes, None, None]:
     """Serve every test's Quotes from memory, so nothing reaches Yahoo.
 
     Starts empty — every symbol unpriced, as when markets are unreachable.
-    Request this fixture by name to give symbols a price.
+    Request this fixture by name to give symbols a price. Every other
+    capability keeps its default (Yahoo) adapter, which reads the test
+    database's tables.
     """
     fake = FakeQuotes()
-    previous = wiring.install(wiring.Wiring(quotes=wiring.shared(fake)))
+    defaults = wiring.build_wiring(MarketDataConfig())
+    previous = wiring.install(replace(defaults, quotes=wiring.shared(fake)))
     yield fake
     wiring.install(previous)
 

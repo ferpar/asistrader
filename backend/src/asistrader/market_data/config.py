@@ -5,6 +5,8 @@ startup (ADR 0005). Never switched at runtime, and never failed over: each
 adapter reads a different data set.
 
     MARKET_DATA_QUOTES_ADAPTER=yahoo   # default
+    MARKET_DATA_BARS_ADAPTER=yahoo     # default
+    MARKET_DATA_SPLITS_ADAPTER=yahoo   # default
 """
 
 import os
@@ -24,6 +26,8 @@ class MarketDataConfig:
     """One adapter name per capability. Add a field to add a capability."""
 
     quotes: str = DEFAULT_ADAPTER
+    bars: str = DEFAULT_ADAPTER
+    splits: str = DEFAULT_ADAPTER
 
     @classmethod
     def from_env(cls, env: Mapping[str, str] = os.environ) -> "MarketDataConfig":

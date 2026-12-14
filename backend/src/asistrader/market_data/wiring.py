@@ -17,10 +17,16 @@ from typing import TypeVar
 
 from sqlalchemy.orm import Session
 
+from asistrader.market_data.bars import Bars
+from asistrader.market_data.bars.fake import FakeBars
+from asistrader.market_data.bars.yahoo import YahooBars
 from asistrader.market_data.config import MarketDataConfig, env_var
 from asistrader.market_data.quotes import Quotes
 from asistrader.market_data.quotes.fake import FakeQuotes
 from asistrader.market_data.quotes.yahoo import YahooQuotes
+from asistrader.market_data.splits import Splits
+from asistrader.market_data.splits.fake import FakeSplits
+from asistrader.market_data.splits.yahoo import YahooSplits
 
 T = TypeVar("T")
 Factory = Callable[[Session | None], T]
@@ -38,6 +44,14 @@ QUOTES_ADAPTERS: Mapping[str, Callable[[], Factory[Quotes]]] = {
     "yahoo": lambda: YahooQuotes,
     "fake": lambda: shared(FakeQuotes()),
 }
+BARS_ADAPTERS: Mapping[str, Callable[[], Factory[Bars]]] = {
+    "yahoo": lambda: YahooBars,
+    "fake": lambda: shared(FakeBars()),
+}
+SPLITS_ADAPTERS: Mapping[str, Callable[[], Factory[Splits]]] = {
+    "yahoo": lambda: YahooSplits,
+    "fake": lambda: shared(FakeSplits()),
+}
 
 
 class UnknownAdapterError(ValueError):
@@ -49,6 +63,8 @@ class Wiring:
     """The adapter factory chosen for each capability."""
 
     quotes: Factory[Quotes]
+    bars: Factory[Bars]
+    splits: Factory[Splits]
 
 
 def _pick(capability: str, registry: Mapping[str, Callable[[], Factory[T]]], name: str) -> Factory[T]:
@@ -61,7 +77,11 @@ def _pick(capability: str, registry: Mapping[str, Callable[[], Factory[T]]], nam
 
 
 def build_wiring(config: MarketDataConfig) -> Wiring:
-    return Wiring(quotes=_pick("quotes", QUOTES_ADAPTERS, config.quotes))
+    return Wiring(
+        quotes=_pick("quotes", QUOTES_ADAPTERS, config.quotes),
+        bars=_pick("bars", BARS_ADAPTERS, config.bars),
+        splits=_pick("splits", SPLITS_ADAPTERS, config.splits),
+    )
 
 
 # Read at startup (first import, when the app loads its services). A bad
