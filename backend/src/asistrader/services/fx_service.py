@@ -18,6 +18,7 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
 
 from asistrader.models.db import FxRate
+from asistrader.services import finished_bars
 from asistrader.services.daily_series import CarriedSeries
 from asistrader.services.market_data_service import (
     fetch_from_yfinance,
@@ -199,19 +200,22 @@ def sync_fx_pair(db: Session, currency: str, start_date: date) -> dict:
 
     USD is a no-op (the anchor — rate always 1.0). Sub-unit currencies (e.g.
     'GBp') are normalized to their parent — we sync 'GBP' once and let
-    `get_rate_to_usd` apply the divisor at lookup time.
+    `get_rate_to_usd` apply the divisor at lookup time. Like tickers, only
+    finished daily bars are stored (`finished_bars`): fetches end yesterday
+    in UTC.
     """
     canonical, _ = _normalize_currency(currency)
     if canonical == "USD":
         return {"fetched": 0, "skipped": True}
 
-    today = date.today()
+    today = finished_bars.today()
+    end = finished_bars.last_finished_day()
     last_trading_day = get_last_trading_day(today)
     earliest, latest = get_fx_bounds(db, canonical)
     fetched = 0
 
     if earliest is None or latest is None:
-        fetched = _fetch_pair_from_yfinance(db, canonical, start_date, today)
+        fetched = _fetch_pair_from_yfinance(db, canonical, start_date, end)
     else:
         first_expected_trading_day = get_next_trading_day(start_date)
         if earliest > first_expected_trading_day:
@@ -220,7 +224,7 @@ def sync_fx_pair(db: Session, currency: str, start_date: date) -> dict:
 
         if latest < last_trading_day:
             forward_start = latest + timedelta(days=1)
-            fetched += _fetch_pair_from_yfinance(db, canonical, forward_start, today)
+            fetched += _fetch_pair_from_yfinance(db, canonical, forward_start, end)
 
     return {"fetched": fetched, "skipped": fetched == 0}
 

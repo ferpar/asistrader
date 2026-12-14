@@ -12,6 +12,7 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
 
 from asistrader.models.db import MarketData, Ticker, TickerSplit
+from asistrader.services import finished_bars
 from asistrader.services.ticker_service import (
     TickerValidationError,
     backfill_instrument_metadata,
@@ -117,12 +118,15 @@ def get_next_trading_day(reference_date: date) -> date:
 
 
 def fetch_from_yfinance(symbol: str, start_date: date, end_date: date) -> pd.DataFrame:
-    """Fetch OHLCV data from yfinance.
+    """Fetch OHLCV data from yfinance, finished bars only.
 
     Args:
         symbol: Ticker symbol (e.g., 'ASML')
         start_date: Start date for data range
-        end_date: End date for data range (inclusive)
+        end_date: End date for data range (inclusive). Capped at the last
+            finished day (`finished_bars`), so an unfinished intraday bar is
+            never returned; a range that starts after the cap returns an
+            empty frame without asking Yahoo.
 
     Returns:
         DataFrame with columns: Open, High, Low, Close, Adj Close, Volume,
@@ -138,6 +142,9 @@ def fetch_from_yfinance(symbol: str, start_date: date, end_date: date) -> pd.Dat
         earlier bars on every new split or dividend, so the sync re-fetches the
         stored range when one arrives (see `_fetch_and_store_forward`).
     """
+    end_date = min(end_date, finished_bars.last_finished_day())
+    if start_date > end_date:
+        return pd.DataFrame()
     ticker = yf.Ticker(symbol)
     # yfinance end is exclusive, so add 1 day
     end_date_exclusive = end_date + pd.Timedelta(days=1)
@@ -146,7 +153,7 @@ def fetch_from_yfinance(symbol: str, start_date: date, end_date: date) -> pd.Dat
         end=end_date_exclusive,
         auto_adjust=False,
     )
-    return df
+    return finished_bars.drop_unfinished(df, end_date)
 
 
 def ensure_ticker_exists(db: Session, symbol: str) -> Ticker:
@@ -306,6 +313,18 @@ def _fetch_and_store_forward(
     """
     ensure_ticker_exists(db, symbol)
     df = fetch_from_yfinance(symbol, start_date, end_date)
+    return _store_restating(db, symbol, earliest, end_date, df)
+
+
+def _store_restating(
+    db: Session, symbol: str, earliest: date, end_date: date, df: pd.DataFrame
+) -> int:
+    """Store fetched bars; if they bring a new split or a dividend, re-fetch
+    and overwrite the stored range from `earliest` to `end_date` (ADR 0002).
+
+    Returns:
+        Number of rows of `df` stored
+    """
     restate = _brings_new_corporate_action(db, symbol, df)
     stored = store_market_data(db, symbol, df)
     if restate:
@@ -466,8 +485,8 @@ def extend_series(db: Session, symbol: str, direction: str, target_date: date) -
             return _fetch_and_store_forward(db, symbol, earliest, start_date, target_date)
     elif direction == "backward":
         if earliest is None:
-            # No data yet, fetch from target_date to today
-            return fetch_and_store(db, symbol, target_date, date.today())
+            # No data yet, fetch from target_date to the last finished day
+            return fetch_and_store(db, symbol, target_date, finished_bars.last_finished_day())
         elif target_date < earliest:
             # Fetch from target to day before earliest
             end = earliest - pd.Timedelta(days=1)
@@ -564,8 +583,11 @@ def fetch_bulk_from_yfinance(
 
     Returns a dict `{symbol → per-symbol DataFrame}`. Symbols missing from
     yfinance's response (delisted, typos) are simply absent from the result.
+    Like `fetch_from_yfinance`, `end_date` is capped at the last finished
+    day, so only finished bars come back.
     """
-    if not symbols:
+    end_date = min(end_date, finished_bars.last_finished_day())
+    if not symbols or start_date > end_date:
         return {}
 
     end_exclusive = end_date + pd.Timedelta(days=1)
@@ -587,7 +609,9 @@ def fetch_bulk_from_yfinance(
     out: dict[str, pd.DataFrame] = {}
     if len(symbols) == 1:
         # Flat OHLCV frame for a single symbol.
-        out[symbols[0]] = df
+        single = finished_bars.drop_unfinished(df, end_date)
+        if not single.empty:
+            out[symbols[0]] = single
         return out
 
     # Multi-symbol → MultiIndex columns keyed by symbol on the outer level.
@@ -600,6 +624,7 @@ def fetch_bulk_from_yfinance(
         # didn't trade, so drop by the price columns only.
         prices = [c for c in ("Open", "High", "Low", "Close") if c in sub.columns]
         sub = sub.dropna(how="all", subset=prices or None)
+        sub = finished_bars.drop_unfinished(sub, end_date)
         if not sub.empty:
             out[sym] = sub
     return out
@@ -725,13 +750,17 @@ def sync_ticker(
     start_date: date,
     force_refresh: bool = False,
 ) -> dict:
-    """Sync single ticker from start_date to today.
+    """Sync single ticker from start_date to the last finished day.
+
+    Only finished bars are stored (`finished_bars`): the end of every fetch
+    is yesterday in UTC, never today, whose bar may still be in progress.
 
     Intelligently fetches only missing data:
-    - If no data: fetch from start_date to today
+    - If no data: fetch from start_date to the last finished day
     - If has data but earliest > start_date: fetch start_date to earliest-1
-    - If has data but latest < today: fetch latest+1 to today
-    - Skip if data already covers start_date to today
+    - If has data but latest < the last expected trading day before today:
+      fetch latest+1 to the last finished day
+    - Skip if data already covers that range
 
     Args:
         db: Database session
@@ -744,7 +773,8 @@ def sync_ticker(
     Returns:
         Dict with 'fetched' (int) and 'skipped' (bool)
     """
-    today = date.today()
+    today = finished_bars.today()
+    end = finished_bars.last_finished_day()
 
     if force_refresh:
         db.query(MarketData).filter(MarketData.ticker == symbol).delete()
@@ -754,16 +784,18 @@ def sync_ticker(
             {Ticker.backfill_exhausted_at: None}
         )
         db.commit()
-        fetched = fetch_and_store(db, symbol, start_date, today)
+        fetched = fetch_and_store(db, symbol, start_date, end)
         return {"fetched": fetched, "skipped": fetched == 0}
 
+    # The last weekday before today: the newest bar that can be finished.
+    # A series reaching it is up to date until the clock moves to a new day.
     last_trading_day = get_last_trading_day(today)
     earliest, latest = get_data_bounds(db, symbol)
     fetched = 0
 
     if earliest is None or latest is None:
         # No data at all - fetch everything
-        fetched = fetch_and_store(db, symbol, start_date, today)
+        fetched = fetch_and_store(db, symbol, start_date, end)
     else:
         # Check for backward gap (need older data)
         # Use next trading day from start_date to avoid fetching holidays/weekends
@@ -785,7 +817,7 @@ def sync_ticker(
             forward_start_date = forward_start.date() if hasattr(forward_start, "date") else forward_start
             # The backward fill above may have moved the earliest stored day.
             earliest, _ = get_data_bounds(db, symbol)
-            fetched += _fetch_and_store_forward(db, symbol, earliest, forward_start_date, today)
+            fetched += _fetch_and_store_forward(db, symbol, earliest, forward_start_date, end)
 
     skipped = fetched == 0
     return {"fetched": fetched, "skipped": skipped}
@@ -834,7 +866,7 @@ def sync_all(
     symbols: list[str] | None = None,
     force_refresh: bool = False,
 ) -> dict:
-    """Sync all tickers from start_date to today.
+    """Sync all tickers from start_date to the last finished day.
 
     Intelligently fetches only missing data for each ticker.
 
@@ -869,8 +901,9 @@ def sync_all(
             )
             db.commit()
 
-            today = date.today()
-            counts = bulk_fetch_and_store(db, symbols, start_date, today)
+            counts = bulk_fetch_and_store(
+                db, symbols, start_date, finished_bars.last_finished_day()
+            )
             for symbol in symbols:
                 fetched = counts.get(symbol.upper(), 0)
                 results[symbol] = fetched

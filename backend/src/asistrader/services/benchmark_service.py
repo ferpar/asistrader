@@ -10,6 +10,7 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
 
 from asistrader.models.db import Benchmark, BenchmarkMarketData
+from asistrader.services import finished_bars
 from asistrader.services.market_data_service import (
     fetch_from_yfinance,
     get_last_trading_day,
@@ -192,14 +193,19 @@ def fetch_and_store(db: Session, symbol: str, start_date: date, end_date: date) 
 
 
 def sync_benchmark(db: Session, symbol: str, start_date: date) -> dict:
-    """Sync a single benchmark from start_date to today, only fetching gaps."""
-    today = date.today()
+    """Sync a single benchmark from start_date, only fetching gaps.
+
+    Only finished daily bars are stored (`finished_bars`): fetches end
+    yesterday in UTC, never today.
+    """
+    today = finished_bars.today()
+    end = finished_bars.last_finished_day()
     last_trading_day = get_last_trading_day(today)
     earliest, latest = get_data_bounds(db, symbol)
     fetched = 0
 
     if earliest is None or latest is None:
-        fetched = fetch_and_store(db, symbol, start_date, today)
+        fetched = fetch_and_store(db, symbol, start_date, end)
     else:
         first_expected_trading_day = get_next_trading_day(start_date)
         if earliest > first_expected_trading_day:
@@ -214,13 +220,13 @@ def sync_benchmark(db: Session, symbol: str, start_date: date) -> dict:
             forward_start_date = (
                 forward_start.date() if hasattr(forward_start, "date") else forward_start
             )
-            fetched += fetch_and_store(db, symbol, forward_start_date, today)
+            fetched += fetch_and_store(db, symbol, forward_start_date, end)
 
     return {"fetched": fetched, "skipped": fetched == 0}
 
 
 def sync_all(db: Session, start_date: date, symbols: list[str] | None = None) -> dict:
-    """Sync all benchmarks from start_date to today, filling only gaps."""
+    """Sync all benchmarks from start_date to the last finished day, filling only gaps."""
     if symbols is None:
         symbols = get_all_benchmark_symbols(db)
 

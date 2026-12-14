@@ -8,7 +8,7 @@ import pytest
 from sqlalchemy.orm import Session
 
 from asistrader.models.db import FxRate
-from asistrader.services import fx_service
+from asistrader.services import finished_bars, fx_service
 
 
 class TestGetRateToUsd:
@@ -115,7 +115,7 @@ class TestSyncFxPair:
     ) -> None:
         # Pre-populate with rates that already cover up to last_trading_day.
         # Use today's last_trading_day to avoid ambiguity.
-        last_td = fx_service.get_last_trading_day(date.today())
+        last_td = fx_service.get_last_trading_day(finished_bars.today())
         db_session.add_all([
             FxRate(currency="EUR", date=date(2026, 4, 1), rate_to_usd=1.10),
             FxRate(currency="EUR", date=last_td, rate_to_usd=1.12),
@@ -338,7 +338,7 @@ class TestEnsureRatesForUser:
             Trade(
                 ticker="MTS.MC", status=TradeStatus.OPEN,
                 amount=1000.0, units=10, entry_price=100.0,
-                date_planned=fx_service.get_last_trading_day(date.today()),
+                date_planned=fx_service.get_last_trading_day(finished_bars.today()),
                 date_actual=_date.today(),
                 user_id=sample_user.id,
             )
@@ -348,7 +348,7 @@ class TestEnsureRatesForUser:
         # Pre-populate rates back far enough to cover the buffered start.
         # ensure_rates_for_user fetches from earliest_trade − 14 days, so
         # we need at least one rate at or before that point.
-        last_td = fx_service.get_last_trading_day(date.today())
+        last_td = fx_service.get_last_trading_day(finished_bars.today())
         db_session.add_all([
             FxRate(
                 currency="EUR",

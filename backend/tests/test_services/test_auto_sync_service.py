@@ -25,7 +25,7 @@ from asistrader.models.db import (
     TradeStatus,
     User,
 )
-from asistrader.services import auto_sync_service
+from asistrader.services import auto_sync_service, finished_bars
 
 
 @pytest.fixture(autouse=True)
@@ -137,7 +137,7 @@ class TestEnsureUserDataFresh:
         )
         from asistrader.services.fx_service import get_last_trading_day
 
-        last_td = get_last_trading_day(date.today())
+        last_td = get_last_trading_day(finished_bars.today())
 
         # Pre-populate every series up to last_trading_day so gap detection
         # finds no work for any pair. The 14-day buffer in _user_oldest_date
