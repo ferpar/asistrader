@@ -106,6 +106,21 @@ def test_single_symbol_handles_flat_frame(
 
 
 @patch("asistrader.market_data.quotes.yahoo.yf.download")
+def test_single_symbol_handles_multi_index_frame(
+    mock_download: MagicMock, db_session: Session, two_tickers: None
+) -> None:
+    """Current yfinance returns (ticker, field) MultiIndex columns even for a
+    single symbol; that symbol must still be priced."""
+    mock_download.return_value = _multi_frame({"ASML": 850.0})
+
+    out = YahooQuotes(db_session).get_quotes(["ASML"])
+
+    assert out.quotes["ASML"].price == pytest.approx(850.0)
+    assert out.quotes["ASML"].currency == "EUR"
+    assert out.unpriced == ()
+
+
+@patch("asistrader.market_data.quotes.yahoo.yf.download")
 def test_uppercases_input_symbols(
     mock_download: MagicMock, db_session: Session, two_tickers: None
 ) -> None:

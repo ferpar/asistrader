@@ -8,6 +8,7 @@ import threading
 import time
 from collections.abc import Sequence
 
+import pandas as pd
 import yfinance as yf
 from sqlalchemy.orm import Session
 
@@ -82,8 +83,11 @@ def _fetch_chunk(
 
     for sym in symbols:
         try:
-            # >1 ticker → MultiIndex columns. =1 ticker → flat OHLCV.
-            if len(symbols) > 1:
+            # Pick the sub-frame by the frame's shape, not by how many symbols
+            # were asked for: current yfinance returns (ticker, field)
+            # MultiIndex columns even for a single symbol, while older
+            # versions (and stubs) return flat OHLCV.
+            if isinstance(df.columns, pd.MultiIndex):
                 if sym not in df.columns.get_level_values(0):
                     continue
                 sub = df[sym]
