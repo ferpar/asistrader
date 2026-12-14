@@ -1,6 +1,7 @@
 """Pytest configuration and fixtures."""
 
 from collections.abc import Generator
+from dataclasses import replace
 from datetime import date
 
 import pytest
@@ -14,6 +15,7 @@ from asistrader.auth.password import hash_password
 from asistrader.db.database import get_db
 from asistrader.main import app
 from asistrader.market_data import wiring
+from asistrader.market_data.instruments.fake import FakeInstruments
 from asistrader.market_data.quotes.fake import FakeQuotes
 from asistrader.models.db import (
     Base,
@@ -48,7 +50,20 @@ def fake_quotes() -> Generator[FakeQuotes, None, None]:
     Request this fixture by name to give symbols a price.
     """
     fake = FakeQuotes()
-    previous = wiring.install(wiring.Wiring(quotes=wiring.shared(fake)))
+    previous = wiring.install(replace(wiring.current(), quotes=wiring.shared(fake)))
+    yield fake
+    wiring.install(previous)
+
+
+@pytest.fixture(autouse=True)
+def fake_instruments() -> Generator[FakeInstruments, None, None]:
+    """Serve every test's Instruments from memory, so nothing reaches Yahoo.
+
+    Starts empty — every symbol unknown and every search empty. Request this
+    fixture by name to describe instruments.
+    """
+    fake = FakeInstruments()
+    previous = wiring.install(replace(wiring.current(), instruments=wiring.shared(fake)))
     yield fake
     wiring.install(previous)
 

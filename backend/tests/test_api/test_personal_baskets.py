@@ -16,6 +16,7 @@ from sqlalchemy.orm import Session
 
 from asistrader.auth.jwt import create_access_token
 from asistrader.auth.password import hash_password
+from asistrader.market_data.instruments.fake import FakeInstruments
 from asistrader.models.db import Basket, BasketMember, Ticker, User
 
 
@@ -271,23 +272,14 @@ def test_owner_adds_a_known_ticker_by_symbol(
     assert client.get(f"/api/baskets/{basket['id']}", headers=auth_headers).json()["members"] == ["AAPL"]
 
 
-def _yf_ticker(info: dict) -> MagicMock:
-    mock = MagicMock()
-    mock.info = info
-    return mock
-
-
 @patch("asistrader.services.market_data_service.fetch_from_yfinance")
-@patch("asistrader.services.ticker_service.yf.Ticker")
 def test_adding_an_unknown_symbol_creates_the_ticker_and_loads_its_history(
-    mock_yf_ticker: MagicMock,
     mock_md_fetch: MagicMock,
     client: TestClient,
     auth_headers: dict[str, str],
+    fake_instruments: FakeInstruments,
 ) -> None:
-    mock_yf_ticker.return_value = _yf_ticker(
-        {"quoteType": "EQUITY", "currency": "EUR", "shortName": "Rheinmetall", "priceHint": 2}
-    )
+    fake_instruments.add("RHM.DE", name="Rheinmetall", currency="EUR", price_hint=2)
     mock_md_fetch.return_value = pd.DataFrame(
         {"Open": [600.0, 610.0], "High": [600.0, 610.0], "Low": [600.0, 610.0],
          "Close": [600.0, 610.0], "Adj Close": [598.0, 608.0], "Volume": [0, 0]},
@@ -311,11 +303,9 @@ def test_adding_an_unknown_symbol_creates_the_ticker_and_loads_its_history(
     assert index["close"][-1] == pytest.approx(100 * 608.0 / 598.0)
 
 
-@patch("asistrader.services.ticker_service.yf.Ticker")
 def test_adding_a_symbol_yahoo_does_not_know_is_rejected_with_a_reason(
-    mock_yf_ticker: MagicMock, client: TestClient, auth_headers: dict[str, str]
+    client: TestClient, auth_headers: dict[str, str]
 ) -> None:
-    mock_yf_ticker.return_value = _yf_ticker({})
     basket = _create(client, auth_headers)
 
     response = client.post(

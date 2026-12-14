@@ -230,11 +230,11 @@ class Ticker(Base):
     # sync, forever. Cleared whenever a backfill does land rows; re-probed
     # after BACKFILL_RETRY_DAYS in case the upstream history is extended.
     backfill_exhausted_at = Column(DateTime, nullable=True)
-    # Instrument metadata for Asset Classes, from yfinance `.info`: the
-    # instrument type (an `InstrumentType` value, or another lower-cased
-    # quoteType) and the ISO-2 country of the listing venue (from
-    # `info["market"]`, e.g. "es_market" → "ES" — not `info["country"]`, which
-    # is the company's domicile). NULL until detected or backfilled.
+    # Instrument metadata for Asset Classes, copied from the Instruments port
+    # (`asistrader.market_data.instruments`): the instrument type (an
+    # `InstrumentType` value, or another lower-cased kind) and the ISO-2
+    # country of the listing venue (not the company's domicile). NULL until
+    # detected or backfilled.
     instrument_type = Column(String(16), nullable=True)
     listing_country = Column(String(2), nullable=True)
     # Global (tickers are shared): an `AssetClass` value except UNCLASSIFIED

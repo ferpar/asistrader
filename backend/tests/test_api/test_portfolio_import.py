@@ -292,11 +292,9 @@ class TestRowErrors:
         assert mentions in _errors(body)[2].lower()
         assert _transactions(client, pid) == []
 
-    @patch("asistrader.services.ticker_service.yf.Ticker")
     def test_a_symbol_yahoo_does_not_know_fails_its_row(
-        self, mock_yf_ticker: MagicMock, client: TestClient, spy_and_qqq: None
+        self, client: TestClient, spy_and_qqq: None
     ) -> None:
-        mock_yf_ticker.return_value = MagicMock(info={})
         pid = _create_portfolio(client)
         csv = "date,ticker,units,price,fees\n2024-01-02,NOPE,1,1,0\n2024-01-02,SPY,1,400,0\n"
 
