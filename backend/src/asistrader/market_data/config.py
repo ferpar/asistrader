@@ -6,6 +6,7 @@ adapter reads a different data set.
 
     MARKET_DATA_QUOTES_ADAPTER=yahoo   # default
     MARKET_DATA_INSTRUMENTS_ADAPTER=yahoo   # default
+    MARKET_DATA_FX_ADAPTER=yahoo   # default
 """
 
 import os
@@ -26,6 +27,7 @@ class MarketDataConfig:
 
     quotes: str = DEFAULT_ADAPTER
     instruments: str = DEFAULT_ADAPTER
+    fx: str = DEFAULT_ADAPTER
 
     @classmethod
     def from_env(cls, env: Mapping[str, str] = os.environ) -> "MarketDataConfig":

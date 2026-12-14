@@ -5,6 +5,7 @@ from datetime import date, datetime, timezone
 
 from sqlalchemy.orm import Session
 
+from asistrader import market_data
 from asistrader.models.db import FundEvent, FundEventType, UserFundSettings
 from asistrader.services import fx_service
 
@@ -93,13 +94,22 @@ def compute_balance(
         .all()
     )
 
+    # One rate table covering every event's currency and date.
+    rates = (
+        market_data.fx(db).rate_table(
+            [*{e.currency for e in events}, base],
+            min(e.event_date for e in events),
+            max(e.event_date for e in events),
+        )
+        if events
+        else None
+    )
+
     totals: dict[FundEventType, float] = {t: 0.0 for t in FundEventType}
     skipped = 0
     for event in events:
         try:
-            amount_in_base = fx_service.convert(
-                db, event.amount, event.currency, base, event.event_date
-            )
+            amount_in_base = rates.convert(event.amount, event.currency, base, event.event_date)
         except fx_service.FxRateUnavailable:
             # Skip the event rather than crash the whole balance read.
             # Matches the frontend's behavior. The event will appear in
