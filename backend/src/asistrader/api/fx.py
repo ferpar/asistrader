@@ -7,7 +7,9 @@ from sqlalchemy.orm import Session
 
 from asistrader.auth.dependencies import get_current_user
 from asistrader.db.database import get_db
-from asistrader.models.db import FxRate, Ticker, Trade, User, UserFundSettings
+from asistrader import market_data
+from asistrader.market_data import Fx
+from asistrader.models.db import Ticker, Trade, User, UserFundSettings
 from asistrader.models.schemas import (
     FxRateSchema,
     FxRatesResponse,
@@ -45,27 +47,22 @@ def get_fx_rates(
     currencies: str = Query(..., description="Comma-separated ISO currency codes"),
     from_date: date | None = Query(None, alias="from"),
     to_date: date | None = Query(None, alias="to"),
-    db: Session = Depends(get_db),
+    fx: Fx = Depends(market_data.get_fx),
     _: User = Depends(get_current_user),
 ) -> FxRatesResponse:
     """Return stored FX rate history for the requested currencies.
 
     Reads only — no yfinance call. To populate gaps, hit `POST /api/fx/sync`.
+    An open end of the range means all stored history on that side.
     """
     requested = [c.strip().upper() for c in currencies.split(",") if c.strip()]
-    out: dict[str, list[FxRateSchema]] = {}
-    for currency in requested:
-        if currency == "USD":
-            out[currency] = []
-            continue
-        query = db.query(FxRate).filter(FxRate.currency == currency)
-        if from_date is not None:
-            query = query.filter(FxRate.date >= from_date)
-        if to_date is not None:
-            query = query.filter(FxRate.date <= to_date)
-        rows = query.order_by(FxRate.date).all()
-        out[currency] = [FxRateSchema.model_validate(r) for r in rows]
-    return FxRatesResponse(rates=out)
+    table = fx.rate_table(requested, from_date or date.min, to_date or date.max)
+    return FxRatesResponse(
+        rates={
+            currency: [FxRateSchema.model_validate(r) for r in table.history(currency)]
+            for currency in requested
+        }
+    )
 
 
 @router.post("/sync", response_model=FxSyncResponse)

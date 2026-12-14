@@ -1,13 +1,18 @@
 """FX rate service.
 
-Stores daily exchange rates against USD as the anchor. Conversion between any
-two currencies triangulates through USD:
+Conversions on top of the market-data port's FX capability, plus the Yahoo
+mode's request-driven FX sync.
+
+Rates are daily, against USD as the anchor. Conversion between any two
+currencies triangulates through USD:
 
     amount_in_to_ccy = amount × rate_to_usd(from, on_date) / rate_to_usd(to, on_date)
 
-Reads always hit the local `fx_rates` table; yfinance is only consulted when
-`sync_fx_*` runs and detects a gap. Mirrors the gap-fill pattern used by
-`market_data_service.sync_ticker`.
+Reads go through the port (`market_data.fx`), which serves stored rates only.
+A caller converting many amounts should ask the port for one rate table
+covering them all; `get_rate_to_usd` and `convert` here are for a single
+day. yfinance is only consulted when `sync_fx_*` runs and detects a gap.
+Mirrors the gap-fill pattern used by `market_data_service.sync_ticker`.
 """
 
 from datetime import date, timedelta
@@ -17,9 +22,18 @@ from sqlalchemy import func
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
 
+from asistrader import market_data
+
+# The lookup rules live on the port; re-exported for this module's callers.
+from asistrader.market_data.fx import (  # noqa: F401
+    MAX_FALLBACK_DAYS,
+    SUBUNIT_CURRENCIES,
+    FxRateTable,
+    FxRateUnavailable,
+)
+from asistrader.market_data.fx import normalize_currency as _normalize_currency
 from asistrader.models.db import FxRate
 from asistrader.services import finished_bars
-from asistrader.services.daily_series import CarriedSeries
 from asistrader.services.market_data_service import (
     fetch_from_yfinance,
     get_last_trading_day,
@@ -27,34 +41,11 @@ from asistrader.services.market_data_service import (
 )
 
 
-# Maximum days back we'll walk to find a rate (covers long weekends + holidays).
-MAX_FALLBACK_DAYS = 7
-
-
-# Sub-unit currencies: not their own yfinance pair, but a fractional unit of a
-# parent currency. yfinance returns 'GBp' for LSE pence quotes (1 GBP = 100 GBp);
-# 'GBX' is an older alias for the same. We map them onto the canonical pair
-# (GBP) and divide the rate by the divisor at lookup time.
-SUBUNIT_CURRENCIES: dict[str, tuple[str, float]] = {
-    "GBp": ("GBP", 100.0),
-    "GBX": ("GBP", 100.0),
-}
-
-
-def _normalize_currency(currency: str) -> tuple[str, float]:
-    """Return (canonical_currency, divisor). Identity for non-subunit currencies."""
-    return SUBUNIT_CURRENCIES.get(currency, (currency, 1.0))
-
-
-class FxRateUnavailable(Exception):
-    """Raised when no FX rate is available within the fallback window."""
-
-
 # ── Reads ──
 
 
 def get_rate_to_usd(db: Session, currency: str, on_date: date) -> float:
-    """Most-recent rate at or before `on_date`.
+    """Most-recent rate at or before `on_date`, within `MAX_FALLBACK_DAYS`.
 
     Returns 1.0 for USD. Sub-unit currencies (e.g., 'GBp') are normalized to
     their parent and the rate divided by the parent's sub-unit factor.
@@ -62,25 +53,8 @@ def get_rate_to_usd(db: Session, currency: str, on_date: date) -> float:
     a signal the FX sync hasn't been run. (`RateTable` carries rates forward
     without that window, for valuing Holdings day by day.)
     """
-    canonical, divisor = _normalize_currency(currency)
-    if canonical == "USD":
-        return 1.0 / divisor
-
-    row = (
-        db.query(FxRate)
-        .filter(
-            FxRate.currency == canonical,
-            FxRate.date <= on_date,
-            FxRate.date >= on_date - timedelta(days=MAX_FALLBACK_DAYS),
-        )
-        .order_by(FxRate.date.desc())
-        .first()
-    )
-    if row is None:
-        raise FxRateUnavailable(
-            f"No FX rate for {canonical} on or before {on_date} within {MAX_FALLBACK_DAYS} days"
-        )
-    return row.rate_to_usd / divisor
+    table = market_data.fx(db).rate_table([currency], on_date, on_date)
+    return table.rate_to_usd(currency, on_date)
 
 
 def convert(
@@ -93,41 +67,34 @@ def convert(
     """Convert `amount` from `from_ccy` to `to_ccy` using the rate at `on_date`."""
     if from_ccy == to_ccy:
         return amount
-    from_rate = get_rate_to_usd(db, from_ccy, on_date)
-    to_rate = get_rate_to_usd(db, to_ccy, on_date)
-    return amount * from_rate / to_rate
+    table = market_data.fx(db).rate_table([from_ccy, to_ccy], on_date, on_date)
+    return table.convert(amount, from_ccy, to_ccy, on_date)
 
 
 class RateTable:
-    """`get_rate_to_usd` with no fallback window, preloaded for a day-by-day walk.
+    """Carried rates (no fallback window) for a day-by-day walk up to `end`.
 
-    Each currency's stored rates up to `end` are read once, on first use;
-    rates must then be asked for on non-decreasing days, and each is the
-    latest stored rate on or before that day, however old. Raises
+    Each currency's rates are read from the port once, on first use, from
+    that first day to `end`; rates should then be asked for on
+    non-decreasing days (an earlier day re-reads the currency), and each is
+    the latest stored rate on or before that day, however old. Raises
     `FxRateUnavailable` for a day with no earlier rate at all.
     """
 
     def __init__(self, db: Session, end: date) -> None:
         self._db = db
         self._end = end
-        self._series: dict[str, CarriedSeries] = {}
+        self._tables: dict[str, FxRateTable] = {}
 
     def rate_to_usd(self, currency: str, day: date) -> float:
         canonical, divisor = _normalize_currency(currency)
         if canonical == "USD":
             return 1.0 / divisor
-        if canonical not in self._series:
-            rows = (
-                self._db.query(FxRate.date, FxRate.rate_to_usd)
-                .filter(FxRate.currency == canonical, FxRate.date <= self._end)
-                .order_by(FxRate.date)
-                .all()
-            )
-            self._series[canonical] = CarriedSeries([(d, r) for d, r in rows])
-        rate = self._series[canonical].at(day)
-        if rate is None:
-            raise FxRateUnavailable(f"No {canonical} FX rate on or before {day.isoformat()}")
-        return rate / divisor
+        table = self._tables.get(canonical)
+        if table is None or day < table.start:
+            table = market_data.fx(self._db).rate_table([canonical], day, self._end)
+            self._tables[canonical] = table
+        return table.carried_rate_to_usd(currency, day)
 
     def factor(self, from_ccy: str, to_ccy: str, day: date) -> float:
         """Units of `to_ccy` per unit of `from_ccy` on `day`."""
