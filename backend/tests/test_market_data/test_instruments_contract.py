@@ -3,8 +3,8 @@
 Each adapter is driven through a harness that knows how to make its source
 "know" an instrument (`given_instrument`) or fail (`given_outage`). The
 assertions only use the port, so they hold for every adapter alike. The Yahoo
-adapter runs against a stubbed yfinance and a stubbed search endpoint — no
-network.
+adapter runs against a stubbed yfinance and a stubbed search endpoint, and the
+service adapter against a stubbed Tickbase — no network.
 
 To add an adapter, add a harness and list it in `ADAPTERS`.
 """
@@ -27,7 +27,9 @@ from asistrader.market_data.instruments import (
 )
 from asistrader.market_data.instruments import yahoo
 from asistrader.market_data.instruments.fake import FakeInstruments
+from asistrader.market_data.instruments.service import ServiceInstruments
 from asistrader.market_data.instruments.yahoo import YahooInstruments
+from tests.test_market_data.tickbase_stub import TickbaseStub
 
 
 class FakeHarness:
@@ -120,9 +122,24 @@ class YahooHarness:
         self._yahoo.down = True
 
 
+class ServiceHarness:
+    """The service adapter talking to a stubbed Tickbase."""
+
+    def __init__(self) -> None:
+        self._tickbase = TickbaseStub()
+        self.adapter: Instruments = ServiceInstruments(self._tickbase.client())
+
+    def given_instrument(self, facts: InstrumentFacts, exchange: str | None = None) -> None:
+        self._tickbase.given_instrument(facts, exchange)
+
+    def given_outage(self) -> None:
+        self._tickbase.down = True
+
+
 ADAPTERS: dict[str, Callable[[pytest.MonkeyPatch], object]] = {
     "fake": lambda monkeypatch: FakeHarness(),
     "yahoo": YahooHarness,
+    "service": lambda monkeypatch: ServiceHarness(),
 }
 
 
