@@ -20,7 +20,8 @@ from typing import Any
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from asistrader.models.db import BenchmarkMarketData, FxRate, MarketData
+from asistrader.market_data.fx import yahoo as yahoo_fx
+from asistrader.models.db import BenchmarkMarketData, MarketData
 from asistrader.services import benchmark_service, finished_bars, fx_service
 from asistrader.services.market_data_service import (
     BULK_HISTORY_CHUNK_DELAY_SECONDS,
@@ -39,8 +40,9 @@ REPAIR_WINDOW_DAYS = 7
 def _delete_unfinished(db: Session, end: date) -> int:
     """Delete every stored bar dated after `end`. Returns rows deleted."""
     removed = 0
-    for model in (MarketData, FxRate, BenchmarkMarketData):
+    for model in (MarketData, BenchmarkMarketData):
         removed += db.query(model).filter(model.date > end).delete(synchronize_session=False)
+    removed += yahoo_fx.delete_after(db, end)
     db.commit()
     return removed
 
@@ -103,7 +105,7 @@ def _repair_fx(db: Session, start: date, end: date) -> tuple[dict[str, int], dic
     """Re-fetch [start, end] of every FX pair with stored rates in that window."""
     results: dict[str, int] = {}
     errors: dict[str, str] = {}
-    for currency, earliest in _stored_since(db, FxRate.currency, FxRate.date, start).items():
+    for currency, earliest in yahoo_fx.stored_since(db, start).items():
         try:
             results[currency] = fx_service._fetch_pair_from_yfinance(
                 db, currency, max(start, earliest), end

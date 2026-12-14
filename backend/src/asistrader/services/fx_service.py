@@ -17,9 +17,6 @@ Mirrors the gap-fill pattern used by `market_data_service.sync_ticker`.
 
 from datetime import date, timedelta
 
-import pandas as pd
-from sqlalchemy import func
-from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
 
 from asistrader import market_data
@@ -32,7 +29,10 @@ from asistrader.market_data.fx import (  # noqa: F401
     FxRateUnavailable,
 )
 from asistrader.market_data.fx import normalize_currency as _normalize_currency
-from asistrader.models.db import FxRate
+
+# Yahoo mode's sync writes the Yahoo FX adapter's table. It moves behind
+# Coverage (`track`) with the rest of the sync.
+from asistrader.market_data.fx import yahoo as yahoo_fx
 from asistrader.services import finished_bars
 from asistrader.services.market_data_service import (
     fetch_from_yfinance,
@@ -111,55 +111,12 @@ def _yf_pair_symbol(currency: str) -> str:
     return f"{currency}USD=X"
 
 
-def get_fx_bounds(db: Session, currency: str) -> tuple[date | None, date | None]:
-    """Earliest and latest stored dates for a currency."""
-    result = (
-        db.query(func.min(FxRate.date), func.max(FxRate.date))
-        .filter(FxRate.currency == currency)
-        .first()
-    )
-    if result:
-        return result[0], result[1]
-    return None, None
-
-
-def _store_pair(db: Session, currency: str, df: pd.DataFrame) -> int:
-    """Upsert a yfinance OHLCV frame as `(currency, date, rate_to_usd=close)` rows."""
-    if df.empty:
-        return 0
-
-    rows = []
-    for idx, row in df.iterrows():
-        rate_date = idx.date() if hasattr(idx, "date") else idx
-        close = row.get("Close")
-        if close is None or pd.isna(close):
-            continue
-        rows.append(
-            {
-                "currency": currency,
-                "date": rate_date,
-                "rate_to_usd": float(close),
-            }
-        )
-    if not rows:
-        return 0
-
-    stmt = pg_insert(FxRate).values(rows)
-    stmt = stmt.on_conflict_do_update(
-        constraint="uq_fx_rates_currency_date",
-        set_={"rate_to_usd": stmt.excluded.rate_to_usd},
-    )
-    db.execute(stmt)
-    db.commit()
-    return len(rows)
-
-
 def _fetch_pair_from_yfinance(
     db: Session, currency: str, start_date: date, end_date: date
 ) -> int:
     """Fetch the `<currency>USD=X` series from yfinance and upsert into fx_rates."""
     df = fetch_from_yfinance(_yf_pair_symbol(currency), start_date, end_date)
-    return _store_pair(db, currency, df)
+    return yahoo_fx.store_pair(db, currency, df)
 
 
 def sync_fx_pair(db: Session, currency: str, start_date: date) -> dict:
@@ -178,7 +135,7 @@ def sync_fx_pair(db: Session, currency: str, start_date: date) -> dict:
     today = finished_bars.today()
     end = finished_bars.last_finished_day()
     last_trading_day = get_last_trading_day(today)
-    earliest, latest = get_fx_bounds(db, canonical)
+    earliest, latest = yahoo_fx.stored_bounds(db, canonical)
     fetched = 0
 
     if earliest is None or latest is None:
