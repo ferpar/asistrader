@@ -13,6 +13,8 @@ from asistrader.auth.jwt import create_access_token
 from asistrader.auth.password import hash_password
 from asistrader.db.database import get_db
 from asistrader.main import app
+from asistrader.market_data import wiring
+from asistrader.market_data.quotes.fake import FakeQuotes
 from asistrader.models.db import (
     Base,
     Bias,
@@ -36,6 +38,19 @@ engine = create_engine(
     poolclass=StaticPool,
 )
 TestingSessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
+
+
+@pytest.fixture(autouse=True)
+def fake_quotes() -> Generator[FakeQuotes, None, None]:
+    """Serve every test's Quotes from memory, so nothing reaches Yahoo.
+
+    Starts empty — every symbol unpriced, as when markets are unreachable.
+    Request this fixture by name to give symbols a price.
+    """
+    fake = FakeQuotes()
+    previous = wiring.install(wiring.Wiring(quotes=wiring.shared(fake)))
+    yield fake
+    wiring.install(previous)
 
 
 @pytest.fixture

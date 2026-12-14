@@ -24,17 +24,19 @@ close date to bucket by).
 """
 
 from collections import defaultdict
+from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import date
 
 from pydantic import BaseModel
 from sqlalchemy.orm import Session, joinedload
 
+from asistrader import market_data
+from asistrader.market_data import Quote
 from asistrader.models.db import Trade, TradeStatus
 from asistrader.services import fx_service
 from asistrader.services.fund_service import get_base_currency
 from asistrader.services.fx_service import FxRateUnavailable
-from asistrader.services.ticker_service import get_batch_prices
 
 ANNUAL_DAYS = 365
 
@@ -428,7 +430,7 @@ def _open_capital_base(
     db: Session,
     trade: Trade,
     base: str,
-    quote: dict | None,
+    quote: Quote | None,
     today: date,
 ) -> float:
     """Live market value of an open position in base currency.
@@ -438,8 +440,8 @@ def _open_capital_base(
     still shows up in the composition.
     """
     ccy = (trade.ticker_rel.currency if trade.ticker_rel else None) or base
-    if quote and quote.get("valid") and trade.units:
-        native = quote["price"] * trade.units
+    if quote and trade.units:
+        native = quote.price * trade.units
         return _to_base(db, native, ccy, base, today)
     return _intended_capital_base(db, trade, base)
 
@@ -450,7 +452,7 @@ def _build_pipeline(
     plan_trades: list[Trade],
     ordered_trades: list[Trade],
     open_trades: list[Trade],
-    open_prices: dict[str, dict],
+    open_prices: Mapping[str, Quote],
     today: date,
 ) -> Pipeline:
     """Snapshot of active trades by status, with proportions of the whole."""
@@ -598,18 +600,18 @@ def compute_analysis(db: Session, user_id: int) -> IrrAnalysis:
 
     # Unrealized scope — mark open trades at the current market price.
     today = date.today()
-    prices: dict[str, dict] = {}
+    prices: Mapping[str, Quote] = {}
     if open_trades:
         try:
-            prices = get_batch_prices([t.ticker for t in open_trades], db=db)
+            prices = market_data.quotes(db).get_quotes([t.ticker for t in open_trades]).quotes
         except Exception:
             prices = {}
     unrealized_recs: list[_Rec] = []
     for t in open_trades:
         quote = prices.get(t.ticker.upper())
-        if not quote or not quote.get("valid"):
+        if quote is None:
             continue  # no live price — cannot mark this position
-        unrealized_recs.append(_build_rec(db, t, base, quote["price"], today))
+        unrealized_recs.append(_build_rec(db, t, base, quote.price, today))
 
     # Enhanced idle pool: every trade that committed capital (ordered/open/
     # closed), with its committed date and exit date so we can reconstruct the

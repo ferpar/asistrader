@@ -39,6 +39,7 @@ python scripts/seed_data.py                       # Seed sample data
 - **FastAPI** app with routers in `api/` (trades, tickers, strategies, market_data, auth)
 - **SQLAlchemy** models in `models/db.py`, **Pydantic** schemas in `models/schemas.py`
 - **Services** layer (`services/`) contains business logic — API routes delegate to services
+- **Market-data port** (`market_data/`, ADR 0005): market data is read through per-capability ports, each with a Yahoo and a fake adapter picked by `MARKET_DATA_<CAPABILITY>_ADAPTER` at startup. Only Quotes is behind it so far (`market_data.quotes(db)` / `Depends(market_data.get_quotes)`); never call yfinance for a Quote outside `market_data/quotes/yahoo.py`. Contract tests in `tests/test_market_data/` run against every adapter; tests get an empty `FakeQuotes` by default (`fake_quotes` fixture)
 - **Auth**: JWT-based (access + refresh tokens) in `auth/` module, dependency injection via `auth/dependencies.py`
 - Tests use in-memory SQLite via `conftest.py` fixtures (`db_session`, `client`, `auth_headers`)
 

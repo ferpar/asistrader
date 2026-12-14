@@ -9,7 +9,6 @@ from sqlalchemy.orm import Session
 import pytest
 
 from asistrader.models.db import MarketData, SweepResultCache, Ticker
-from asistrader.services.strategies import draft_service
 from asistrader.services.strategy_service import create_strategy
 
 
@@ -89,7 +88,7 @@ def test_draft_anchored_on_last_close_when_no_live_quote(client, db_session: Ses
     assert data["reference_price"] == pytest.approx(last_close)
 
 
-def test_draft_reanchors_on_live_price(client, db_session: Session, monkeypatch) -> None:
+def test_draft_reanchors_on_live_price(client, db_session: Session, fake_quotes) -> None:
     _add_ticker_with_bars(db_session, "UP", 90)
     strat = create_strategy(db_session, name="HED", automated=True, params=AUTO_PARAMS)
 
@@ -103,11 +102,7 @@ def test_draft_reanchors_on_live_price(client, db_session: Session, monkeypatch)
     # A live quote 10% above the close. The sweep is served from cache, but the
     # levels must re-anchor proportionally (every price is anchor * factor).
     live = close * 1.10
-    monkeypatch.setattr(
-        draft_service,
-        "get_current_price",
-        lambda symbol: {"price": live, "currency": "USD", "valid": True},
-    )
+    fake_quotes.set_quote("UP", live, "USD")
     out = client.post(f"/api/strategies/{strat.id}/draft", json={"ticker": "UP"}).json()
 
     assert db_session.query(SweepResultCache).filter_by(ticker="UP").count() == 1  # cache reused
