@@ -226,6 +226,48 @@ def test_bars_of_many_symbols_in_one_call(harness) -> None:
     }
 
 
+# ── get_bars_before ──
+
+
+def test_the_bar_before_is_the_last_one_strictly_before_the_day(harness) -> None:
+    harness.given_bars("AAA", [bar(D1, 1.0), bar(D3, 3.0), bar(D4, 4.0)])
+
+    # D2 has no bar: the one before it is D1's, however far back; D4's own
+    # bar never counts as before D4.
+    assert harness.adapter.get_bars_before(["AAA"], D4) == {"AAA": bar(D3, 3.0)}
+    assert harness.adapter.get_bars_before(["AAA"], D3) == {"AAA": bar(D1, 1.0)}
+    assert harness.adapter.get_bars_before(["AAA"], D5) == {"AAA": bar(D4, 4.0)}
+
+
+def test_there_is_no_bar_before_the_first_one(harness) -> None:
+    harness.given_bars("AAA", [bar(D2, 2.0)])
+
+    assert harness.adapter.get_bars_before(["AAA", "ZZZ"], D2) == {"AAA": None, "ZZZ": None}
+
+
+def test_the_bar_before_carries_every_field_even_missing_ones(harness) -> None:
+    harness.given_bars(
+        "AAA",
+        [Bar(D1, 10.0, 11.0, 9.0, 10.5, 10.1, 1500.0), Bar(D2, None, None, None, None, None, None)],
+    )
+
+    assert harness.adapter.get_bars_before(["AAA"], D3) == {"AAA": Bar(D2, None, None, None, None, None, None)}
+    assert harness.adapter.get_bars_before(["AAA"], D2) == {"AAA": Bar(D1, 10.0, 11.0, 9.0, 10.5, 10.1, 1500.0)}
+
+
+def test_the_bars_before_of_many_symbols_in_one_call(harness) -> None:
+    harness.given_bars("AAA", [bar(D1, 1.0), bar(D2, 2.0)])
+    harness.given_bars("BBB", [bar(D3, 3.0)])
+    harness.given_index_bars("^IDX", [bar(D1, 4000.0), bar(D4, 4030.0)])
+
+    assert harness.adapter.get_bars_before(["aaa", "BBB", "^IDX"], D4) == {
+        "AAA": bar(D2, 2.0),
+        "BBB": bar(D3, 3.0),
+        "^IDX": Bar(D1, 4000.0, 4000.0, 4000.0, 4000.0, 4000.0, 1000.0),
+    }
+    assert harness.adapter.get_bars_before([], D4) == {}
+
+
 # ── get_bounds ──
 
 
