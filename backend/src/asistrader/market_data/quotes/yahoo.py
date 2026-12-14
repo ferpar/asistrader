@@ -12,7 +12,7 @@ import pandas as pd
 import yfinance as yf
 from sqlalchemy.orm import Session
 
-from asistrader.market_data.quotes import Quote, QuoteBatch
+from asistrader.market_data.quotes.port import Quote, QuoteBatch, Quotes
 from asistrader.models.db import Ticker
 
 logger = logging.getLogger(__name__)
@@ -115,7 +115,7 @@ def _fetch_chunk(
     return out
 
 
-class YahooQuotes:
+class YahooQuotes(Quotes):
     """Quotes from yfinance.
 
     Bound to the caller's session (or None) because a batch looks up

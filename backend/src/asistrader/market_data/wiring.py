@@ -5,8 +5,9 @@ caller's DB session (or None). Adapters that read AsisTrader's own tables, or
 that must hand the request's connection back before a network call, need that
 session; the rest ignore it.
 
-To add a capability: give it a `<capability>/` package (port + adapters), a
-field on `MarketDataConfig`, an `<CAPABILITY>_ADAPTERS` registry and a field on
+To add a capability: give it a `<capability>/` package (a `port` module,
+re-exported from its `__init__`, and adapters that subclass the port), a field
+on `MarketDataConfig`, an `<CAPABILITY>_ADAPTERS` registry and a field on
 `Wiring` below, and an accessor in `asistrader.market_data`.
 """
 

@@ -2,10 +2,10 @@
 
 from collections.abc import Sequence
 
-from asistrader.market_data.quotes import Quote, QuoteBatch
+from asistrader.market_data.quotes.port import Quote, QuoteBatch, Quotes
 
 
-class FakeQuotes:
+class FakeQuotes(Quotes):
     """Quotes from an in-memory table. Starts empty: every symbol is unpriced
     until `set_quote` gives it a price. Setting `available = False` simulates
     an outage, which prices nothing."""
