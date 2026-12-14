@@ -17,6 +17,9 @@ from typing import TypeVar
 
 from sqlalchemy.orm import Session
 
+from asistrader.market_data.bars import Bars
+from asistrader.market_data.bars.fake import FakeBars
+from asistrader.market_data.bars.yahoo import YahooBars
 from asistrader.market_data.config import MarketDataConfig, env_var
 from asistrader.market_data.fx import Fx
 from asistrader.market_data.fx.fake import FakeFx
@@ -27,6 +30,9 @@ from asistrader.market_data.instruments.yahoo import YahooInstruments
 from asistrader.market_data.quotes import Quotes
 from asistrader.market_data.quotes.fake import FakeQuotes
 from asistrader.market_data.quotes.yahoo import YahooQuotes
+from asistrader.market_data.splits import Splits
+from asistrader.market_data.splits.fake import FakeSplits
+from asistrader.market_data.splits.yahoo import YahooSplits
 
 T = TypeVar("T")
 Factory = Callable[[Session | None], T]
@@ -55,6 +61,16 @@ FX_ADAPTERS: Mapping[str, Callable[[], Factory[Fx]]] = {
     "fake": lambda: shared(FakeFx()),
 }
 
+BARS_ADAPTERS: Mapping[str, Callable[[], Factory[Bars]]] = {
+    "yahoo": lambda: YahooBars,
+    "fake": lambda: shared(FakeBars()),
+}
+
+SPLITS_ADAPTERS: Mapping[str, Callable[[], Factory[Splits]]] = {
+    "yahoo": lambda: YahooSplits,
+    "fake": lambda: shared(FakeSplits()),
+}
+
 
 class UnknownAdapterError(ValueError):
     """A capability was configured with an adapter that doesn't exist."""
@@ -67,6 +83,8 @@ class Wiring:
     quotes: Factory[Quotes]
     instruments: Factory[Instruments]
     fx: Factory[Fx]
+    bars: Factory[Bars]
+    splits: Factory[Splits]
 
 
 def _pick(capability: str, registry: Mapping[str, Callable[[], Factory[T]]], name: str) -> Factory[T]:
@@ -83,6 +101,8 @@ def build_wiring(config: MarketDataConfig) -> Wiring:
         quotes=_pick("quotes", QUOTES_ADAPTERS, config.quotes),
         instruments=_pick("instruments", INSTRUMENTS_ADAPTERS, config.instruments),
         fx=_pick("fx", FX_ADAPTERS, config.fx),
+        bars=_pick("bars", BARS_ADAPTERS, config.bars),
+        splits=_pick("splits", SPLITS_ADAPTERS, config.splits),
     )
 
 

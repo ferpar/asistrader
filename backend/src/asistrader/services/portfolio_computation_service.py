@@ -33,7 +33,7 @@ The summary subtotals Holdings per Asset Class.
 """
 
 from collections import defaultdict
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from datetime import date
 from decimal import Decimal
@@ -45,11 +45,9 @@ from asistrader.market_data import FxRateTable
 from asistrader.models.db import (
     AssetClass,
     InstrumentType,
-    MarketData,
     Portfolio,
     PortfolioTransaction,
     Ticker,
-    TickerSplit,
     TransactionKind,
 )
 from asistrader.services import fund_service, fx_service
@@ -233,20 +231,13 @@ class _SplitFactors:
     the split events dated after it."""
 
     def __init__(self, db: Session, symbols: set[str]) -> None:
-        self._splits: dict[str, list[tuple[date, Decimal]]] = defaultdict(list)
-        rows = (
-            db.query(TickerSplit.ticker, TickerSplit.date, TickerSplit.ratio)
-            .filter(TickerSplit.ticker.in_(symbols))
-            .all()
-        )
-        for symbol, day, ratio in rows:
-            self._splits[symbol].append((day, Decimal(ratio)))
+        self._splits = market_data.splits(db).get_splits(sorted(symbols))
 
     def at(self, symbol: str, on_date: date) -> Decimal:
         factor = Decimal(1)
-        for day, ratio in self._splits.get(symbol, ()):
-            if day > on_date:
-                factor *= ratio
+        for split in self._splits.get(symbol.upper(), ()):
+            if split.date > on_date:
+                factor *= split.ratio
         return factor
 
 
@@ -305,6 +296,16 @@ def transactions_of(db: Session, portfolio_id: int) -> list[PortfolioTransaction
         .order_by(PortfolioTransaction.date, PortfolioTransaction.id)
         .all()
     )
+
+
+def instruments_of(db: Session, portfolio_id: int) -> set[str]:
+    """Every ticker a Portfolio's Transactions have touched."""
+    return {
+        symbol
+        for (symbol,) in db.query(PortfolioTransaction.ticker)
+        .filter(PortfolioTransaction.portfolio_id == portfolio_id)
+        .distinct()
+    }
 
 
 def replay(
@@ -401,30 +402,31 @@ class Valuation:
     (so a market holiday carries it forward); before its first stored close,
     at its latest Transaction price (split-adjusted, from the Ledger). Money
     is converted into the Portfolio currency at the day's FX rate: the latest
-    stored rate on or before it, however old. Closes and rates are read from
-    the database once per instrument / currency, up to `end`.
+    stored rate on or before it, however old. The raw closes of `symbols`
+    (every instrument it will be asked to price) are read in one market-data
+    read, up to `end`; rates once per currency.
     """
 
-    def __init__(self, db: Session, currency: str, end: date) -> None:
+    def __init__(self, db: Session, currency: str, end: date, symbols: Iterable[str]) -> None:
         self._db = db
         self._currency = currency
         self._end = end
         self._closes: dict[str, CarriedSeries] = {}
+        self._load_closes(symbols)
         self._rates = fx_service.RateTable(db, end)
+
+    def _load_closes(self, symbols: Iterable[str]) -> None:
+        wanted = sorted(set(symbols) - self._closes.keys())
+        if not wanted:
+            return
+        closes = market_data.bars(self._db).get_closes(wanted, end=self._end)
+        for symbol in wanted:
+            self._closes[symbol] = CarriedSeries(closes[symbol.upper()].raw())
 
     def _close_series(self, symbol: str) -> CarriedSeries:
         if symbol not in self._closes:
-            rows = (
-                self._db.query(MarketData.date, MarketData.close)
-                .filter(
-                    MarketData.ticker == symbol,
-                    MarketData.date <= self._end,
-                    MarketData.close.isnot(None),
-                )
-                .order_by(MarketData.date)
-                .all()
-            )
-            self._closes[symbol] = CarriedSeries([(d, c) for d, c in rows])
+            # Not announced up front: still priced, at the cost of a read.
+            self._load_closes([symbol])
         return self._closes[symbol]
 
     def price(self, ledger: Ledger, symbol: str, day: date) -> tuple[date, float]:
@@ -512,7 +514,7 @@ def compute_summary(
         for t in db.query(Ticker).filter(Ticker.symbol.in_(ledger.open_tickers()))
     }
     home_market = fund_service.get_home_market(db, portfolio.user_id)
-    valuation = Valuation(db, portfolio.currency, as_of)
+    valuation = Valuation(db, portfolio.currency, as_of, ledger.open_tickers())
 
     rows: list[dict] = []
     for symbol in ledger.open_tickers():

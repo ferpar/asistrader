@@ -131,23 +131,6 @@ def store_benchmark_market_data(db: Session, symbol: str, df: pd.DataFrame) -> i
     return len(rows)
 
 
-def get_benchmark_market_data(
-    db: Session,
-    symbol: str,
-    start_date: date | None = None,
-    end_date: date | None = None,
-) -> list[BenchmarkMarketData]:
-    """Query stored benchmark OHLCV rows."""
-    query = db.query(BenchmarkMarketData).filter(
-        BenchmarkMarketData.benchmark == symbol
-    )
-    if start_date:
-        query = query.filter(BenchmarkMarketData.date >= start_date)
-    if end_date:
-        query = query.filter(BenchmarkMarketData.date <= end_date)
-    return query.order_by(BenchmarkMarketData.date).all()
-
-
 def get_data_bounds(db: Session, symbol: str) -> tuple[date | None, date | None]:
     """Earliest and latest stored dates for a benchmark."""
     result = (

@@ -7,6 +7,8 @@ from sqlalchemy.orm import Session
 
 from asistrader import market_data
 from asistrader.market_data import wiring
+from asistrader.market_data.bars.fake import FakeBars
+from asistrader.market_data.bars.yahoo import YahooBars
 from asistrader.market_data.config import MarketDataConfig
 from asistrader.market_data.fx.fake import FakeFx
 from asistrader.market_data.fx.yahoo import YahooFx
@@ -14,6 +16,8 @@ from asistrader.market_data.instruments.fake import FakeInstruments
 from asistrader.market_data.instruments.yahoo import YahooInstruments
 from asistrader.market_data.quotes.fake import FakeQuotes
 from asistrader.market_data.quotes.yahoo import YahooQuotes
+from asistrader.market_data.splits.fake import FakeSplits
+from asistrader.market_data.splits.yahoo import YahooSplits
 from asistrader.market_data.wiring import UnknownAdapterError, build_wiring
 
 
@@ -131,5 +135,64 @@ def test_the_port_serves_the_installed_fx_adapter(db_session: Session) -> None:
     try:
         assert market_data.fx(db_session) is fake
         assert market_data.get_fx(db_session) is fake
+    finally:
+        wiring.install(previous)
+
+
+# ── Bars and Splits ──
+
+
+def test_bars_and_splits_default_to_yahoo() -> None:
+    config = MarketDataConfig.from_env({})
+
+    assert (config.bars, config.splits) == ("yahoo", "yahoo")
+
+
+def test_bars_and_splits_each_have_their_own_variable() -> None:
+    config = MarketDataConfig.from_env(
+        {"MARKET_DATA_BARS_ADAPTER": "fake", "MARKET_DATA_SPLITS_ADAPTER": "FAKE"}
+    )
+
+    assert (config.quotes, config.bars, config.splits) == ("yahoo", "fake", "fake")
+
+
+@pytest.mark.parametrize("capability", ["bars", "splits"])
+def test_an_unknown_bars_or_splits_adapter_fails_at_startup(capability: str) -> None:
+    with pytest.raises(UnknownAdapterError, match=f"MARKET_DATA_{capability.upper()}_ADAPTER"):
+        build_wiring(MarketDataConfig(**{capability: "bogus"}))
+
+
+def test_yahoo_bars_and_splits_are_bound_to_the_callers_session(db_session: Session) -> None:
+    built = build_wiring(MarketDataConfig())
+
+    bars, splits = built.bars(db_session), built.splits(db_session)
+
+    assert isinstance(bars, YahooBars) and bars._db is db_session
+    assert isinstance(splits, YahooSplits) and splits._db is db_session
+
+
+def test_fake_bars_and_splits_keep_their_state_across_sessions(db_session: Session) -> None:
+    built = build_wiring(MarketDataConfig(bars="fake", splits="fake"))
+
+    assert isinstance(built.bars(db_session), FakeBars)
+    assert built.bars(None) is built.bars(db_session)
+    assert isinstance(built.splits(db_session), FakeSplits)
+    assert built.splits(None) is built.splits(db_session)
+
+
+def test_the_port_serves_the_installed_bars_and_splits(db_session: Session) -> None:
+    bars, splits = FakeBars(), FakeSplits()
+    previous = wiring.install(
+        replace(
+            build_wiring(MarketDataConfig()),
+            bars=wiring.shared(bars),
+            splits=wiring.shared(splits),
+        )
+    )
+    try:
+        assert market_data.bars(db_session) is bars
+        assert market_data.get_bars(db_session) is bars
+        assert market_data.splits(db_session) is splits
+        assert market_data.get_splits(db_session) is splits
     finally:
         wiring.install(previous)
