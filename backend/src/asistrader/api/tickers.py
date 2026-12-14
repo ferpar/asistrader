@@ -5,7 +5,8 @@ from sqlalchemy.orm import Session
 
 from asistrader.auth.dependencies import get_current_user
 from asistrader.db.database import get_db
-from asistrader.market_data import Quotes, get_quotes
+from asistrader.market_data import Instruments, Quotes, get_instruments, get_quotes
+from asistrader.market_data.instruments import ETF, STOCK
 from asistrader.models.schemas import (
     BatchPriceRequest,
     BatchPriceResponse,
@@ -29,7 +30,9 @@ from asistrader.services.ticker_service import (
     get_existing_symbols,
     set_asset_class_override,
 )
-from asistrader.services.yahoo_search_service import search_yahoo_tickers
+
+# The Instrument types a ticker can be created for.
+TRADABLE_TYPES = (STOCK, ETF)
 
 router = APIRouter(
     prefix="/api/tickers",
@@ -50,26 +53,16 @@ def list_tickers(db: Session = Depends(get_db)) -> TickerListResponse:
 def search_tickers(
     q: str = Query(..., min_length=1, description="Search query"),
     db: Session = Depends(get_db),
+    instruments: Instruments = Depends(get_instruments),
 ) -> TickerSearchResponse:
-    """Search Yahoo Finance for ticker suggestions, filtering out existing tickers."""
-    # Get existing symbols to filter them out
+    """Search for tradable Instruments (stocks and ETFs), filtering out
+    existing tickers."""
     existing_symbols = get_existing_symbols(db)
-
-    # Search Yahoo Finance
-    yahoo_results = search_yahoo_tickers(q)
-
-    # Filter out existing tickers
     suggestions = [
-        TickerSuggestion(
-            symbol=result["symbol"],
-            name=result["name"],
-            exchange=result["exchange"],
-            type=result["type"],
-        )
-        for result in yahoo_results
-        if result["symbol"] not in existing_symbols
+        TickerSuggestion.from_match(match)
+        for match in instruments.search(q)
+        if match.instrument_type in TRADABLE_TYPES and match.symbol not in existing_symbols
     ]
-
     return TickerSearchResponse(suggestions=suggestions, query=q)
 
 
@@ -78,7 +71,7 @@ def create_new_ticker(
     request: TickerCreateRequest,
     db: Session = Depends(get_db),
 ) -> TickerCreateResponse:
-    """Validate via yfinance and create a new ticker."""
+    """Validate the symbol through the Instruments port and create a new ticker."""
     try:
         ticker = create_ticker(db, request.symbol)
         ticker_schema = TickerSchema.model_validate(ticker)

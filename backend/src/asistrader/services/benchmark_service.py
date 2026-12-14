@@ -4,7 +4,6 @@ import logging
 from datetime import date
 
 import pandas as pd
-import yfinance as yf
 from sqlalchemy import func
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
@@ -16,6 +15,7 @@ from asistrader.services.market_data_service import (
     get_last_trading_day,
     get_next_trading_day,
 )
+from asistrader.services.ticker_service import lookup_instrument
 
 logger = logging.getLogger(__name__)
 
@@ -26,27 +26,6 @@ class BenchmarkExistsError(Exception):
 
 class BenchmarkValidationError(Exception):
     """Raised when benchmark validation fails."""
-
-
-def _fetch_benchmark_info(symbol: str) -> dict:
-    """Fetch name/currency for an index symbol from yfinance.
-
-    Returns a dict with 'name', 'currency', 'valid'.
-    """
-    try:
-        info = yf.Ticker(symbol).info
-    except Exception:
-        logger.exception("Failed to fetch info for benchmark %s", symbol)
-        return {"name": None, "currency": None, "valid": False}
-
-    if not info or info.get("quoteType") is None:
-        return {"name": None, "currency": None, "valid": False}
-
-    return {
-        "name": info.get("shortName") or info.get("longName"),
-        "currency": info.get("currency"),
-        "valid": True,
-    }
 
 
 def get_all_benchmarks(db: Session) -> list[Benchmark]:
@@ -65,25 +44,21 @@ def get_all_benchmark_symbols(db: Session) -> list[str]:
 
 
 def create_benchmark(db: Session, symbol: str) -> Benchmark:
-    """Validate via yfinance and create a new benchmark row.
+    """Validate through the Instruments port and create a new benchmark row.
 
     Raises BenchmarkExistsError if the symbol is already stored,
-    BenchmarkValidationError if yfinance can't resolve the symbol.
+    BenchmarkValidationError if the market doesn't know the symbol.
     """
     symbol = symbol.upper().strip()
 
     if get_benchmark_by_symbol(db, symbol):
         raise BenchmarkExistsError(f"Benchmark {symbol} already exists")
 
-    info = _fetch_benchmark_info(symbol)
-    if not info["valid"]:
+    facts = lookup_instrument(db, symbol)
+    if facts is None:
         raise BenchmarkValidationError(f"Invalid benchmark symbol: {symbol}")
 
-    benchmark = Benchmark(
-        symbol=symbol,
-        name=info["name"],
-        currency=info["currency"],
-    )
+    benchmark = Benchmark(symbol=symbol, name=facts.name, currency=facts.currency)
     db.add(benchmark)
     db.commit()
     db.refresh(benchmark)
@@ -95,11 +70,11 @@ def ensure_benchmark_exists(db: Session, symbol: str) -> Benchmark:
     benchmark = get_benchmark_by_symbol(db, symbol)
     if benchmark:
         return benchmark
-    info = _fetch_benchmark_info(symbol)
+    facts = lookup_instrument(db, symbol)
     benchmark = Benchmark(
         symbol=symbol,
-        name=info["name"],
-        currency=info["currency"],
+        name=facts.name if facts else None,
+        currency=facts.currency if facts else None,
     )
     db.add(benchmark)
     db.commit()

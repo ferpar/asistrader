@@ -11,6 +11,7 @@ import pandas as pd
 import pytest
 from sqlalchemy.orm import Session
 
+from asistrader.market_data.instruments.fake import FakeInstruments
 from asistrader.models.db import (
     Basket,
     BasketMember,
@@ -408,7 +409,6 @@ class TestEnsureUserDataFreshRepairsHistory:
         assert result["history"] == {"repaired": ["CUR", "MINE", "MTS.MC"], "errors": {}}
 
     @patch("asistrader.services.market_data_service.fetch_splits_from_yfinance")
-    @patch("asistrader.services.ticker_service.yf.Ticker")
     @patch("asistrader.services.market_data_service.fetch_from_yfinance")
     @patch("asistrader.services.benchmark_service.fetch_from_yfinance")
     @patch("asistrader.services.fx_service.fetch_from_yfinance")
@@ -417,10 +417,10 @@ class TestEnsureUserDataFreshRepairsHistory:
         mock_fx_fetch: MagicMock,
         mock_bench_fetch: MagicMock,
         mock_md_fetch: MagicMock,
-        mock_yf_ticker: MagicMock,
         mock_splits: MagicMock,
         db_session: Session,
         user_with_eur_trade: User,
+        fake_instruments: FakeInstruments,
     ) -> None:
         from asistrader.models.db import MarketData
 
@@ -428,7 +428,7 @@ class TestEnsureUserDataFreshRepairsHistory:
         mock_md_fetch.side_effect = lambda symbol, start, end: _ohlc_frame(start).assign(
             **{"Adj Close": [0.9]}
         )
-        mock_yf_ticker.return_value.info = {"quoteType": "EQUITY", "market": "es_market"}
+        fake_instruments.add("MTS.MC", instrument_type="stock", listing_country="ES")
         mock_splits.return_value = pd.Series([], dtype=float)
         # A bar stored before adjusted closes were recorded.
         db_session.add(

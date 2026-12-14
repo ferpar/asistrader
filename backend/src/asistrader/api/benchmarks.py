@@ -6,7 +6,8 @@ from sqlalchemy.orm import Session
 from asistrader import market_data
 from asistrader.auth.dependencies import get_current_user
 from asistrader.db.database import get_db
-from asistrader.market_data import Bars
+from asistrader.market_data import Bars, Instruments, get_instruments
+from asistrader.market_data.instruments import INDEX
 from asistrader.models.schemas import (
     BenchmarkCreateRequest,
     BenchmarkCreateResponse,
@@ -25,7 +26,6 @@ from asistrader.services.benchmark_service import (
     BenchmarkExistsError,
     BenchmarkValidationError,
 )
-from asistrader.services.yahoo_search_service import search_yahoo_tickers
 
 router = APIRouter(
     prefix="/api/benchmarks",
@@ -48,19 +48,14 @@ def list_benchmarks(db: Session = Depends(get_db)) -> BenchmarkListResponse:
 def search_benchmarks(
     q: str = Query(..., min_length=1, description="Search query"),
     db: Session = Depends(get_db),
+    instruments: Instruments = Depends(get_instruments),
 ) -> BenchmarkSearchResponse:
-    """Search Yahoo Finance for index suggestions."""
+    """Search for index Instruments, filtering out existing benchmarks."""
     existing = {b.symbol for b in benchmark_service.get_all_benchmarks(db)}
-    yahoo_results = search_yahoo_tickers(q, allowed_types=("index",))
     suggestions = [
-        TickerSuggestion(
-            symbol=r["symbol"],
-            name=r["name"],
-            exchange=r["exchange"],
-            type=r["type"],
-        )
-        for r in yahoo_results
-        if r["symbol"] not in existing
+        TickerSuggestion.from_match(match)
+        for match in instruments.search(q, instrument_type=INDEX)
+        if match.symbol not in existing
     ]
     return BenchmarkSearchResponse(suggestions=suggestions, query=q)
 
@@ -70,7 +65,7 @@ def create_new_benchmark(
     request: BenchmarkCreateRequest,
     db: Session = Depends(get_db),
 ) -> BenchmarkCreateResponse:
-    """Validate via yfinance and create a new benchmark."""
+    """Validate the symbol through the Instruments port and create a new benchmark."""
     try:
         benchmark = benchmark_service.create_benchmark(db, request.symbol)
     except BenchmarkExistsError as e:

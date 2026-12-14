@@ -7,6 +7,8 @@ from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, EmailStr, Field, StringConstraints
 
+from asistrader.market_data.instruments import STOCK, InstrumentMatch
+
 
 class TradeStatus(str, Enum):
     """Trade status enum."""
@@ -402,12 +404,24 @@ class TickerListResponse(BaseModel):
 
 
 class TickerSuggestion(BaseModel):
-    """Schema for ticker suggestion from Yahoo Finance search."""
+    """Schema for ticker suggestion from an Instrument search."""
 
     symbol: str
     name: str | None = None
     exchange: str | None = None
-    type: str | None = None  # "equity", "etf", etc.
+    type: str | None = None  # "equity", "etf", "index", etc.
+
+    @classmethod
+    def from_match(cls, match: InstrumentMatch) -> "TickerSuggestion":
+        # The API has always labelled stocks "equity" (Yahoo's word); every
+        # other instrument type keeps its name.
+        kind = match.instrument_type
+        return cls(
+            symbol=match.symbol,
+            name=match.name,
+            exchange=match.exchange,
+            type="equity" if kind == STOCK else kind,
+        )
 
 
 class TickerSearchResponse(BaseModel):

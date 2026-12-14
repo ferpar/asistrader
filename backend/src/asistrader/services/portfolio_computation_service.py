@@ -41,6 +41,7 @@ from decimal import Decimal
 from sqlalchemy.orm import Session
 
 from asistrader import market_data
+from asistrader.market_data import FxRateTable
 from asistrader.models.db import (
     AssetClass,
     InstrumentType,
@@ -164,12 +165,12 @@ class SummaryFigures:
 
 
 def _to_portfolio_currency(
-    db: Session, amount: float, from_ccy: str, to_ccy: str, on_date: date
+    rates: FxRateTable, amount: float, from_ccy: str, to_ccy: str, on_date: date
 ) -> float:
     """Convert a Transaction's amount at the stored rate for its date (within
-    fx_service's fallback window)."""
+    the FX port's fallback window)."""
     try:
-        return fx_service.convert(db, amount, from_ccy, to_ccy, on_date)
+        return rates.convert(amount, from_ccy, to_ccy, on_date)
     except fx_service.FxRateUnavailable as e:
         raise PortfolioFxUnavailableError(
             f"No {from_ccy}→{to_ccy} FX rate for {on_date.isoformat()}; "
@@ -178,7 +179,7 @@ def _to_portfolio_currency(
 
 
 def _transaction_amount(
-    db: Session,
+    rates: FxRateTable,
     tx: PortfolioTransaction,
     native_amount: float,
     instrument_ccy: str,
@@ -188,7 +189,7 @@ def _transaction_amount(
     if tx.fx_rate is not None:
         return native_amount * float(tx.fx_rate)
     return _to_portfolio_currency(
-        db, native_amount, instrument_ccy, portfolio_ccy, tx.date
+        rates, native_amount, instrument_ccy, portfolio_ccy, tx.date
     )
 
 
@@ -241,7 +242,7 @@ class _SplitFactors:
 
 
 def _apply(
-    db: Session,
+    rates: FxRateTable,
     ledger: Ledger,
     tx: PortfolioTransaction,
     ccy: str | None,
@@ -256,7 +257,7 @@ def _apply(
     units = Decimal(tx.units) * factor
     if tx.kind == TransactionKind.BUY.value:
         native_cost = float(Decimal(tx.units) * Decimal(tx.price) + Decimal(tx.fees or 0))
-        cost = _transaction_amount(db, tx, native_cost, ccy, ledger.currency)
+        cost = _transaction_amount(rates, tx, native_cost, ccy, ledger.currency)
         ledger.lots[tx.ticker].append(
             Lot(ticker=tx.ticker, date=tx.date, units=units, cost=cost)
         )
@@ -264,12 +265,27 @@ def _apply(
     elif tx.kind == TransactionKind.SELL.value:
         consumed_cost = _consume_fifo(ledger.lots[tx.ticker], units, factor, tx)
         native_proceeds = float(Decimal(tx.units) * Decimal(tx.price) - Decimal(tx.fees or 0))
-        proceeds = _transaction_amount(db, tx, native_proceeds, ccy, ledger.currency)
+        proceeds = _transaction_amount(rates, tx, native_proceeds, ccy, ledger.currency)
         ledger.realized_gain += proceeds - consumed_cost
         ledger.cash_flows.append((tx.date, proceeds))
     else:
         raise PortfolioReplayError(f"Unsupported Transaction kind: {tx.kind}")
     ledger.last_price[tx.ticker] = (tx.date, float(Decimal(tx.price) / factor))
+
+
+def _transaction_rates(
+    db: Session,
+    portfolio: Portfolio,
+    transactions: list[PortfolioTransaction],
+    currencies: dict[str, str | None],
+) -> FxRateTable:
+    """One FX rate table for every Transaction's conversion: its instruments'
+    currencies and the Portfolio's, over the Transactions' dates."""
+    if not transactions:
+        return FxRateTable(start=date.today(), end=date.today())
+    days = [tx.date for tx in transactions]
+    wanted = {portfolio.currency} | {c for c in currencies.values() if c}
+    return market_data.fx(db).rate_table(sorted(wanted), min(days), max(days))
 
 
 def transactions_of(db: Session, portfolio_id: int) -> list[PortfolioTransaction]:
@@ -313,6 +329,7 @@ def replay(
     )
 
     factors = _SplitFactors(db, symbols)
+    rates = _transaction_rates(db, portfolio, transactions, currencies)
     ledger = Ledger(currency=portfolio.currency)
     replayed_date: date | None = None
     for tx in transactions:
@@ -320,7 +337,7 @@ def replay(
             on_new_date(tx.date, ledger)
             replayed_date = tx.date
         try:
-            _apply(db, ledger, tx, currencies.get(tx.ticker), factors)
+            _apply(rates, ledger, tx, currencies.get(tx.ticker), factors)
         except PortfolioReplayError as e:
             e.transaction = tx
             raise
