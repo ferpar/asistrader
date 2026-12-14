@@ -6,8 +6,10 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import JSONResponse
 from sqlalchemy.orm import Session
 
+from asistrader import market_data
 from asistrader.auth.dependencies import get_current_user
 from asistrader.db.database import get_db
+from asistrader.market_data import Bars
 from asistrader.models.schemas import (
     BulkExtendRequest,
     BulkExtendResponse,
@@ -24,6 +26,33 @@ from asistrader.models.schemas import (
 )
 from asistrader.services import market_data_service
 
+
+def _stored_series(
+    bars: Bars, symbol: str, start_date: date | None = None, end_date: date | None = None
+) -> MarketDataListResponse:
+    """A ticker's stored bars in the range, with its overall stored bounds."""
+    key = symbol.upper()
+    rows = bars.get_bars([symbol], start_date, end_date)[key]
+    bounds = bars.get_bounds([symbol])[key]
+    return MarketDataListResponse(
+        data=[
+            MarketDataSchema(
+                ticker=key,
+                date=b.date,
+                open=b.open,
+                high=b.high,
+                low=b.low,
+                close=b.close,
+                volume=b.volume,
+            )
+            for b in rows
+        ],
+        count=len(rows),
+        earliest_date=bounds.earliest,
+        latest_date=bounds.latest,
+    )
+
+
 router = APIRouter(
     prefix="/api/market-data",
     tags=["market-data"],
@@ -36,18 +65,10 @@ def get_market_data(
     symbol: str,
     start_date: date | None = Query(None, description="Filter by start date"),
     end_date: date | None = Query(None, description="Filter by end date"),
-    db: Session = Depends(get_db),
+    bars: Bars = Depends(market_data.get_bars),
 ) -> MarketDataListResponse:
     """Get stored market data for a ticker with optional date range filters."""
-    data = market_data_service.get_market_data(db, symbol, start_date, end_date)
-    earliest, latest = market_data_service.get_data_bounds(db, symbol)
-
-    return MarketDataListResponse(
-        data=[MarketDataSchema.model_validate(d) for d in data],
-        count=len(data),
-        earliest_date=earliest,
-        latest_date=latest,
-    )
+    return _stored_series(bars, symbol, start_date, end_date)
 
 
 @router.post("/{symbol}/fetch", response_model=MarketDataListResponse)
@@ -55,6 +76,7 @@ def fetch_market_data(
     symbol: str,
     request: FetchMarketDataRequest,
     db: Session = Depends(get_db),
+    bars: Bars = Depends(market_data.get_bars),
 ) -> MarketDataListResponse:
     """Fetch market data from yfinance and store it."""
     try:
@@ -65,17 +87,7 @@ def fetch_market_data(
         raise HTTPException(status_code=500, detail=f"Error fetching data: {e}")
 
     # Return the stored data
-    data = market_data_service.get_market_data(
-        db, symbol, request.start_date, request.end_date
-    )
-    earliest, latest = market_data_service.get_data_bounds(db, symbol)
-
-    return MarketDataListResponse(
-        data=[MarketDataSchema.model_validate(d) for d in data],
-        count=len(data),
-        earliest_date=earliest,
-        latest_date=latest,
-    )
+    return _stored_series(bars, symbol, request.start_date, request.end_date)
 
 
 @router.post("/{symbol}/extend", response_model=MarketDataListResponse)
@@ -83,6 +95,7 @@ def extend_market_data(
     symbol: str,
     request: ExtendMarketDataRequest,
     db: Session = Depends(get_db),
+    bars: Bars = Depends(market_data.get_bars),
 ) -> MarketDataListResponse:
     """Extend market data series forward or backward."""
     try:
@@ -93,15 +106,7 @@ def extend_market_data(
         raise HTTPException(status_code=500, detail=f"Error extending data: {e}")
 
     # Return all stored data for the ticker
-    data = market_data_service.get_market_data(db, symbol)
-    earliest, latest = market_data_service.get_data_bounds(db, symbol)
-
-    return MarketDataListResponse(
-        data=[MarketDataSchema.model_validate(d) for d in data],
-        count=len(data),
-        earliest_date=earliest,
-        latest_date=latest,
-    )
+    return _stored_series(bars, symbol)
 
 
 @router.post("/fetch-all", response_model=BulkFetchResponse)
@@ -170,7 +175,7 @@ def sync_all_market_data(
 @router.post("/bulk", response_model=BulkMarketDataResponse)
 def get_bulk_market_data(
     request: BulkMarketDataRequest,
-    db: Session = Depends(get_db),
+    bars: Bars = Depends(market_data.get_bars),
 ) -> JSONResponse:
     """Get stored closes for multiple tickers in a single request.
 
@@ -180,13 +185,13 @@ def get_bulk_market_data(
     nothing is re-validated per value. `response_model` still documents the
     shape.
     """
-    series = market_data_service.get_bulk_closes(db, request.symbols, request.start_date)
-    data = {
-        symbol: {
-            "dates": [d.isoformat() for d in dates],
-            "close": closes,
-            "adj_close": adj_closes,
+    closes = bars.get_closes(request.symbols, start=request.start_date)
+    data = {}
+    for symbol in request.symbols:
+        series = closes[symbol.upper()]
+        data[symbol] = {
+            "dates": [d.isoformat() for d in series.dates],
+            "close": list(series.close),
+            "adj_close": list(series.adj_close),
         }
-        for symbol, (dates, closes, adj_closes) in series.items()
-    }
     return JSONResponse({"data": data, "errors": {}})

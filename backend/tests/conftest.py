@@ -15,6 +15,7 @@ from asistrader.auth.password import hash_password
 from asistrader.db.database import get_db
 from asistrader.main import app
 from asistrader.market_data import wiring
+from asistrader.market_data.fx.fake import FakeFx
 from asistrader.market_data.instruments.fake import FakeInstruments
 from asistrader.market_data.quotes.fake import FakeQuotes
 from asistrader.models.db import (
@@ -64,6 +65,20 @@ def fake_instruments() -> Generator[FakeInstruments, None, None]:
     """
     fake = FakeInstruments()
     previous = wiring.install(replace(wiring.current(), instruments=wiring.shared(fake)))
+    yield fake
+    wiring.install(previous)
+
+
+@pytest.fixture
+def fake_fx() -> Generator[FakeFx, None, None]:
+    """Serve the test's FX rates from memory instead of the `fx_rates` table.
+
+    Opt-in: most tests seed `fx_rates` rows and read them through the
+    default Yahoo adapter. Request this fixture to give currencies rates with
+    `set_rate`, or to count the port's calls.
+    """
+    fake = FakeFx()
+    previous = wiring.install(replace(wiring.current(), fx=wiring.shared(fake)))
     yield fake
     wiring.install(previous)
 

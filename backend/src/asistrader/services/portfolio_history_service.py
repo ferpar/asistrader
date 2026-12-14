@@ -39,6 +39,7 @@ from asistrader.services.portfolio_computation_service import (
     Ledger,
     Valuation,
     gain,
+    instruments_of,
     replay,
     weighted_days_open,
 )
@@ -67,7 +68,9 @@ class _HistoryBuilder:
         self.start = start
         self.end = end
         self.history = HistoryFigures(currency=portfolio.currency)
-        self.valuation = Valuation(db, portfolio.currency, end)
+        self.valuation = Valuation(
+            db, portfolio.currency, end, instruments_of(db, portfolio.id)
+        )
         self.next_day: date | None = None
         # Performance Index state, chained over every business day from the
         # first Transaction (also the days before `start`, which aren't emitted).

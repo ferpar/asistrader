@@ -32,11 +32,9 @@ from pydantic import BaseModel
 from sqlalchemy.orm import Session, joinedload
 
 from asistrader import market_data
-from asistrader.market_data import Quote
+from asistrader.market_data import FxRateTable, FxRateUnavailable, Quote
 from asistrader.models.db import Trade, TradeStatus
-from asistrader.services import fx_service
 from asistrader.services.fund_service import get_base_currency
-from asistrader.services.fx_service import FxRateUnavailable
 
 ANNUAL_DAYS = 365
 
@@ -258,19 +256,31 @@ class _Rec:
 
 
 def _to_base(
-    db: Session, amount: float, ccy: str, base: str, on_date: date
+    rates: FxRateTable, amount: float, ccy: str, base: str, on_date: date
 ) -> float:
     """Convert to base currency; fall back to the native amount if no FX rate."""
     if ccy == base:
         return amount
     try:
-        return fx_service.convert(db, amount, ccy, base, on_date)
+        return rates.convert(amount, ccy, base, on_date)
     except FxRateUnavailable:
         return amount
 
 
+def _rate_table(db: Session, trades: list[Trade], base: str, today: date) -> FxRateTable:
+    """One FX rate table for every conversion the analysis makes: the
+    trades' currencies and base, from the earliest trade date to today."""
+    currencies = {base} | {
+        t.ticker_rel.currency for t in trades if t.ticker_rel and t.ticker_rel.currency
+    }
+    days = [today] + [
+        d for t in trades for d in (t.date_planned, t.date_ordered, t.exit_date) if d
+    ]
+    return market_data.fx(db).rate_table(sorted(currencies), min(days), max(days))
+
+
 def _build_rec(
-    db: Session,
+    rates: FxRateTable,
     trade: Trade,
     base: str,
     exit_price: float,
@@ -285,8 +295,8 @@ def _build_rec(
     days = _holding_days(start, end)
     return_pct = profit_native / inv_native if inv_native else 0.0
 
-    inv_base = _to_base(db, inv_native, ccy, base, start)
-    proceeds_base = _to_base(db, proceeds_native, ccy, base, end)
+    inv_base = _to_base(rates, inv_native, ccy, base, start)
+    proceeds_base = _to_base(rates, proceeds_native, ccy, base, end)
     profit_base = proceeds_base - inv_base
 
     # FX drift: the slice of profit_base that came from the currency moving,
@@ -408,7 +418,7 @@ def _build_scope(recs: list[_Rec], portfolio_label: str) -> ScopeBlock:
 
 
 def _intended_capital_base(
-    db: Session, trade: Trade, base: str
+    rates: FxRateTable, trade: Trade, base: str
 ) -> float:
     """Intended capital for a plan/ordered trade, in base currency.
 
@@ -423,11 +433,11 @@ def _intended_capital_base(
     if not native:
         return 0.0
     on_date = trade.date_ordered or trade.date_planned or date.today()
-    return _to_base(db, native, ccy, base, on_date)
+    return _to_base(rates, native, ccy, base, on_date)
 
 
 def _open_capital_base(
-    db: Session,
+    rates: FxRateTable,
     trade: Trade,
     base: str,
     quote: Quote | None,
@@ -442,12 +452,12 @@ def _open_capital_base(
     ccy = (trade.ticker_rel.currency if trade.ticker_rel else None) or base
     if quote and trade.units:
         native = quote.price * trade.units
-        return _to_base(db, native, ccy, base, today)
-    return _intended_capital_base(db, trade, base)
+        return _to_base(rates, native, ccy, base, today)
+    return _intended_capital_base(rates, trade, base)
 
 
 def _build_pipeline(
-    db: Session,
+    rates: FxRateTable,
     base: str,
     plan_trades: list[Trade],
     ordered_trades: list[Trade],
@@ -456,10 +466,10 @@ def _build_pipeline(
     today: date,
 ) -> Pipeline:
     """Snapshot of active trades by status, with proportions of the whole."""
-    plan_capital = sum(_intended_capital_base(db, t, base) for t in plan_trades)
-    ordered_capital = sum(_intended_capital_base(db, t, base) for t in ordered_trades)
+    plan_capital = sum(_intended_capital_base(rates, t, base) for t in plan_trades)
+    ordered_capital = sum(_intended_capital_base(rates, t, base) for t in ordered_trades)
     open_capital = sum(
-        _open_capital_base(db, t, base, open_prices.get(t.ticker.upper()), today)
+        _open_capital_base(rates, t, base, open_prices.get(t.ticker.upper()), today)
         for t in open_trades
     )
 
@@ -595,11 +605,13 @@ def compute_analysis(db: Session, user_id: int) -> IrrAnalysis:
     ordered_trades = [t for t in trades if t.status == TradeStatus.ORDERED]
     plan_trades = [t for t in trades if t.status == TradeStatus.PLAN]
 
+    today = date.today()
+    rates = _rate_table(db, trades, base, today)
+
     # Realized scope.
-    realized_recs = [_build_rec(db, t, base, t.exit_price, t.exit_date) for t in closed]
+    realized_recs = [_build_rec(rates, t, base, t.exit_price, t.exit_date) for t in closed]
 
     # Unrealized scope — mark open trades at the current market price.
-    today = date.today()
     prices: Mapping[str, Quote] = {}
     if open_trades:
         try:
@@ -611,7 +623,7 @@ def compute_analysis(db: Session, user_id: int) -> IrrAnalysis:
         quote = prices.get(t.ticker.upper())
         if quote is None:
             continue  # no live price — cannot mark this position
-        unrealized_recs.append(_build_rec(db, t, base, quote.price, today))
+        unrealized_recs.append(_build_rec(rates, t, base, quote.price, today))
 
     # Enhanced idle pool: every trade that committed capital (ordered/open/
     # closed), with its committed date and exit date so we can reconstruct the
@@ -626,11 +638,11 @@ def compute_analysis(db: Session, user_id: int) -> IrrAnalysis:
         start = t.date_ordered or t.date_planned
         inv_native = t.amount or (t.entry_price * t.units)
         committed.append(
-            _Committed(start, _to_base(db, inv_native, ccy, base, start), None)
+            _Committed(start, _to_base(rates, inv_native, ccy, base, start), None)
         )
 
     pipeline = _build_pipeline(
-        db, base, plan_trades, ordered_trades, open_trades, prices, today
+        rates, base, plan_trades, ordered_trades, open_trades, prices, today
     )
 
     return IrrAnalysis(
