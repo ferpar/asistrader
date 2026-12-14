@@ -1,13 +1,13 @@
 """Ticker business logic service."""
 
-import logging
-
-import yfinance as yf
 from sqlalchemy.orm import Session
 
-logger = logging.getLogger(__name__)
-
+from asistrader import market_data
+from asistrader.market_data.instruments import InstrumentFacts, InstrumentsUnavailableError
 from asistrader.models.db import Ticker
+
+# The facts a Holding's Asset Class is derived from.
+_CLASSIFICATION = ("instrument_type", "listing_country")
 
 
 class TickerExistsError(Exception):
@@ -42,63 +42,25 @@ def get_existing_symbols(db: Session) -> set[str]:
     return {t.symbol for t in tickers}
 
 
-# yfinance quoteType → our instrument type; other quoteTypes are lower-cased.
-_QUOTE_TYPES = {"EQUITY": "stock", "ETF": "etf"}
-
-
-def instrument_metadata(info: dict) -> dict:
-    """Instrument type and listing country from a yfinance `.info` dict.
-
-    The listing country is the venue's, read from `info["market"]`
-    ("es_market" → "ES"). `info["country"]` is the company's domicile (ASML
-    on Nasdaq says Netherlands) and must not be used. Either is None when
-    Yahoo doesn't say.
-    """
-    quote_type = info.get("quoteType")
-    instrument_type = _QUOTE_TYPES.get(quote_type, quote_type.lower()) if quote_type else None
-    market = info.get("market") or ""
-    prefix, _, suffix = market.partition("_")
-    listing_country = (
-        prefix.upper() if suffix == "market" and len(prefix) == 2 and prefix.isalpha() else None
-    )
-    return {"instrument_type": instrument_type, "listing_country": listing_country}
-
-
-def validate_ticker_with_yfinance(symbol: str) -> dict:
-    """Validate ticker exists via yfinance.
-
-    Args:
-        symbol: The ticker symbol to validate
-
-    Returns:
-        dict with 'name', 'currency', 'price_hint', 'instrument_type',
-        'listing_country' and 'valid' keys
-    """
-    invalid = {
-        "name": None,
-        "currency": None,
-        "price_hint": None,
-        "instrument_type": None,
-        "listing_country": None,
-        "valid": False,
-    }
+def lookup_instrument(db: Session, symbol: str) -> InstrumentFacts | None:
+    """The market's facts about `symbol`, or None when it doesn't know the
+    Symbol or can't be asked right now (the adapter logs why)."""
     try:
-        ticker = yf.Ticker(symbol)
-        info = ticker.info
-        # Check if we got valid data (yfinance returns empty dict for invalid tickers)
-        if not info or info.get("quoteType") is None:
-            return invalid
-        name = info.get("shortName") or info.get("longName")
-        return {
-            "name": name,
-            "currency": info.get("currency"),
-            "price_hint": info.get("priceHint"),
-            **instrument_metadata(info),
-            "valid": True,
-        }
-    except Exception:
-        logger.exception("Failed to validate ticker %s with yfinance", symbol)
-        return invalid
+        return market_data.instruments(db).get_facts(symbol)
+    except InstrumentsUnavailableError:
+        return None
+
+
+def ticker_from_facts(facts: InstrumentFacts) -> Ticker:
+    """A new Ticker row holding a copy of an Instrument's facts."""
+    return Ticker(
+        symbol=facts.symbol,
+        name=facts.name,
+        currency=facts.currency,
+        price_hint=facts.price_hint,
+        instrument_type=facts.instrument_type,
+        listing_country=facts.listing_country,
+    )
 
 
 def create_ticker(db: Session, symbol: str) -> Ticker:
@@ -122,20 +84,12 @@ def create_ticker(db: Session, symbol: str) -> Ticker:
     if existing:
         raise TickerExistsError(f"Ticker {symbol} already exists")
 
-    # Validate with yfinance
-    validation = validate_ticker_with_yfinance(symbol)
-    if not validation["valid"]:
+    # Validate through the market-data port
+    facts = lookup_instrument(db, symbol)
+    if facts is None:
         raise TickerValidationError(f"Invalid ticker symbol: {symbol}")
 
-    # Create the ticker
-    ticker = Ticker(
-        symbol=symbol,
-        name=validation["name"],
-        currency=validation["currency"],
-        price_hint=validation["price_hint"],
-        instrument_type=validation["instrument_type"],
-        listing_country=validation["listing_country"],
-    )
+    ticker = ticker_from_facts(facts)
     db.add(ticker)
     db.commit()
     db.refresh(ticker)
@@ -143,52 +97,44 @@ def create_ticker(db: Session, symbol: str) -> Ticker:
     return ticker
 
 
-def _fill_instrument_metadata(ticker: Ticker, info: dict) -> bool:
-    """Set instrument type / listing country from `info` where still missing."""
-    detected = instrument_metadata(info)
+def _fill_missing(ticker: Ticker, facts: InstrumentFacts, fields: tuple[str, ...]) -> bool:
+    """Copy `fields` from `facts` onto `ticker` where the ticker lacks them.
+    Existing values are never overwritten."""
     updated = False
-    for field in ("instrument_type", "listing_country"):
-        if getattr(ticker, field) is None and detected[field] is not None:
-            setattr(ticker, field, detected[field])
+    for field in fields:
+        value = getattr(facts, field)
+        if getattr(ticker, field) is None and value is not None:
+            setattr(ticker, field, value)
             updated = True
     return updated
 
 
 def backfill_ticker_metadata(db: Session, ticker: Ticker) -> bool:
-    """Fill missing currency/price_hint on an existing ticker from yfinance.
+    """Fill missing currency/price_hint on an existing ticker from its
+    Instrument facts.
 
-    Only looks Yahoo up when currency or price_hint is missing, so regular
-    syncs don't call `.info` for every ticker forever; when it does, missing
+    Only asks the market when currency or price_hint is missing, so regular
+    syncs don't look every ticker up forever; when it does, missing
     instrument type / listing country are filled too. Tickers that already
     have currency and price hint get those from
     `backfill_instrument_metadata` instead.
 
     Returns True if any field was updated, False if all were already populated
-    or the yfinance lookup failed.
+    or the lookup failed.
     """
     if ticker.currency is not None and ticker.price_hint is not None:
         return False
 
-    try:
-        info = yf.Ticker(ticker.symbol).info
-    except Exception:
-        logger.exception("Failed to backfill metadata for %s", ticker.symbol)
+    facts = lookup_instrument(db, ticker.symbol)
+    if facts is None:
         return False
 
-    if not info or info.get("quoteType") is None:
-        return False
-
-    updated = _fill_instrument_metadata(ticker, info)
-    if ticker.currency is None:
-        currency = info.get("currency")
-        if currency:
-            ticker.currency = currency
-            updated = True
-    if ticker.price_hint is None:
-        price_hint = info.get("priceHint")
-        if price_hint is not None:
-            ticker.price_hint = price_hint
-            updated = True
+    updated = _fill_missing(ticker, facts, _CLASSIFICATION)
+    # An empty currency string is as good as none.
+    if ticker.currency is None and facts.currency:
+        ticker.currency = facts.currency
+        updated = True
+    updated = _fill_missing(ticker, facts, ("price_hint",)) or updated
 
     if updated:
         db.commit()
@@ -198,7 +144,7 @@ def backfill_ticker_metadata(db: Session, ticker: Ticker) -> bool:
 
 def backfill_instrument_metadata(db: Session, symbols: list[str] | None = None) -> dict:
     """Fill instrument type and listing country on tickers created before they
-    were recorded (or whose detection failed), from yfinance `.info`.
+    were recorded (or whose detection failed), from their Instrument facts.
 
     Only tickers missing either field are looked up, so rerunning is cheap.
     Existing values are never overwritten. The login sync runs it per ticker
@@ -218,17 +164,17 @@ def backfill_instrument_metadata(db: Session, symbols: list[str] | None = None) 
 
     results: dict[str, dict] = {}
     errors: dict[str, str] = {}
+    instruments = market_data.instruments(db)
     for ticker in tickers:
         try:
-            info = yf.Ticker(ticker.symbol).info
-        except Exception as e:
-            logger.exception("Failed to backfill instrument metadata for %s", ticker.symbol)
-            errors[ticker.symbol] = str(e) or type(e).__name__
+            facts = instruments.get_facts(ticker.symbol)
+        except InstrumentsUnavailableError as e:
+            errors[ticker.symbol] = str(e)
             continue
-        if not info or info.get("quoteType") is None:
+        if facts is None:
             errors[ticker.symbol] = "Yahoo returned no metadata"
             continue
-        _fill_instrument_metadata(ticker, info)
+        _fill_missing(ticker, facts, _CLASSIFICATION)
         db.commit()
         results[ticker.symbol] = {
             "instrument_type": ticker.instrument_type,

@@ -87,7 +87,8 @@ class YahooInstruments(Instruments):
                 response = client.get(SEARCH_URL, params=params, headers=_SEARCH_HEADERS)
                 response.raise_for_status()
                 data = response.json()
-        except (httpx.HTTPError, httpx.TimeoutException):
+        except (httpx.HTTPError, ValueError):  # ValueError: a non-JSON body
+            logger.warning("Yahoo search for %r failed", query, exc_info=True)
             return []
 
         matches = [

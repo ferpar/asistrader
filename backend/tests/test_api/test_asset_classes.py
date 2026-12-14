@@ -7,13 +7,14 @@ today and expected values are worked out by hand from those offsets.
 """
 
 from datetime import date, timedelta
-from unittest.mock import MagicMock, patch
+from unittest.mock import patch
 
 import pandas as pd
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
+from asistrader.market_data.instruments.fake import FakeInstruments
 from asistrader.models.db import MarketData, Ticker
 
 pytestmark = pytest.mark.usefixtures("signed_in")
@@ -287,64 +288,37 @@ class TestOverride:
         assert delete.status_code == 404
 
 
-def _yahoo_info(quote_type: str, market: str, **extra) -> MagicMock:
-    """A stand-in for `yf.Ticker(symbol)` whose `.info` is what Yahoo returns.
-
-    `country` is deliberately the company's domicile, which differs from the
-    listing venue for e.g. ASML on Nasdaq, to show it is not what is used.
-    """
-    info = {
-        "quoteType": quote_type,
-        "market": market,
-        "shortName": "Some name",
-        "currency": "USD",
-        "priceHint": 2,
-        **extra,
-    }
-    return MagicMock(return_value=MagicMock(info=info))
-
-
 class TestDetectionOnCreation:
     @pytest.mark.parametrize(
-        ("quote_type", "market", "instrument_type", "listing_country"),
-        [
-            ("EQUITY", "es_market", "stock", "ES"),
-            ("EQUITY", "us_market", "stock", "US"),
-            ("ETF", "gb_market", "etf", "GB"),
-            ("MUTUALFUND", "us_market", "mutualfund", "US"),
-            ("EQUITY", "", "stock", None),
-        ],
+        ("instrument_type", "listing_country"),
+        [("stock", "ES"), ("stock", "US"), ("etf", "GB"), ("mutualfund", "US"), ("stock", None)],
     )
     def test_creating_a_ticker_stores_its_instrument_type_and_listing_country(
         self,
         client: TestClient,
-        quote_type: str,
-        market: str,
+        fake_instruments: FakeInstruments,
         instrument_type: str,
         listing_country: str | None,
     ) -> None:
-        with patch(
-            "asistrader.services.ticker_service.yf.Ticker",
-            _yahoo_info(quote_type, market, country="Netherlands"),
-        ):
-            response = client.post("/api/tickers", json={"symbol": "abc"})
+        fake_instruments.add(
+            "ABC", name="Some name", instrument_type=instrument_type, listing_country=listing_country
+        )
+
+        response = client.post("/api/tickers", json={"symbol": "abc"})
 
         assert response.status_code == 201, response.text
         ticker = response.json()["ticker"]
         assert ticker["instrument_type"] == instrument_type
         assert ticker["listing_country"] == listing_country
 
-    def test_buying_an_unknown_ticker_classifies_it(self, client: TestClient) -> None:
+    def test_buying_an_unknown_ticker_classifies_it(
+        self, client: TestClient, fake_instruments: FakeInstruments
+    ) -> None:
         pid = _portfolio(client)
-        with (
-            patch(
-                "asistrader.services.ticker_service.yf.Ticker",
-                _yahoo_info("EQUITY", "es_market", currency="USD"),
-            ),
-            patch(
-                "asistrader.services.market_data_service.fetch_from_yfinance",
-                return_value=pd.DataFrame(),
-            ),
+        fake_instruments.add("NEW.MC", instrument_type="stock", listing_country="ES")
+        with patch(
+            "asistrader.services.market_data_service.fetch_from_yfinance",
+            return_value=pd.DataFrame(),
         ):
             _buy(client, pid, "NEW.MC", 1, 10.0, 30)
 
