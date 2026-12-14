@@ -7,10 +7,11 @@ reported as not found, so its existence never leaks.
 
 from datetime import date, timedelta
 
-from sqlalchemy import func, or_, select
+from sqlalchemy import func, or_
 from sqlalchemy.orm import Session, selectinload
 
-from asistrader.models.db import Basket, BasketKind, BasketMember, MarketData, Ticker
+from asistrader import market_data
+from asistrader.models.db import Basket, BasketKind, BasketMember, Ticker
 from asistrader.services.daily_series import (
     CarriedSeries,
     business_days,
@@ -208,22 +209,15 @@ IndexSeries = tuple[list[date], list[float]]
 
 
 def _adjusted_closes(db: Session, symbols: set[str]) -> dict[str, list[tuple[date, float]]]:
-    """Each symbol's stored adjusted closes in date order, in one query.
+    """Each symbol's adjusted closes in date order, in one market-data read.
 
-    Rows not yet backfilled (adj_close NULL) are skipped: a Basket Index is a
-    measurement and never mixes in raw closes (ADR 0002).
+    Days not yet backfilled (no adjusted close) are skipped: a Basket Index
+    is a measurement and never mixes in raw closes (ADR 0002).
     """
-    out: dict[str, list[tuple[date, float]]] = {s: [] for s in symbols}
     if not symbols:
-        return out
-    rows = db.execute(
-        select(MarketData.ticker, MarketData.date, MarketData.adj_close)
-        .where(MarketData.ticker.in_(symbols), MarketData.adj_close.isnot(None))
-        .order_by(MarketData.ticker, MarketData.date)
-    )
-    for ticker, day, adj_close in rows:
-        out[ticker].append((day, adj_close))
-    return out
+        return {}
+    closes = market_data.bars(db).get_closes(sorted(symbols))
+    return {s: closes[s.upper()].adjusted() for s in symbols}
 
 
 # A member whose latest close is more than this many business days before
