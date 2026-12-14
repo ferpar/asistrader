@@ -114,6 +114,7 @@ def create_ticker(db: Session, symbol: str) -> Ticker:
     Raises:
         TickerExistsError: If ticker already exists
         TickerValidationError: If ticker validation fails
+        InstrumentsUnavailableError: If the market can't be asked right now
     """
     symbol = symbol.upper().strip()
 
@@ -122,8 +123,9 @@ def create_ticker(db: Session, symbol: str) -> Ticker:
     if existing:
         raise TickerExistsError(f"Ticker {symbol} already exists")
 
-    # Validate through the market-data port
-    facts = lookup_instrument(db, symbol)
+    # Validate through the market-data port; an outage is raised as such
+    # (`InstrumentsUnavailableError`), not reported as an invalid symbol.
+    facts = read_instrument(db, symbol)
     if facts is None:
         raise TickerValidationError(f"Invalid ticker symbol: {symbol}")
 

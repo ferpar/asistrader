@@ -110,3 +110,12 @@ def test_using_a_ticker_missing_its_currency_refreshes_its_copy(
 
     assert _copy(db_session) == ("Banco Santander", "EUR", 3, STOCK, "ES")
 
+
+def test_a_new_ticker_during_an_outage_is_an_outage_not_an_unknown_symbol(
+    db_session: Session, fake_instruments: FakeInstruments
+) -> None:
+    fake_instruments.available = False
+
+    with pytest.raises(InstrumentsUnavailableError):
+        ensure_ticker_with_history(db_session, "SAN.MC", date(2024, 1, 2))
+    assert db_session.get(Ticker, "SAN.MC") is None

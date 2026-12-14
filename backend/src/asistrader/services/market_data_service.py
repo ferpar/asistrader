@@ -17,7 +17,7 @@ from asistrader.services.ticker_service import (
     TickerValidationError,
     backfill_instrument_metadata,
     backfill_ticker_metadata,
-    lookup_instrument,
+    read_instrument,
     ticker_from_facts,
 )
 
@@ -796,7 +796,8 @@ def ensure_ticker_with_history(db: Session, symbol: str, since: date) -> Ticker:
     """Return the ticker, creating it and loading its history if it's unknown.
 
     An unknown symbol is validated through the Instruments port (raising
-    `TickerValidationError` when the market doesn't know it either), stored
+    `TickerValidationError` when the market doesn't know it either, and
+    `InstrumentsUnavailableError` when it can't be asked right now), stored
     with a copy of its facts, and its market data synced from `since`.
     A failed history load doesn't undo the creation: the regular syncs fill
     the gap later. A known ticker missing its currency gets its metadata
@@ -808,7 +809,7 @@ def ensure_ticker_with_history(db: Session, symbol: str, since: date) -> Ticker:
             backfill_ticker_metadata(db, ticker)
         return ticker
 
-    facts = lookup_instrument(db, symbol)
+    facts = read_instrument(db, symbol)
     if facts is None:
         raise TickerValidationError(f"Unknown ticker symbol: {symbol}")
     ticker = ticker_from_facts(facts)
