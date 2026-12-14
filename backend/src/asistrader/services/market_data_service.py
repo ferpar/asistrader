@@ -390,39 +390,6 @@ def get_market_data(
     return query.order_by(MarketData.date).all()
 
 
-def get_bulk_closes(
-    db: Session, symbols: list[str], start_date: date
-) -> dict[str, tuple[list[date], list[float], list[float | None]]]:
-    """Stored closes for many tickers from `start_date`, as (dates, closes, adj_closes).
-
-    Serves the radar, which reads every ticker at once and only uses the
-    closes. One query for all symbols over just those columns, gathered into
-    parallel lists per symbol instead of one object per row — the per-row
-    path was the backend's heaviest request (~100MB peak, see
-    scripts/profile_memory.py). Rows without a close are skipped; symbols
-    without data map to empty lists. The adjusted close is None on rows not
-    yet backfilled.
-    """
-    rows = db.execute(
-        select(MarketData.ticker, MarketData.date, MarketData.close, MarketData.adj_close)
-        .where(
-            MarketData.ticker.in_(symbols),
-            MarketData.date >= start_date,
-            MarketData.close.isnot(None),
-        )
-        .order_by(MarketData.ticker, MarketData.date)
-    )
-    out: dict[str, tuple[list[date], list[float], list[float | None]]] = {
-        symbol: ([], [], []) for symbol in symbols
-    }
-    for ticker, day, close, adj_close in rows:
-        dates, closes, adj_closes = out[ticker]
-        dates.append(day)
-        closes.append(close)
-        adj_closes.append(adj_close)
-    return out
-
-
 def get_data_bounds(db: Session, symbol: str) -> tuple[date | None, date | None]:
     """Get earliest and latest dates for a ticker.
 

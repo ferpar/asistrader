@@ -610,7 +610,6 @@ class ExtendMarketDataRequest(BaseModel):
 class MarketDataSchema(BaseModel):
     """Schema for market data."""
 
-    id: int
     ticker: str
     date: date
     open: float | None = None
@@ -747,7 +746,6 @@ class BenchmarkSearchResponse(BaseModel):
 class BenchmarkMarketDataSchema(BaseModel):
     """Schema for benchmark OHLCV row."""
 
-    id: int
     benchmark: str
     date: date
     open: float | None = None
