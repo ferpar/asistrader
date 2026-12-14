@@ -15,6 +15,7 @@ from asistrader.auth.password import hash_password
 from asistrader.db.database import get_db
 from asistrader.main import app
 from asistrader.market_data import wiring
+from asistrader.market_data.coverage.fake import FakeCoverage
 from asistrader.market_data.fx.fake import FakeFx
 from asistrader.market_data.instruments.fake import FakeInstruments
 from asistrader.market_data.quotes.fake import FakeQuotes
@@ -79,6 +80,20 @@ def fake_fx() -> Generator[FakeFx, None, None]:
     """
     fake = FakeFx()
     previous = wiring.install(replace(wiring.current(), fx=wiring.shared(fake)))
+    yield fake
+    wiring.install(previous)
+
+
+@pytest.fixture
+def fake_coverage() -> Generator[FakeCoverage, None, None]:
+    """Track through an in-memory market instead of the Yahoo sync.
+
+    Opt-in: most tests mock yfinance and let the default Yahoo adapter sync
+    into the test database. Request this fixture to check what was tracked
+    (`calls`) or to track from a market of your own (`list_instrument`).
+    """
+    fake = FakeCoverage()
+    previous = wiring.install(replace(wiring.current(), coverage=wiring.shared(fake)))
     yield fake
     wiring.install(previous)
 

@@ -6,13 +6,15 @@ capabilities: Bars, Splits, FX, Instruments, Quotes and Coverage. Each
 capability is a subpackage holding its plain value types, its interface and
 its adapters; `config` and `wiring` pick each capability's adapter at startup.
 
-Capabilities behind the port so far: Quotes, Instruments, FX, Bars, Splits.
+Capabilities behind the port so far: Quotes, Instruments, FX, Bars, Splits,
+Coverage.
 
 From a service:
 
     from asistrader import market_data
     batch = market_data.quotes(db).get_quotes(symbols)
     table = market_data.fx(db).rate_table(currencies, start, end)
+    report = market_data.coverage(db).track(symbols, currencies, since)
 
 From a route, as a FastAPI dependency:
 
@@ -25,6 +27,7 @@ from sqlalchemy.orm import Session
 from asistrader.db.database import get_db
 from asistrader.market_data import wiring
 from asistrader.market_data.bars import Bar, Bars, CloseSeries, DateBounds
+from asistrader.market_data.coverage import Coverage, CoverageReport, TrackStatus
 from asistrader.market_data.fx import Fx, FxRate, FxRateTable, FxRateUnavailable
 from asistrader.market_data.instruments import Instruments
 from asistrader.market_data.quotes import Quote, QuoteBatch, Quotes
@@ -55,6 +58,11 @@ __all__ = [
     "Splits",
     "splits",
     "get_splits",
+    "Coverage",
+    "CoverageReport",
+    "TrackStatus",
+    "coverage",
+    "get_coverage",
 ]
 
 
@@ -115,3 +123,14 @@ def get_splits(db: Session = Depends(get_db)) -> Splits:
     """FastAPI dependency for the configured Splits adapter, bound to the
     request's session."""
     return splits(db)
+
+
+def coverage(db: Session) -> Coverage:
+    """The configured Coverage adapter, bound to `db`."""
+    return wiring.current().coverage(db)
+
+
+def get_coverage(db: Session = Depends(get_db)) -> Coverage:
+    """FastAPI dependency for the configured Coverage adapter, bound to the
+    request's session."""
+    return coverage(db)
