@@ -51,6 +51,10 @@ class ServiceUnavailableError(Exception):
     """Tickbase couldn't be asked, or didn't answer as its API says it does."""
 
 
+class ServiceRateLimitedError(ServiceUnavailableError):
+    """Tickbase answered 429: asked too often, try again later."""
+
+
 @dataclass(frozen=True)
 class ServiceConfig:
     """Where Tickbase is and the App key AsisTrader calls it with."""
@@ -163,6 +167,8 @@ class ServiceClient:
             ) from e
         if response.status_code == httpx.codes.UNAUTHORIZED:
             raise ServiceUnavailableError(f"market-data service rejected the app key ({APP_KEY_VAR})")
+        if response.status_code == httpx.codes.TOO_MANY_REQUESTS:
+            raise ServiceRateLimitedError(f"market-data service rate-limited {path} (429)")
         if not response.is_success:
             raise ServiceUnavailableError(f"market-data service answered {response.status_code} on {path}")
         try:

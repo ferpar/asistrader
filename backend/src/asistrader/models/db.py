@@ -3,7 +3,7 @@
 from datetime import date, datetime, timezone
 from enum import Enum as PyEnum
 
-from sqlalchemy import JSON, Boolean, Column, Date, DateTime, Enum, Float, ForeignKey, Index, Integer, Numeric, String, UniqueConstraint
+from sqlalchemy import JSON, Boolean, Column, Date, DateTime, Enum, Float, ForeignKey, Index, Integer, Numeric, String, Text, UniqueConstraint
 from sqlalchemy.orm import DeclarativeBase, relationship
 
 
@@ -799,3 +799,44 @@ class BasketMember(Base):
     )
 
     basket_rel = relationship("Basket", back_populates="members")
+
+
+class MarketDataState(Base):
+    """Which adapter last served Coverage, and the catch-up that switching back
+    to Yahoo mode owes AsisTrader's market-data tables (ADR 0005).
+
+    One row (id 1), written at startup and by the catch-up
+    (`market_data.catch_up`). No row means the app hasn't started since
+    this was recorded, which owes no catch-up.
+    """
+
+    __tablename__ = "market_data_state"
+
+    id = Column(Integer, primary_key=True)
+    # The Coverage adapter's name (MARKET_DATA_COVERAGE_ADAPTER) at the last
+    # startup, and when that startup was.
+    coverage_adapter = Column(String(32), nullable=False)
+    recorded_at = Column(DateTime, nullable=False)
+    # Set when a startup in Yahoo mode followed another mode: a catch-up is
+    # owed until it finishes (then NULL again).
+    catch_up_requested_at = Column(DateTime, nullable=True)
+    # The last Symbol or currency the owed catch-up has done
+    # ("symbol:KO", "currency:EUR"), so a restart resumes after it.
+    catch_up_cursor = Column(String, nullable=True)
+    # Stamped by the process running the catch-up after every chunk: a lease
+    # that another process (a second worker, a restart) takes over once stale.
+    catch_up_heartbeat_at = Column(DateTime, nullable=True)
+    catch_up_finished_at = Column(DateTime, nullable=True)
+    # Symbols and currencies the source couldn't bring up to date in the
+    # current (or last) pass over them, and the last such error (truncated).
+    catch_up_failures = Column(Integer, nullable=False, default=0, server_default="0")
+    catch_up_last_error = Column(Text, nullable=True)
+    # A rate-limiting source stopped the catch-up: it resumes at this time.
+    # `throttle_count` is the consecutive throttles (the backoff's exponent),
+    # back to 0 once a chunk is tracked without one.
+    catch_up_rate_limited_until = Column(DateTime(timezone=True), nullable=True)
+    catch_up_throttle_count = Column(Integer, nullable=False, default=0, server_default="0")
+    # A pass ended with too many failures: the next pass starts at this time.
+    # `attempts` is the passes made since the switch (the backoff's exponent).
+    catch_up_retry_at = Column(DateTime(timezone=True), nullable=True)
+    catch_up_attempts = Column(Integer, nullable=False, default=0, server_default="0")

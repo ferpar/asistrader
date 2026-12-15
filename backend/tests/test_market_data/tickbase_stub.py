@@ -78,6 +78,8 @@ class TickbaseStub:
         self.market_rates: dict[str, dict[date, float]] = defaultdict(dict)
         self.failing_loads: set[str] = set()
         self.failing_rates: set[str] = set()
+        # Symbols and currencies whose `track` Tickbase answers with 429.
+        self.rate_limited_track: set[str] = set()
         self._fx_jobs: dict[str, date] = {}
         self.down = False
         self.requests: list[httpx.Request] = []
@@ -123,6 +125,10 @@ class TickbaseStub:
     def fail_load(self, symbol: str) -> None:
         """Make loading `symbol`'s history fail (Tickbase queues it)."""
         self.failing_loads.add(symbol.upper())
+
+    def rate_limit_track(self, key: str) -> None:
+        """Answer `track` with 429 whenever it names `key` (a Symbol or a currency)."""
+        self.rate_limited_track.add(key)  # Symbols upper-case, currency codes as written
 
     def fail_rates(self, currency: str) -> None:
         self.failing_rates.add(currency)
@@ -277,6 +283,9 @@ class TickbaseStub:
         )
 
     def _track(self, symbols: list[str], currencies: list[str], since: date) -> httpx.Response:
+        named = {s.strip().upper() for s in symbols} | {c.strip() for c in currencies}
+        if named & self.rate_limited_track:
+            return httpx.Response(429, json={"detail": "Too many requests"})
         wanted = self._normalize(symbols)
         if len(wanted) > MAX_SYMBOLS:
             return self._too_many("symbols", MAX_SYMBOLS)

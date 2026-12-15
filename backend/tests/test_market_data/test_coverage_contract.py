@@ -2,7 +2,8 @@
 
 Each adapter is driven through a harness that knows how to make its source
 (the market) know an instrument (`list_instrument`, `list_index`) or a
-currency's rate (`list_rate`), or fail for one (`fail`). The assertions read
+currency's rate (`list_rate`), or fail for one (`fail`), or rate-limit it
+(`throttle`). The assertions read
 what was tracked through the Bars, FX and Instruments adapters that go with
 it (`harness.bars`, `harness.fx`, `harness.instruments`), so they hold
 for every adapter alike. The Yahoo adapter's yfinance is an in-memory market
@@ -23,6 +24,7 @@ from datetime import date
 import pandas as pd
 import pytest
 from sqlalchemy.orm import Session
+from yfinance.exceptions import YFRateLimitError
 
 from asistrader.market_data.bars import Bar
 from asistrader.market_data.bars.yahoo import YahooBars
@@ -78,6 +80,12 @@ class FakeHarness:
     def fail_currency(self, currency: str) -> None:
         self._fake.fail(currency)
 
+    def throttle(self, symbol: str) -> None:
+        self._fake.throttle(symbol)
+
+    def throttle_currency(self, currency: str) -> None:
+        self._fake.throttle(currency)
+
 
 class YahooHarness:
     """The Yahoo adapter bound to a session, with yfinance replaced by an
@@ -90,6 +98,7 @@ class YahooHarness:
         self._db = db
         self._market: dict[str, list[Bar]] = {}
         self._failing: set[str] = set()
+        self._throttling: set[str] = set()
         self.adapter: Coverage = YahooCoverage(db)
         self.bars = YahooBars(db)
         self.fx = YahooFx(db)
@@ -103,6 +112,8 @@ class YahooHarness:
     def _fetch(self, symbol: str, start: date, end: date) -> pd.DataFrame:
         if symbol in self._failing:
             raise ConnectionError(f"Yahoo is down for {symbol}")
+        if symbol in self._throttling:
+            raise YFRateLimitError()
         rows = [b for b in self._market.get(symbol, []) if start <= b.date <= end]
         if not rows:
             return pd.DataFrame()
@@ -138,6 +149,12 @@ class YahooHarness:
     def fail_currency(self, currency: str) -> None:
         self._failing.add(f"{currency}USD=X")
 
+    def throttle(self, symbol: str) -> None:
+        self._throttling.add(symbol)
+
+    def throttle_currency(self, currency: str) -> None:
+        self._throttling.add(f"{currency}USD=X")
+
 
 class ServiceHarness:
     """The service adapter tracking on a stubbed Tickbase whose market is
@@ -171,6 +188,12 @@ class ServiceHarness:
             "Tickbase loads FX rates in the background: a currency whose load fails "
             "shows as pending in FX reads, never in track"
         )
+
+    def throttle(self, symbol: str) -> None:
+        self._tickbase.rate_limit_track(symbol)
+
+    def throttle_currency(self, currency: str) -> None:
+        self._tickbase.rate_limit_track(currency)
 
 
 ADAPTERS: dict[str, Callable[..., object]] = {
@@ -276,6 +299,20 @@ def test_a_failing_symbol_is_reported_and_does_not_stop_the_others(harness) -> N
     assert set(report.errors) == {"BAD"}
     assert report.symbols["AAA"] == tracked(harness, 2)
     assert stored_days(harness, "AAA") == [D1, D2]
+    assert not report.symbols["BAD"].throttled
+    assert not report.throttled
+
+
+def test_a_symbol_the_source_rate_limits_is_reported_throttled(harness) -> None:
+    harness.list_instrument("AAA", bars(D1, D2))
+    harness.throttle("AAA")
+
+    report = harness.adapter.track(["AAA"], [], D1)
+
+    assert report.symbols["AAA"].throttled
+    assert not report.symbols["AAA"].ok
+    assert set(report.errors) == {"AAA"}
+    assert report.throttled
 
 
 # ── Currencies ──
@@ -336,3 +373,14 @@ def test_a_failing_currency_is_reported_and_does_not_stop_the_others(harness) ->
 
     assert set(report.errors) == {"EUR"}
     assert report.currencies["GBP"] == tracked(harness, 1)
+
+
+def test_a_currency_the_source_rate_limits_is_reported_throttled(harness) -> None:
+    harness.list_rate("EUR", D1, 1.09)
+    harness.throttle_currency("EUR")
+
+    report = harness.adapter.track([], ["EUR"], D1)
+
+    assert report.currencies["EUR"].throttled
+    assert set(report.errors) == {"EUR"}
+    assert report.throttled

@@ -48,7 +48,11 @@ from sqlalchemy.orm import Session
 from asistrader.market_data.coverage.port import Coverage, CoverageReport, TrackStatus
 from asistrader.market_data.instruments.port import InstrumentFacts
 from asistrader.market_data.instruments.service import facts_from_answer
-from asistrader.market_data.service_client import ServiceClient, ServiceUnavailableError
+from asistrader.market_data.service_client import (
+    ServiceClient,
+    ServiceRateLimitedError,
+    ServiceUnavailableError,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -254,7 +258,8 @@ class ServiceCoverage(Coverage):
                 by_symbol = _statuses(self._client.track(since, symbols=chunk), "symbols", chunk)
             except ServiceUnavailableError as e:
                 logger.warning("Tracking %d Symbol(s) on the market-data service failed: %s", len(chunk), e)
-                symbol_status.update({s: TrackStatus(error=str(e)) for s in chunk})
+                throttled = isinstance(e, ServiceRateLimitedError)
+                symbol_status.update({s: TrackStatus(error=str(e), throttled=throttled) for s in chunk})
                 unreached.update(chunk)
                 continue
             self._tracked.record_symbols(by_symbol, since)
@@ -270,7 +275,8 @@ class ServiceCoverage(Coverage):
                 by_currency = _statuses(self._client.track(since, currencies=chunk), "currencies", chunk)
             except ServiceUnavailableError as e:
                 logger.warning("Tracking FX for %s on the market-data service failed: %s", chunk, e)
-                currency_status.update({c: TrackStatus(error=str(e)) for c in chunk})
+                throttled = isinstance(e, ServiceRateLimitedError)
+                currency_status.update({c: TrackStatus(error=str(e), throttled=throttled) for c in chunk})
                 continue
             self._tracked.record_currencies(by_currency, since)
 
