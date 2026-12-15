@@ -12,6 +12,12 @@ from decimal import Decimal
 from typing import Protocol
 
 
+class SplitsUnavailableError(Exception):
+    """The Splits source can't be asked right now (the market-data service is
+    down or answered wrongly). Not a Symbol without Splits: a Portfolio
+    replay fails on its own rather than missing a split."""
+
+
 @dataclass(frozen=True)
 class Split:
     """A split event of an instrument: `ratio` new units per old unit (2 for a
@@ -31,7 +37,8 @@ class Splits(Protocol):
     Symbols are matched case-insensitively and the answer is keyed by the
     upper-cased Symbol. Every requested Symbol is in it, with its Splits in
     date order; a Symbol without any (an index Instrument, or no data at all)
-    maps to an empty tuple, never an error.
+    maps to an empty tuple, never an error. Raises `SplitsUnavailableError`
+    when the source can't be asked.
     """
 
     def get_splits(self, symbols: Sequence[str]) -> Mapping[str, tuple[Split, ...]]:

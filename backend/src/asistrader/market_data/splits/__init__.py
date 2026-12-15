@@ -6,11 +6,12 @@ here, so callers import from `asistrader.market_data.splits`.
 Adapters:
   * `yahoo.YahooSplits` — AsisTrader's `ticker_splits` table, filled by the
     request-driven yfinance sync.
+  * `service.ServiceSplits` — the market-data service (Tickbase).
   * `fake.FakeSplits`   — in-memory, for tests.
 
 Every adapter must pass `tests/test_market_data/test_splits_contract.py`.
 """
 
-from asistrader.market_data.splits.port import Split, Splits
+from asistrader.market_data.splits.port import Split, Splits, SplitsUnavailableError
 
-__all__ = ["Split", "Splits"]
+__all__ = ["Split", "Splits", "SplitsUnavailableError"]

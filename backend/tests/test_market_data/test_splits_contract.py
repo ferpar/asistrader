@@ -2,7 +2,8 @@
 
 Each adapter is driven through a harness that knows how to make its source
 record a split (`given_split`). The assertions only use the port, so they
-hold for every adapter alike. The Yahoo adapter reads the test database.
+hold for every adapter alike. The Yahoo adapter reads the test database; the
+service adapter a stubbed Tickbase (`tickbase_stub`).
 
 To add an adapter, add a harness and list it in `ADAPTERS`.
 """
@@ -18,8 +19,10 @@ from sqlalchemy.orm import Session
 
 from asistrader.market_data.splits import Split, Splits
 from asistrader.market_data.splits.fake import FakeSplits
+from asistrader.market_data.splits.service import ServiceSplits
 from asistrader.market_data.splits.yahoo import YahooSplits
 from asistrader.models.db import Benchmark, Ticker, TickerSplit
+from tests.test_market_data.tickbase_stub import TickbaseStub
 
 
 class FakeHarness:
@@ -50,9 +53,25 @@ class YahooHarness:
         self._db.commit()
 
 
+class ServiceHarness:
+    """The service adapter against a stubbed Tickbase, which answers ratios
+    as numbers."""
+
+    def __init__(self) -> None:
+        self._tickbase = TickbaseStub()
+        self.adapter: Splits = ServiceSplits(self._tickbase.client())
+
+    def given_split(self, symbol: str, day: date, ratio: str) -> None:
+        self._tickbase.given_split(symbol, day, float(ratio))
+
+    def given_index(self, symbol: str) -> None:
+        self._tickbase.given_tracked(symbol)
+
+
 ADAPTERS: dict[str, Callable[[Session], object]] = {
     "fake": lambda db: FakeHarness(),
     "yahoo": YahooHarness,
+    "service": lambda db: ServiceHarness(),
 }
 
 

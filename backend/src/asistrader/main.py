@@ -23,8 +23,10 @@ from asistrader.api.strategies import router as strategies_router
 from asistrader.api.tickers import router as tickers_router
 from asistrader.api.trades import router as trades_router
 from asistrader.db.database import MAX_OVERFLOW, POOL_SIZE
+from asistrader.market_data.bars import BarsUnavailableError
 from asistrader.market_data.fx import FxUnavailableError
 from asistrader.market_data.instruments import InstrumentsUnavailableError
+from asistrader.market_data.splits import SplitsUnavailableError
 from asistrader.memory import MemoryWatchMiddleware
 from asistrader.market_data import catch_up
 
@@ -109,14 +111,19 @@ app.include_router(portfolios_router)
 
 @app.exception_handler(InstrumentsUnavailableError)
 @app.exception_handler(FxUnavailableError)
+@app.exception_handler(BarsUnavailableError)
+@app.exception_handler(SplitsUnavailableError)
 def market_data_unavailable(
-    _request: Request, exc: InstrumentsUnavailableError | FxUnavailableError
+    _request: Request,
+    exc: InstrumentsUnavailableError | FxUnavailableError | BarsUnavailableError | SplitsUnavailableError,
 ) -> JSONResponse:
     """A feature that needs Instrument facts (adding a ticker, a benchmark, a
-    Buy of a new ticker...) or FX rates (fund balance, IRR, Portfolio values)
-    while the market-data source is down fails on its own with a 503 that
-    says so, rather than calling the symbol invalid or converting without
-    rates. There is no fallback to another source (ADR 0005)."""
+    Buy of a new ticker...), FX rates (fund balance, IRR, Portfolio values),
+    bars (the radar, Basket Indexes, Portfolio values, SL/TP detection) or
+    Splits (Portfolio replay) while the market-data source is down fails on
+    its own with a 503 that says so, rather than calling the symbol invalid
+    or computing on missing data. There is no fallback to another source
+    (ADR 0005)."""
     return JSONResponse(
         status_code=503,
         content={"detail": f"Market data is unavailable right now ({exc}). Try again later."},

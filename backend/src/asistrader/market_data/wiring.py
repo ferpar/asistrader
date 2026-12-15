@@ -19,10 +19,12 @@ from sqlalchemy.orm import Session
 
 from asistrader.market_data.bars import Bars
 from asistrader.market_data.bars.fake import FakeBars
+from asistrader.market_data.bars.service import ServiceBars
 from asistrader.market_data.bars.yahoo import YahooBars
 from asistrader.market_data.config import MarketDataConfig, env_var
 from asistrader.market_data.coverage import Coverage
 from asistrader.market_data.coverage.fake import FakeCoverage
+from asistrader.market_data.coverage.service import ServiceCoverage
 from asistrader.market_data.coverage.yahoo import YahooCoverage
 from asistrader.market_data.fx import Fx
 from asistrader.market_data.fx.fake import FakeFx
@@ -39,6 +41,7 @@ from asistrader.market_data.quotes.yahoo import YahooQuotes
 from asistrader.market_data.service_client import ServiceNotConfiguredError, shared_client
 from asistrader.market_data.splits import Splits
 from asistrader.market_data.splits.fake import FakeSplits
+from asistrader.market_data.splits.service import ServiceSplits
 from asistrader.market_data.splits.yahoo import YahooSplits
 
 T = TypeVar("T")
@@ -49,6 +52,13 @@ def shared(adapter: T) -> Factory[T]:
     """A factory that hands out one adapter instance regardless of session —
     for in-memory adapters, whose state must outlive a request."""
     return lambda _db: adapter
+
+
+def _bound_to_session(adapter: Callable[..., T], client: object) -> Factory[T]:
+    """A factory that builds the adapter per session around one shared
+    client — for service adapters that also write AsisTrader's tables (the
+    service Coverage refreshes the `tickers` copy of Instrument facts)."""
+    return lambda db: adapter(client, db)
 
 
 # Each registry maps an adapter name to a builder, called once at startup,
@@ -74,16 +84,19 @@ FX_ADAPTERS: Mapping[str, Callable[[], Factory[Fx]]] = {
 BARS_ADAPTERS: Mapping[str, Callable[[], Factory[Bars]]] = {
     "yahoo": lambda: YahooBars,
     "fake": lambda: shared(FakeBars()),
+    "service": lambda: shared(ServiceBars(shared_client())),
 }
 
 SPLITS_ADAPTERS: Mapping[str, Callable[[], Factory[Splits]]] = {
     "yahoo": lambda: YahooSplits,
     "fake": lambda: shared(FakeSplits()),
+    "service": lambda: shared(ServiceSplits(shared_client())),
 }
 
 COVERAGE_ADAPTERS: Mapping[str, Callable[[], Factory[Coverage]]] = {
     "yahoo": lambda: YahooCoverage,
     "fake": lambda: shared(FakeCoverage()),
+    "service": lambda: _bound_to_session(ServiceCoverage, shared_client()),
 }
 
 
@@ -115,7 +128,10 @@ def _pick(capability: str, registry: Mapping[str, Callable[[], Factory[T]]], nam
 
 
 def build_wiring(config: MarketDataConfig) -> Wiring:
-    return Wiring(
+    """Each capability's adapter factory. Raises `UnknownAdapterError`,
+    `ServiceNotConfiguredError` or `config.MismatchedAdaptersError` for a
+    config the app can't start with."""
+    wiring = Wiring(
         quotes=_pick("quotes", QUOTES_ADAPTERS, config.quotes),
         instruments=_pick("instruments", INSTRUMENTS_ADAPTERS, config.instruments),
         fx=_pick("fx", FX_ADAPTERS, config.fx),
@@ -123,6 +139,8 @@ def build_wiring(config: MarketDataConfig) -> Wiring:
         splits=_pick("splits", SPLITS_ADAPTERS, config.splits),
         coverage=_pick("coverage", COVERAGE_ADAPTERS, config.coverage),
     )
+    config.check()
+    return wiring
 
 
 # Read at startup (first import, when the app loads its services). A bad

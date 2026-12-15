@@ -11,7 +11,9 @@ import pytest
 from sqlalchemy.orm import Session
 
 from asistrader.market_data import service_client
+from asistrader.market_data.bars.service import ServiceBars
 from asistrader.market_data.config import MarketDataConfig
+from asistrader.market_data.coverage.service import ServiceCoverage
 from asistrader.market_data.fx import FxRate, FxRateUnavailable, FxUnavailableError
 from asistrader.market_data.fx.service import ServiceFx
 from asistrader.market_data.instruments import STOCK, InstrumentFacts, InstrumentsUnavailableError
@@ -23,6 +25,7 @@ from asistrader.market_data.service_client import (
     ServiceConfig,
     ServiceNotConfiguredError,
 )
+from asistrader.market_data.splits.service import ServiceSplits
 from asistrader.market_data.wiring import build_wiring
 from tests.test_market_data.tickbase_stub import APP_KEY, BASE_URL, TickbaseStub
 
@@ -70,7 +73,7 @@ def test_the_service_is_configured_from_the_environment() -> None:
     assert config == ServiceConfig(url="http://tickbase-api:8000", app_key="k3y")
 
 
-@pytest.mark.parametrize("capability", ["quotes", "instruments", "fx"])
+@pytest.mark.parametrize("capability", ["quotes", "instruments", "fx", "bars", "splits", "coverage"])
 @pytest.mark.parametrize(
     ("env", "missing"),
     [
@@ -101,16 +104,29 @@ def test_the_service_adapters_share_one_client(
     monkeypatch.setenv("MARKET_DATA_URL", "http://tickbase.wiring.test:8000")
     monkeypatch.setenv("MARKET_DATA_APP_KEY", "k3y")
 
-    built = build_wiring(MarketDataConfig(quotes="service", instruments="service", fx="service"))
+    built = build_wiring(
+        MarketDataConfig(
+            quotes="service", instruments="service", fx="service", bars="service", splits="service", coverage="service"
+        )
+    )
 
     quotes, instruments = built.quotes(db_session), built.instruments(db_session)
-    fx = built.fx(db_session)
+    fx, bars, splits = built.fx(db_session), built.bars(db_session), built.splits(db_session)
+    coverage = built.coverage(db_session)
     assert isinstance(quotes, ServiceQuotes)
     assert isinstance(instruments, ServiceInstruments)
     assert isinstance(fx, ServiceFx)
+    assert isinstance(bars, ServiceBars)
+    assert isinstance(splits, ServiceSplits)
+    assert isinstance(coverage, ServiceCoverage)
     assert built.quotes(None) is quotes
     assert built.fx(None) is fx
-    assert quotes._client is instruments._client is fx._client
+    assert built.bars(None) is bars
+    # Coverage refreshes the facts copy in the caller's session.
+    assert coverage._db is db_session
+    assert built.coverage(None) is not coverage
+    assert quotes._client is instruments._client is fx._client is bars._client is splits._client
+    assert coverage._client is quotes._client
     assert quotes._client.config == ServiceConfig("http://tickbase.wiring.test:8000", "k3y")
 
 

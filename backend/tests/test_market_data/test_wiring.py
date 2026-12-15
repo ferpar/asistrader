@@ -9,7 +9,7 @@ from asistrader import market_data
 from asistrader.market_data import wiring
 from asistrader.market_data.bars.fake import FakeBars
 from asistrader.market_data.bars.yahoo import YahooBars
-from asistrader.market_data.config import MarketDataConfig
+from asistrader.market_data.config import MarketDataConfig, MismatchedAdaptersError
 from asistrader.market_data.coverage.fake import FakeCoverage
 from asistrader.market_data.coverage.yahoo import YahooCoverage
 from asistrader.market_data.fx.fake import FakeFx
@@ -174,7 +174,7 @@ def test_yahoo_bars_and_splits_are_bound_to_the_callers_session(db_session: Sess
 
 
 def test_fake_bars_and_splits_keep_their_state_across_sessions(db_session: Session) -> None:
-    built = build_wiring(MarketDataConfig(bars="fake", splits="fake"))
+    built = build_wiring(MarketDataConfig(bars="fake", splits="fake", coverage="fake"))
 
     assert isinstance(built.bars(db_session), FakeBars)
     assert built.bars(None) is built.bars(db_session)
@@ -221,7 +221,7 @@ def test_yahoo_coverage_is_bound_to_the_callers_session(db_session: Session) -> 
 
 
 def test_fake_coverage_keeps_its_state_across_sessions(db_session: Session) -> None:
-    built = build_wiring(MarketDataConfig(coverage="fake"))
+    built = build_wiring(MarketDataConfig(bars="fake", coverage="fake"))
 
     first = built.coverage(db_session)
     assert isinstance(first, FakeCoverage)
@@ -236,3 +236,25 @@ def test_the_port_serves_the_installed_coverage(db_session: Session) -> None:
         assert market_data.get_coverage(db_session) is fake
     finally:
         wiring.install(previous)
+
+
+# ── Coverage follows Bars (ADR 0005) ──
+
+
+@pytest.mark.parametrize(("bars", "coverage"), [("service", "yahoo"), ("yahoo", "service"), ("fake", "yahoo")])
+def test_startup_fails_when_coverage_does_not_follow_bars(bars: str, coverage: str) -> None:
+    with pytest.raises(MismatchedAdaptersError) as raised:
+        MarketDataConfig(bars=bars, coverage=coverage).check()
+
+    message = str(raised.value)
+    assert f"MARKET_DATA_COVERAGE_ADAPTER={coverage!r} but MARKET_DATA_BARS_ADAPTER={bars!r}" in message
+    assert "Coverage must follow Bars" in message
+
+
+def test_building_the_wiring_checks_that_coverage_follows_bars() -> None:
+    with pytest.raises(MismatchedAdaptersError):
+        build_wiring(MarketDataConfig(bars="fake"))
+
+
+def test_other_capabilities_may_mix_adapters() -> None:
+    MarketDataConfig(quotes="fake", instruments="fake", fx="fake", splits="fake").check()
