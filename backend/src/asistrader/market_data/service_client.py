@@ -1,8 +1,8 @@
 """HTTP client for the market-data service, Tickbase (ADR 0004).
 
 The `service` adapters of each capability (`quotes/service.py`,
-`instruments/service.py`, ...) talk to Tickbase's `/v1` API through this
-client. It knows the wire: base URL, the `X-App-Key` header, timeouts, and
+`instruments/service.py`, `fx/service.py`, ...) talk to Tickbase's `/v1`
+API through this client. It knows the wire: base URL, the `X-App-Key` header, timeouts, and
 that any failure (unreachable, timed out, a non-2xx answer, a body that isn't
 JSON) is one `ServiceUnavailableError`. Mapping answers into the port's value
 types, and each port's error semantics, belong to the adapters.
@@ -24,6 +24,7 @@ import os
 import threading
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from datetime import date
 from typing import Any
 
 import httpx
@@ -104,6 +105,25 @@ class ServiceClient:
         params: list[tuple[str, str | int]] = [("q", query), ("limit", limit)]
         params += [("type", t) for t in types]
         return self._request("GET", "/instruments/search", params=params)
+
+    def get_fx_rates(self, currencies: Sequence[str], since: date, until: date) -> dict[str, Any]:
+        """`GET /v1/fx/rates` with `include_prior`: {as_of, rates: {CCY:
+        {status, date: [...], rate: [...]}}}, each series led by its latest
+        rate before `since` when one is stored."""
+        params = {
+            "currencies": ",".join(currencies),
+            "since": since.isoformat(),
+            "until": until.isoformat(),
+            "include_prior": "true",
+        }
+        return self._request("GET", "/fx/rates", params=params)
+
+    def track(
+        self, since: date, symbols: Sequence[str] = (), currencies: Sequence[str] = ()
+    ) -> dict[str, Any]:
+        """`POST /v1/instruments/track`: {symbols: {SYM: {status}}, currencies: {CCY: {status}}}."""
+        body = {"symbols": list(symbols), "currencies": list(currencies), "since": since.isoformat()}
+        return self._request("POST", "/instruments/track", json=body)
 
     def _request(self, method: str, path: str, **kwargs: Any) -> dict[str, Any]:
         try:
