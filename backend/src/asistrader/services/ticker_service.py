@@ -9,10 +9,10 @@ from asistrader import market_data
 from asistrader.market_data.instruments import InstrumentFacts, InstrumentsUnavailableError
 from asistrader.models.db import Ticker
 
-logger = logging.getLogger(__name__)
+# The Instrument facts AsisTrader keeps a copy of in `tickers` (ADR 0004).
+_FACTS = ("name", "currency", "price_hint", "instrument_type", "listing_country")
 
-# The facts a Holding's Asset Class is derived from.
-_CLASSIFICATION = ("instrument_type", "listing_country")
+logger = logging.getLogger(__name__)
 
 
 class TickerExistsError(Exception):
@@ -47,13 +47,51 @@ def get_existing_symbols(db: Session) -> set[str]:
     return {t.symbol for t in tickers}
 
 
-def lookup_instrument(db: Session, symbol: str) -> InstrumentFacts | None:
+def read_instrument(db: Session, symbol: str) -> InstrumentFacts | None:
     """The market's facts about `symbol`, or None when it doesn't know the
-    Symbol or can't be asked right now (the adapter logs why)."""
+    Symbol.
+
+    Every read refreshes AsisTrader's copy of the facts in the `tickers`
+    table when the Symbol is there (ADR 0004), whichever adapter answered.
+
+    Raises `InstrumentsUnavailableError` when the market can't be asked right
+    now, so callers can tell an outage from an unknown Symbol.
+    """
+    facts = market_data.instruments(db).get_facts(symbol)
+    if facts is not None:
+        ticker = get_ticker_by_symbol(db, facts.symbol)
+        if ticker is not None and refresh_facts(ticker, facts):
+            db.commit()
+    return facts
+
+
+def lookup_instrument(db: Session, symbol: str) -> InstrumentFacts | None:
+    """Like `read_instrument`, but None too when the market can't be asked
+    right now (the adapter logs why). For callers that carry on without the
+    facts."""
     try:
-        return market_data.instruments(db).get_facts(symbol)
+        return read_instrument(db, symbol)
     except InstrumentsUnavailableError:
         return None
+
+
+def refresh_facts(ticker: Ticker, facts: InstrumentFacts) -> bool:
+    """Update `ticker`'s copy of its Instrument facts from `facts`. A fact the
+    market doesn't give (None, or a blank string) leaves the copy as it is.
+    App-specific attributes (bias, strategy, Asset Class override...) are not
+    facts and are never touched. Not committed.
+
+    Returns True if any fact changed.
+    """
+    updated = False
+    for field in _FACTS:
+        value = getattr(facts, field)
+        if value is None or value == "":
+            continue
+        if getattr(ticker, field) != value:
+            setattr(ticker, field, value)
+            updated = True
+    return updated
 
 
 def ticker_from_facts(facts: InstrumentFacts) -> Ticker:
@@ -72,7 +110,8 @@ def ensure_ticker_with_history(db: Session, symbol: str, since: date) -> Ticker:
     """Return the ticker, creating it and loading its history if it's unknown.
 
     An unknown symbol is validated through the Instruments port (raising
-    `TickerValidationError` when the market doesn't know it either), stored
+    `TickerValidationError` when the market doesn't know it either, and
+    `InstrumentsUnavailableError` when it can't be asked right now), stored
     with a copy of its facts, and tracked from `since` through the Coverage
     port, which loads its history before returning so it shows straight
     away. A failed history load doesn't undo the creation: the regular syncs
@@ -85,7 +124,7 @@ def ensure_ticker_with_history(db: Session, symbol: str, since: date) -> Ticker:
             backfill_ticker_metadata(db, ticker)
         return ticker
 
-    facts = lookup_instrument(db, symbol)
+    facts = read_instrument(db, symbol)
     if facts is None:
         raise TickerValidationError(f"Unknown ticker symbol: {symbol}")
     ticker = ticker_from_facts(facts)
@@ -115,6 +154,7 @@ def create_ticker(db: Session, symbol: str) -> Ticker:
     Raises:
         TickerExistsError: If ticker already exists
         TickerValidationError: If ticker validation fails
+        InstrumentsUnavailableError: If the market can't be asked right now
     """
     symbol = symbol.upper().strip()
 
@@ -123,8 +163,9 @@ def create_ticker(db: Session, symbol: str) -> Ticker:
     if existing:
         raise TickerExistsError(f"Ticker {symbol} already exists")
 
-    # Validate through the market-data port
-    facts = lookup_instrument(db, symbol)
+    # Validate through the market-data port; an outage is raised as such
+    # (`InstrumentsUnavailableError`), not reported as an invalid symbol.
+    facts = read_instrument(db, symbol)
     if facts is None:
         raise TickerValidationError(f"Invalid ticker symbol: {symbol}")
 
@@ -136,49 +177,26 @@ def create_ticker(db: Session, symbol: str) -> Ticker:
     return ticker
 
 
-def _fill_missing(ticker: Ticker, facts: InstrumentFacts, fields: tuple[str, ...]) -> bool:
-    """Copy `fields` from `facts` onto `ticker` where the ticker lacks them.
-    Existing values are never overwritten."""
-    updated = False
-    for field in fields:
-        value = getattr(facts, field)
-        if getattr(ticker, field) is None and value is not None:
-            setattr(ticker, field, value)
-            updated = True
-    return updated
-
-
 def backfill_ticker_metadata(db: Session, ticker: Ticker) -> bool:
-    """Fill missing currency/price_hint on an existing ticker from its
-    Instrument facts.
+    """Refresh an existing ticker's copy of its Instrument facts when it lacks
+    a currency or price hint.
 
     Only asks the market when currency or price_hint is missing, so regular
-    syncs don't look every ticker up forever; when it does, missing
-    instrument type / listing country are filled too. Tickers that already
-    have currency and price hint get those from
+    syncs don't look every ticker up forever. Tickers that already have
+    currency and price hint get their classification from
     `backfill_instrument_metadata` instead.
 
-    Returns True if any field was updated, False if all were already populated
-    or the lookup failed.
+    Returns True if any fact was updated, False if none was missing, none
+    changed or the lookup failed.
     """
     if ticker.currency is not None and ticker.price_hint is not None:
         return False
 
-    facts = lookup_instrument(db, ticker.symbol)
-    if facts is None:
+    before = [getattr(ticker, field) for field in _FACTS]
+    if lookup_instrument(db, ticker.symbol) is None:
         return False
-
-    updated = _fill_missing(ticker, facts, _CLASSIFICATION)
-    # An empty currency string is as good as none.
-    if ticker.currency is None and facts.currency:
-        ticker.currency = facts.currency
-        updated = True
-    updated = _fill_missing(ticker, facts, ("price_hint",)) or updated
-
-    if updated:
-        db.commit()
-        db.refresh(ticker)
-    return updated
+    # The lookup refreshed the copy on this same row (the session's identity map).
+    return [getattr(ticker, field) for field in _FACTS] != before
 
 
 def backfill_instrument_metadata(db: Session, symbols: list[str] | None = None) -> dict:
@@ -186,8 +204,9 @@ def backfill_instrument_metadata(db: Session, symbols: list[str] | None = None) 
     were recorded (or whose detection failed), from their Instrument facts.
 
     Only tickers missing either field are looked up, so rerunning is cheap.
-    Existing values are never overwritten. Tracking (Yahoo Coverage) runs it
-    per ticker through `market_data_service.repair_ticker_history`;
+    The lookup refreshes the ticker's whole copy of its facts
+    (`read_instrument`). Tracking (Yahoo Coverage) runs it per ticker
+    through `market_data_service.repair_ticker_history`;
     `asistrader.cli.backfill_instrument_metadata` runs it by hand.
 
     Returns:
@@ -203,18 +222,15 @@ def backfill_instrument_metadata(db: Session, symbols: list[str] | None = None) 
 
     results: dict[str, dict] = {}
     errors: dict[str, str] = {}
-    instruments = market_data.instruments(db)
     for ticker in tickers:
         try:
-            facts = instruments.get_facts(ticker.symbol)
+            facts = read_instrument(db, ticker.symbol)
         except InstrumentsUnavailableError as e:
             errors[ticker.symbol] = str(e)
             continue
         if facts is None:
-            errors[ticker.symbol] = "Yahoo returned no metadata"
+            errors[ticker.symbol] = "the market returned no metadata"
             continue
-        _fill_missing(ticker, facts, _CLASSIFICATION)
-        db.commit()
         results[ticker.symbol] = {
             "instrument_type": ticker.instrument_type,
             "listing_country": ticker.listing_country,

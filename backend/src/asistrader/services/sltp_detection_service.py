@@ -1,10 +1,18 @@
-"""Trade detection service for auto-open and auto-close functionality."""
+"""Trade detection service for auto-open and auto-close functionality.
 
+Detection reads its bars through the market-data port's Bars capability
+(ADR 0005), and only their raw OHLC, never the adjusted close (ADR 0002).
+"""
+
+from bisect import bisect_left
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
 from datetime import date
 
 from sqlalchemy.orm import Session
 
+from asistrader import market_data
+from asistrader.market_data import Bar
 from asistrader.models.db import (
     AlertDismissal,
     AlertKind,
@@ -12,7 +20,6 @@ from asistrader.models.db import (
     ExitLevelStatus,
     ExitLevelType,
     ExitType,
-    MarketData,
     OrderType,
     Trade,
     TradeStatus,
@@ -91,6 +98,65 @@ class LayeredLevelHit:
     also_would_have_hit: list[str] = field(default_factory=list)
 
 
+class BarHistory:
+    """The stored bars detection scans, read through the Bars port.
+
+    Loaded for a set of scans, each a (Symbol, first day) pair: one
+    `get_bars` call for every Symbol from the earliest first day on, and one
+    `get_bars_before` call for the bar before that day, however many trades
+    there are. Each Symbol's bars then answer any scan of it starting on or
+    after that day: the bars from its first day on, and the close of the
+    last session before it.
+    """
+
+    def __init__(self, start: date | None, bars: dict[str, list[Bar]]) -> None:
+        self._start = start
+        self._bars = bars
+
+    @classmethod
+    def load(cls, db: Session, scans: Iterable[tuple[str, date]]) -> "BarHistory":
+        scans = list(scans)
+        if not scans:
+            return cls(None, {})
+        start = min(day for _, day in scans)
+        symbols = list(dict.fromkeys(symbol.upper() for symbol, _ in scans))
+        port = market_data.bars(db)
+        before = port.get_bars_before(symbols, start)
+        from_start = port.get_bars(symbols, start=start)
+        bars = {}
+        for symbol in symbols:
+            prior = before.get(symbol)
+            bars[symbol] = ([prior] if prior is not None else []) + list(from_start.get(symbol, []))
+        return cls(start, bars)
+
+    def covers(self, symbol: str, first_day: date) -> bool:
+        return (
+            self._start is not None
+            and first_day >= self._start
+            and symbol.upper() in self._bars
+        )
+
+    def scan(self, symbol: str, first_day: date) -> tuple[float | None, Sequence[Bar]]:
+        """(the close of the last bar before `first_day`, the bars from
+        `first_day` on in date order). The close is None without an earlier
+        bar, or when that bar has none."""
+        if not self.covers(symbol, first_day):
+            raise ValueError(f"bars of {symbol} from {first_day} were not loaded")
+        bars = self._bars[symbol.upper()]
+        i = bisect_left(bars, first_day, key=lambda bar: bar.date)
+        prev_close = bars[i - 1].close if i > 0 else None
+        return prev_close, bars[i:]
+
+
+def _scan(
+    db: Session, symbol: str, first_day: date, history: BarHistory | None
+) -> tuple[float | None, Sequence[Bar]]:
+    """A trade's scan, from `history` when it holds it, else read for it alone."""
+    if history is None or not history.covers(symbol, first_day):
+        history = BarHistory.load(db, [(symbol, first_day)])
+    return history.scan(symbol, first_day)
+
+
 def is_long_trade(trade: Trade) -> bool:
     """
     Determine if a trade is a long position.
@@ -102,7 +168,7 @@ def is_long_trade(trade: Trade) -> bool:
 
 
 def check_sltp_hit_for_day(
-    trade: Trade, market_day: MarketData, margin: float = DETECTION_MARGIN_PCT
+    trade: Trade, market_day: Bar, margin: float = DETECTION_MARGIN_PCT
 ) -> SLTPHitType | None:
     """
     Check if SL or TP was hit on a specific market day.
@@ -146,7 +212,10 @@ def check_sltp_hit_for_day(
 
 
 def detect_sltp_hit(
-    db: Session, trade: Trade, margin: float = DETECTION_MARGIN_PCT
+    db: Session,
+    trade: Trade,
+    margin: float = DETECTION_MARGIN_PCT,
+    history: BarHistory | None = None,
 ) -> SLTPHit | None:
     """
     Scan market data strictly after trade's date_actual to find first SL/TP hit.
@@ -157,12 +226,15 @@ def detect_sltp_hit(
 
     Returns the first hit found, or None if no hit detected.
     """
-    hit, _ = detect_sltp_hit_with_trace(db, trade, margin)
+    hit, _ = detect_sltp_hit_with_trace(db, trade, margin, history)
     return hit
 
 
 def detect_sltp_hit_with_trace(
-    db: Session, trade: Trade, margin: float = DETECTION_MARGIN_PCT
+    db: Session,
+    trade: Trade,
+    margin: float = DETECTION_MARGIN_PCT,
+    history: BarHistory | None = None,
 ) -> tuple[SLTPHit | None, ScanTrace]:
     """
     Same as `detect_sltp_hit` but also returns a `ScanTrace` recording each
@@ -192,19 +264,9 @@ def detect_sltp_hit_with_trace(
     # not silently skipped any more — same-day candidates are classified as
     # GAP_ON_ENTRY (open already past level) or UNVERIFIABLE (intraday touch
     # whose timing vs. entry we can't determine).
-    market_data = (
-        db.query(MarketData)
-        .filter(
-            MarketData.ticker == trade.ticker,
-            MarketData.date >= trade.date_actual,
-        )
-        .order_by(MarketData.date)
-        .all()
-    )
-
-    # Seed prev_close from the bar *before* the open day so the open-day
-    # bar's gap detection has the right reference.
-    prev_close = _prev_close_strictly_before(db, trade.ticker, trade.date_actual)
+    # prev_close is seeded from the bar *before* the open day so the
+    # open-day bar's gap detection has the right reference.
+    prev_close, bars = _scan(db, trade.ticker, trade.date_actual, history)
 
     sl_price = trade.stop_loss
     tp_price = trade.take_profit
@@ -223,7 +285,7 @@ def detect_sltp_hit_with_trace(
     # check; subsequent bars require a real session-to-session crossing.
     is_first_bar = True
 
-    for day in market_data:
+    for day in bars:
         trace.bars_scanned += 1
         trace.scan_to = day.date
         if trace.scan_from is None:
@@ -415,24 +477,6 @@ def _bar_reason(
     return base
 
 
-def _prev_close_strictly_before(db: Session, ticker: str, before: date) -> float | None:
-    """Most recent market_data close strictly before `before` for this ticker.
-
-    Used to seed the prev_close for the first scanned bar so we can flag the
-    open-day bar as a gap (open past the level from where the *previous*
-    session closed). Strict-less-than is important: when the scan now
-    includes the bar AT date_actual, we don't want to use that same bar's
-    close as its own prev_close.
-    """
-    row = (
-        db.query(MarketData)
-        .filter(MarketData.ticker == ticker, MarketData.date < before)
-        .order_by(MarketData.date.desc())
-        .first()
-    )
-    return row.close if row is not None else None
-
-
 def auto_close_trade(
     db: Session, trade: Trade, hit: SLTPHit
 ) -> None:
@@ -486,7 +530,7 @@ def entry_fills_on_rise(trade: Trade) -> bool:
 
 
 def check_entry_hit_for_day(
-    trade: Trade, market_day: MarketData, margin: float = DETECTION_MARGIN_PCT
+    trade: Trade, market_day: Bar, margin: float = DETECTION_MARGIN_PCT
 ) -> bool:
     """
     Check if entry price was hit on a specific market day.
@@ -507,7 +551,10 @@ def check_entry_hit_for_day(
 
 
 def detect_entry_hit(
-    db: Session, trade: Trade, margin: float = DETECTION_MARGIN_PCT
+    db: Session,
+    trade: Trade,
+    margin: float = DETECTION_MARGIN_PCT,
+    history: BarHistory | None = None,
 ) -> EntryHit | None:
     """
     Scan market data strictly after trade's date_planned to find first entry hit.
@@ -520,12 +567,15 @@ def detect_entry_hit(
 
     Returns the first hit found, or None if no hit detected.
     """
-    hit, _ = detect_entry_hit_with_trace(db, trade, margin)
+    hit, _ = detect_entry_hit_with_trace(db, trade, margin, history)
     return hit
 
 
 def detect_entry_hit_with_trace(
-    db: Session, trade: Trade, margin: float = DETECTION_MARGIN_PCT
+    db: Session,
+    trade: Trade,
+    margin: float = DETECTION_MARGIN_PCT,
+    history: BarHistory | None = None,
 ) -> tuple[EntryHit | None, ScanTrace]:
     """
     Same as `detect_entry_hit` but also returns a `ScanTrace`. The hit return
@@ -552,17 +602,7 @@ def detect_entry_hit_with_trace(
 
     # Scan includes the order day (Phase 5). Same-day candidates are
     # classified GAP_ON_ENTRY or UNVERIFIABLE rather than silently skipped.
-    market_data = (
-        db.query(MarketData)
-        .filter(
-            MarketData.ticker == trade.ticker,
-            MarketData.date >= trade.date_planned,
-        )
-        .order_by(MarketData.date)
-        .all()
-    )
-
-    prev_close = _prev_close_strictly_before(db, trade.ticker, trade.date_planned)
+    prev_close, bars = _scan(db, trade.ticker, trade.date_planned, history)
 
     entry_price = trade.entry_price
     # Asymmetric margin (see SL/TP version): intraday grazes go through the
@@ -574,7 +614,7 @@ def detect_entry_hit_with_trace(
     hit: EntryHit | None = None
     is_first_bar = True
 
-    for day in market_data:
+    for day in bars:
         trace.bars_scanned += 1
         trace.scan_to = day.date
         if trace.scan_from is None:
@@ -653,14 +693,30 @@ def auto_open_trade(db: Session, trade: Trade, hit: EntryHit) -> None:
     update_trade(db, trade.id, status=TradeStatus.OPEN, date_actual=hit.hit_date)
 
 
+def _scans(trades: Iterable[Trade]) -> list[tuple[str, date]]:
+    """Each trade's (Symbol, first scanned day): an order's planned day, a
+    position's open day. Trades without that day aren't scanned."""
+    scans = []
+    for trade in trades:
+        first_day = trade.date_planned if trade.status == TradeStatus.ORDERED else trade.date_actual
+        if first_day is not None:
+            scans.append((trade.ticker, first_day))
+    return scans
+
+
 def process_ordered_trades(
-    db: Session, user_id: int, margin: float = DETECTION_MARGIN_PCT
+    db: Session,
+    user_id: int,
+    margin: float = DETECTION_MARGIN_PCT,
+    history: BarHistory | None = None,
 ) -> tuple[list[EntryAlert], int]:
     """
     Process all ORDERED trades for a user to detect entry price hits.
 
     For auto_detect=True trades: auto-open when entry price is hit.
     For auto_detect=False trades: create alert only.
+
+    Every trade's bars come from `history`, or from one read for them all.
 
     Returns a tuple of:
       - entry_alerts: list of EntryAlert objects
@@ -675,11 +731,14 @@ def process_ordered_trades(
         .all()
     )
 
+    if history is None:
+        history = BarHistory.load(db, _scans(ordered_trades))
+
     entry_alerts: list[EntryAlert] = []
     auto_opened_count = 0
 
     for trade in ordered_trades:
-        hit = detect_entry_hit(db, trade, margin)
+        hit = detect_entry_hit(db, trade, margin, history)
         if not hit:
             continue
 
@@ -717,7 +776,7 @@ def process_ordered_trades(
 def check_layered_level_hit(
     trade: Trade,
     level: ExitLevel,
-    market_day: MarketData,
+    market_day: Bar,
     margin: float = DETECTION_MARGIN_PCT,
 ) -> bool:
     """
@@ -757,6 +816,7 @@ def detect_layered_hits(
     db: Session,
     trade: Trade,
     margin: float = DETECTION_MARGIN_PCT,
+    history: BarHistory | None = None,
 ) -> list[LayeredLevelHit]:
     """
     Detect all exit level hits for a trade.
@@ -770,11 +830,13 @@ def detect_layered_hits(
         db: Database session
         trade: Trade to check
         margin: Confirmation buffer fraction (see DETECTION_MARGIN_PCT)
+        history: Bars already read for this trade (and others); read for it
+            alone when None
 
     Returns:
         List of LayeredLevelHit objects for all hit levels
     """
-    hits, _ = detect_layered_hits_with_trace(db, trade, margin)
+    hits, _ = detect_layered_hits_with_trace(db, trade, margin, history)
     return hits
 
 
@@ -782,6 +844,7 @@ def detect_layered_hits_with_trace(
     db: Session,
     trade: Trade,
     margin: float = DETECTION_MARGIN_PCT,
+    history: BarHistory | None = None,
 ) -> tuple[list[LayeredLevelHit], ScanTrace]:
     """
     Same as `detect_layered_hits` but also returns a `ScanTrace`.
@@ -817,17 +880,7 @@ def detect_layered_hits_with_trace(
         return [], trace
 
     # Scan includes the open day (Phase 5).
-    market_data = (
-        db.query(MarketData)
-        .filter(
-            MarketData.ticker == trade.ticker,
-            MarketData.date >= trade.date_actual,
-        )
-        .order_by(MarketData.date)
-        .all()
-    )
-
-    prev_close = _prev_close_strictly_before(db, trade.ticker, trade.date_actual)
+    prev_close, bars = _scan(db, trade.ticker, trade.date_actual, history)
 
     hits: list[LayeredLevelHit] = []
     remaining_units = trade.remaining_units or trade.units
@@ -837,7 +890,7 @@ def detect_layered_hits_with_trace(
     def _key(level: ExitLevel) -> str:
         return f"{level.level_type.value}:{level.order_index}"
 
-    for day in market_data:
+    for day in bars:
         trace.bars_scanned += 1
         trace.scan_to = day.date
         if trace.scan_from is None:
@@ -937,7 +990,10 @@ def detect_layered_hits_with_trace(
 
 
 def process_layered_hits(
-    db: Session, trade: Trade, margin: float = DETECTION_MARGIN_PCT
+    db: Session,
+    trade: Trade,
+    margin: float = DETECTION_MARGIN_PCT,
+    history: BarHistory | None = None,
 ) -> list[LayeredLevelHit]:
     """
     Process all layered exit level hits for a trade.
@@ -954,7 +1010,7 @@ def process_layered_hits(
     """
     from asistrader.services.exit_level_service import mark_level_hit
 
-    hits = detect_layered_hits(db, trade, margin)
+    hits = detect_layered_hits(db, trade, margin, history)
     if not hits:
         return []
 
@@ -1005,10 +1061,15 @@ def process_layered_hits(
 
 
 def process_open_trades(
-    db: Session, user_id: int, margin: float = DETECTION_MARGIN_PCT
+    db: Session,
+    user_id: int,
+    margin: float = DETECTION_MARGIN_PCT,
+    history: BarHistory | None = None,
 ) -> tuple[list[SLTPAlert], list[LayeredAlert], int, int, int]:
     """
     Process all OPEN trades for a user to detect SL/TP hits.
+
+    Every trade's bars come from `history`, or from one read for them all.
 
     Returns a tuple of:
       - sltp_alerts: list of SLTPAlert objects (simple trades)
@@ -1026,6 +1087,9 @@ def process_open_trades(
         .all()
     )
 
+    if history is None:
+        history = BarHistory.load(db, _scans(open_trades))
+
     sltp_alerts: list[SLTPAlert] = []
     layered_alerts: list[LayeredAlert] = []
     auto_closed_count = 0
@@ -1035,7 +1099,7 @@ def process_open_trades(
     for trade in open_trades:
         if trade.is_layered:
             # Process layered trade
-            hits = process_layered_hits(db, trade, margin)
+            hits = process_layered_hits(db, trade, margin, history)
             for hit in hits:
                 partial_close_count += 1
                 layered_alerts.append(
@@ -1060,7 +1124,7 @@ def process_open_trades(
                 )
         else:
             # Process simple trade (existing logic)
-            hit = detect_sltp_hit(db, trade, margin)
+            hit = detect_sltp_hit(db, trade, margin, history)
             if not hit:
                 continue
 
@@ -1171,12 +1235,29 @@ def process_all_trades(db: Session, user_id: int) -> dict:
 
     margin = get_detection_margin(db, user_id)
 
+    # One read of every scanned trade's bars. A trade auto-opened below is
+    # still covered: it opens on its entry hit, on or after its planned day.
+    # (A trade the history doesn't cover is read on its own.)
+    history = BarHistory.load(
+        db,
+        _scans(
+            db.query(Trade)
+            .filter(
+                Trade.user_id == user_id,
+                Trade.status.in_([TradeStatus.ORDERED, TradeStatus.OPEN]),
+            )
+            .all()
+        ),
+    )
+
     # Process PLAN trades for entry hits
-    entry_alerts, auto_opened_count = process_ordered_trades(db, user_id, margin)
+    entry_alerts, auto_opened_count = process_ordered_trades(db, user_id, margin, history)
 
     # Process OPEN trades for SL/TP hits
     # Note: This includes trades that were just auto-opened above
-    sltp_alerts, layered_alerts, auto_closed_count, partial_close_count, conflict_count = process_open_trades(db, user_id, margin)
+    sltp_alerts, layered_alerts, auto_closed_count, partial_close_count, conflict_count = process_open_trades(
+        db, user_id, margin, history
+    )
 
     # Tag each alert with its signature and whether it was previously
     # dismissed (the blacklist). Dismissed alerts are still returned so the

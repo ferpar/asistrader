@@ -92,7 +92,16 @@ class Bars(Protocol):
         end: date | None = None,
     ) -> Mapping[str, Sequence[Bar]]:
         """Full daily bars per Symbol, in date order (the read endpoints, the
-        strategy draft)."""
+        strategy draft, SL/TP detection)."""
+        ...
+
+    def get_bars_before(
+        self, symbols: Sequence[str], day: date
+    ) -> Mapping[str, Bar | None]:
+        """Each Symbol's last stored bar strictly before `day`, however far
+        back, or None when it has none. A bar counts even when some of its
+        values are missing. SL/TP detection seeds its scan with this bar's
+        close, the session before the scan's first day."""
         ...
 
     def get_bounds(self, symbols: Sequence[str]) -> Mapping[str, DateBounds]:

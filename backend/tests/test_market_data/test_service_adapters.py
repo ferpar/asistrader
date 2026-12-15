@@ -1,0 +1,239 @@
+"""The service adapters' wire with Tickbase, beyond the port contracts: the
+configuration they need, the App key they send, and how every way of
+failing (unreachable, slow, rejected, broken answers) maps onto each port's
+error semantics. No network: Tickbase is stubbed (`tickbase_stub`)."""
+
+import httpx
+import pytest
+from sqlalchemy.orm import Session
+
+from asistrader.market_data import service_client
+from asistrader.market_data.config import MarketDataConfig
+from asistrader.market_data.instruments import STOCK, InstrumentFacts, InstrumentsUnavailableError
+from asistrader.market_data.instruments.service import ServiceInstruments
+from asistrader.market_data.quotes import Quote
+from asistrader.market_data.quotes.service import MAX_SYMBOLS_PER_REQUEST, ServiceQuotes
+from asistrader.market_data.service_client import (
+    ServiceClient,
+    ServiceConfig,
+    ServiceNotConfiguredError,
+)
+from asistrader.market_data.wiring import build_wiring
+from tests.test_market_data.tickbase_stub import APP_KEY, BASE_URL, TickbaseStub
+
+SAN = InstrumentFacts(
+    symbol="SAN.MC",
+    name="Banco Santander",
+    currency="EUR",
+    instrument_type=STOCK,
+    listing_country="ES",
+    price_hint=3,
+)
+
+
+@pytest.fixture
+def tickbase() -> TickbaseStub:
+    stub = TickbaseStub()
+    stub.given_quote("SAN.MC", 4.5, "EUR")
+    stub.given_instrument(SAN, exchange="MCE")
+    return stub
+
+
+def _answering(response: httpx.Response | Exception) -> ServiceClient:
+    """A client whose every request gets `response` (or raises it)."""
+
+    def handle(request: httpx.Request) -> httpx.Response:
+        if isinstance(response, Exception):
+            raise response
+        return response
+
+    return ServiceClient(
+        ServiceConfig(url=BASE_URL, app_key=APP_KEY), transport=httpx.MockTransport(handle)
+    )
+
+
+# ── configuration ──
+
+
+def test_the_service_is_configured_from_the_environment() -> None:
+    config = ServiceConfig.from_env(
+        {"MARKET_DATA_URL": " http://tickbase-api:8000/ ", "MARKET_DATA_APP_KEY": " k3y "}
+    )
+
+    assert config == ServiceConfig(url="http://tickbase-api:8000", app_key="k3y")
+
+
+@pytest.mark.parametrize("capability", ["quotes", "instruments"])
+@pytest.mark.parametrize(
+    ("env", "missing"),
+    [
+        ({}, "MARKET_DATA_URL and MARKET_DATA_APP_KEY are not set"),
+        ({"MARKET_DATA_URL": "http://tickbase:8000"}, "MARKET_DATA_APP_KEY is not set"),
+        ({"MARKET_DATA_APP_KEY": "k3y"}, "MARKET_DATA_URL is not set"),
+    ],
+)
+def test_choosing_the_service_without_its_url_or_key_fails_at_startup(
+    monkeypatch: pytest.MonkeyPatch, capability: str, env: dict[str, str], missing: str
+) -> None:
+    monkeypatch.delenv("MARKET_DATA_URL", raising=False)
+    monkeypatch.delenv("MARKET_DATA_APP_KEY", raising=False)
+    for var, value in env.items():
+        monkeypatch.setenv(var, value)
+
+    with pytest.raises(ServiceNotConfiguredError) as raised:
+        build_wiring(MarketDataConfig(**{capability: "service"}))
+
+    message = str(raised.value)
+    assert message.startswith(f"MARKET_DATA_{capability.upper()}_ADAPTER='service': ")
+    assert missing in message
+
+
+def test_the_service_adapters_share_one_client(
+    monkeypatch: pytest.MonkeyPatch, db_session: Session
+) -> None:
+    monkeypatch.setenv("MARKET_DATA_URL", "http://tickbase.wiring.test:8000")
+    monkeypatch.setenv("MARKET_DATA_APP_KEY", "k3y")
+
+    built = build_wiring(MarketDataConfig(quotes="service", instruments="service"))
+
+    quotes, instruments = built.quotes(db_session), built.instruments(db_session)
+    assert isinstance(quotes, ServiceQuotes)
+    assert isinstance(instruments, ServiceInstruments)
+    assert built.quotes(None) is quotes
+    assert quotes._client is instruments._client
+    assert quotes._client.config == ServiceConfig("http://tickbase.wiring.test:8000", "k3y")
+
+
+def test_the_client_fails_fast_when_the_service_is_unreachable() -> None:
+    timeout = service_client.TIMEOUT
+
+    assert timeout.connect is not None and timeout.connect <= 5
+    assert timeout.read is not None and timeout.read <= 60
+
+
+# ── the wire ──
+
+
+def test_every_request_carries_the_app_key_under_v1(tickbase: TickbaseStub) -> None:
+    client = tickbase.client()
+
+    ServiceQuotes(client).get_quotes(["SAN.MC"])
+    ServiceInstruments(client).get_facts("SAN.MC")
+    ServiceInstruments(client).search("san")
+
+    assert [(r.method, r.url.path) for r in tickbase.requests] == [
+        ("POST", "/v1/quotes"),
+        ("GET", "/v1/instruments"),
+        ("GET", "/v1/instruments/search"),
+    ]
+    assert all(r.headers["X-App-Key"] == APP_KEY for r in tickbase.requests)
+    assert all(str(r.url).startswith(f"{BASE_URL}/v1/") for r in tickbase.requests)
+
+
+def test_symbols_are_sent_upper_cased(tickbase: TickbaseStub) -> None:
+    ServiceQuotes(tickbase.client()).get_quotes(["san.mc", "San.Mc"])
+    ServiceInstruments(tickbase.client()).get_facts("san.mc")
+
+    quotes_request, facts_request = tickbase.requests
+    assert quotes_request.read() == b'{"symbols":["SAN.MC"]}'
+    assert facts_request.url.params["symbols"] == "SAN.MC"
+
+
+def test_a_typed_search_asks_the_service_for_that_type_only(tickbase: TickbaseStub) -> None:
+    ServiceInstruments(tickbase.client()).search("s", instrument_type="index")
+
+    (request,) = tickbase.requests
+    assert request.url.params.get_list("type") == ["index"]
+    assert request.url.params["limit"] == "10"
+
+
+def test_a_large_batch_of_quotes_is_split_into_requests_the_service_accepts(
+    tickbase: TickbaseStub,
+) -> None:
+    symbols = [f"S{i:04d}" for i in range(MAX_SYMBOLS_PER_REQUEST + 1)]
+    tickbase.given_quote("S0000", 1.0, "USD")
+    tickbase.given_quote(symbols[-1], 2.0, "USD")
+
+    batch = ServiceQuotes(tickbase.client()).get_quotes(symbols)
+
+    assert len(tickbase.requests) == 2
+    assert set(batch.quotes) == {"S0000", symbols[-1]}
+    assert len(batch.unpriced) == MAX_SYMBOLS_PER_REQUEST - 1
+
+
+def test_a_quote_without_a_currency_keeps_it_unknown(tickbase: TickbaseStub) -> None:
+    tickbase.given_quote("AAA", 10.0, None)
+
+    assert ServiceQuotes(tickbase.client()).get_quote("AAA") == Quote("AAA", 10.0, None)
+
+
+# ── failures ──
+
+
+def test_a_wrong_app_key_prices_nothing_and_finds_nothing(tickbase: TickbaseStub) -> None:
+    client = tickbase.client(app_key="wrong")
+
+    assert ServiceQuotes(client).get_quotes(["SAN.MC"]).unpriced == ("SAN.MC",)
+    assert ServiceInstruments(client).search("san") == []
+    with pytest.raises(InstrumentsUnavailableError, match="rejected the app key"):
+        ServiceInstruments(client).get_facts("SAN.MC")
+
+
+@pytest.mark.parametrize(
+    ("failure", "reason"),
+    [
+        (httpx.ReadTimeout("timed out"), "timed out"),
+        (httpx.ConnectTimeout("timed out"), "timed out"),
+        (httpx.ConnectError("Connection refused"), "unreachable"),
+        (httpx.Response(500, text="Internal Server Error"), "answered 500"),
+        (httpx.Response(502, json={"detail": "Symbol search failed upstream"}), "answered 502"),
+        (httpx.Response(200, text="<html>proxy error</html>"), "isn't JSON"),
+        (httpx.Response(200, json=["not", "an", "object"]), "unexpected body"),
+    ],
+)
+def test_every_failure_follows_each_ports_error_semantics(
+    failure: httpx.Response | Exception, reason: str
+) -> None:
+    client = _answering(failure)
+
+    # Quotes: unpriced, never raised.
+    assert ServiceQuotes(client).get_quotes(["AAA", "bbb"]).unpriced == ("AAA", "BBB")
+    assert ServiceQuotes(client).get_quote("AAA") is None
+    # Search: empty, never raised.
+    assert ServiceInstruments(client).search("aaa") == []
+    # Facts: raised, so an outage isn't mistaken for an unknown symbol.
+    with pytest.raises(InstrumentsUnavailableError, match=reason):
+        ServiceInstruments(client).get_facts("AAA")
+
+
+def test_facts_the_service_failed_to_fetch_are_an_outage_not_an_unknown_symbol(
+    tickbase: TickbaseStub,
+) -> None:
+    tickbase.failing_facts.add("SAN.MC")
+
+    with pytest.raises(InstrumentsUnavailableError, match="fetch_failed"):
+        ServiceInstruments(tickbase.client()).get_facts("SAN.MC")
+
+
+def test_facts_missing_from_the_answer_are_an_outage() -> None:
+    client = _answering(httpx.Response(200, json={"instruments": {}, "errors": {}}))
+
+    with pytest.raises(InstrumentsUnavailableError):
+        ServiceInstruments(client).get_facts("AAA")
+
+
+def test_a_malformed_quote_leaves_its_symbol_unpriced() -> None:
+    client = _answering(
+        httpx.Response(
+            200,
+            json={
+                "quotes": {"AAA": {"currency": "USD"}, "BBB": {"price": 2.0, "currency": "USD"}},
+                "errors": {},
+            },
+        )
+    )
+
+    batch = ServiceQuotes(client).get_quotes(["AAA", "BBB"])
+
+    assert batch.quotes == {"BBB": Quote("BBB", 2.0, "USD")}
+    assert batch.unpriced == ("AAA",)

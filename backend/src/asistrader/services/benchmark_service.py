@@ -16,7 +16,7 @@ from asistrader.services.market_data_service import (
     get_last_trading_day,
     get_next_trading_day,
 )
-from asistrader.services.ticker_service import lookup_instrument
+from asistrader.services.ticker_service import lookup_instrument, read_instrument
 
 logger = logging.getLogger(__name__)
 
@@ -48,14 +48,15 @@ def create_benchmark(db: Session, symbol: str) -> Benchmark:
     """Validate through the Instruments port and create a new benchmark row.
 
     Raises BenchmarkExistsError if the symbol is already stored,
-    BenchmarkValidationError if the market doesn't know the symbol.
+    BenchmarkValidationError if the market doesn't know the symbol,
+    InstrumentsUnavailableError if the market can't be asked right now.
     """
     symbol = symbol.upper().strip()
 
     if get_benchmark_by_symbol(db, symbol):
         raise BenchmarkExistsError(f"Benchmark {symbol} already exists")
 
-    facts = lookup_instrument(db, symbol)
+    facts = read_instrument(db, symbol)
     if facts is None:
         raise BenchmarkValidationError(f"Invalid benchmark symbol: {symbol}")
 

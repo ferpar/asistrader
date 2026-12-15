@@ -168,6 +168,61 @@ class YahooBars(Bars):
                 out[symbol].append(Bar(day, open_, high, low, close, close, volume))
         return out
 
+    def get_bars_before(self, symbols: Sequence[str], day: date) -> dict[str, Bar | None]:
+        """One query per table: each symbol's latest date before `day`,
+        joined back to its row."""
+        requested, instruments, indexes = self._split_by_table(symbols)
+        out: dict[str, Bar | None] = {s: None for s in requested}
+        if instruments:
+            latest = (
+                select(MarketData.ticker, func.max(MarketData.date).label("date"))
+                .where(MarketData.ticker.in_(instruments), MarketData.date < day)
+                .group_by(MarketData.ticker)
+                .subquery()
+            )
+            rows = self._session.execute(
+                select(
+                    MarketData.ticker,
+                    MarketData.date,
+                    MarketData.open,
+                    MarketData.high,
+                    MarketData.low,
+                    MarketData.close,
+                    MarketData.adj_close,
+                    MarketData.volume,
+                ).join(
+                    latest,
+                    (MarketData.ticker == latest.c.ticker) & (MarketData.date == latest.c.date),
+                )
+            )
+            for symbol, day_, open_, high, low, close, adj_close, volume in rows:
+                out[symbol] = Bar(day_, open_, high, low, close, adj_close, volume)
+        if indexes:
+            latest = (
+                select(BenchmarkMarketData.benchmark, func.max(BenchmarkMarketData.date).label("date"))
+                .where(BenchmarkMarketData.benchmark.in_(indexes), BenchmarkMarketData.date < day)
+                .group_by(BenchmarkMarketData.benchmark)
+                .subquery()
+            )
+            rows = self._session.execute(
+                select(
+                    BenchmarkMarketData.benchmark,
+                    BenchmarkMarketData.date,
+                    BenchmarkMarketData.open,
+                    BenchmarkMarketData.high,
+                    BenchmarkMarketData.low,
+                    BenchmarkMarketData.close,
+                    BenchmarkMarketData.volume,
+                ).join(
+                    latest,
+                    (BenchmarkMarketData.benchmark == latest.c.benchmark)
+                    & (BenchmarkMarketData.date == latest.c.date),
+                )
+            )
+            for symbol, day_, open_, high, low, close, volume in rows:
+                out[symbol] = Bar(day_, open_, high, low, close, close, volume)
+        return out
+
     def get_bounds(self, symbols: Sequence[str]) -> dict[str, DateBounds]:
         requested, instruments, indexes = self._split_by_table(symbols)
         out = {s: DateBounds() for s in requested}

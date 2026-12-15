@@ -3,7 +3,8 @@
 Each adapter is driven through a harness that knows how to make its source
 "know" a price (`given_quote`) or fail (`given_outage`). The assertions only
 use the port, so they hold for every adapter alike. The Yahoo adapter runs
-against a stubbed yfinance — no network.
+against a stubbed yfinance and the service adapter against a stubbed Tickbase
+— no network.
 
 To add an adapter, add a harness and list it in `ADAPTERS`.
 """
@@ -19,8 +20,10 @@ from sqlalchemy.orm import Session
 from asistrader.market_data.quotes import Quote, QuoteBatch, Quotes
 from asistrader.market_data.quotes import yahoo
 from asistrader.market_data.quotes.fake import FakeQuotes
+from asistrader.market_data.quotes.service import ServiceQuotes
 from asistrader.market_data.quotes.yahoo import YahooQuotes
 from asistrader.models.db import Ticker
+from tests.test_market_data.tickbase_stub import TickbaseStub
 
 
 class FakeHarness:
@@ -98,9 +101,24 @@ class YahooHarness:
         self._yf.down = True
 
 
+class ServiceHarness:
+    """The service adapter talking to a stubbed Tickbase."""
+
+    def __init__(self) -> None:
+        self._tickbase = TickbaseStub()
+        self.adapter: Quotes = ServiceQuotes(self._tickbase.client())
+
+    def given_quote(self, symbol: str, price: float, currency: str) -> None:
+        self._tickbase.given_quote(symbol, price, currency)
+
+    def given_outage(self) -> None:
+        self._tickbase.down = True
+
+
 ADAPTERS: dict[str, Callable[..., object]] = {
     "fake": lambda db, monkeypatch: FakeHarness(),
     "yahoo": YahooHarness,
+    "service": lambda db, monkeypatch: ServiceHarness(),
 }
 
 

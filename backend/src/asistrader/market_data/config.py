@@ -10,6 +10,13 @@ adapter reads a different data set.
     MARKET_DATA_BARS_ADAPTER=yahoo     # default
     MARKET_DATA_SPLITS_ADAPTER=yahoo   # default
     MARKET_DATA_COVERAGE_ADAPTER=yahoo   # default; must match Bars
+
+Quotes and Instruments can also be `service` (the market-data service,
+ADR 0004), which needs its address and App key, checked at startup
+(`service_client.ServiceConfig`):
+
+    MARKET_DATA_URL=http://tickbase-api:8000
+    MARKET_DATA_APP_KEY=...
 """
 
 import os

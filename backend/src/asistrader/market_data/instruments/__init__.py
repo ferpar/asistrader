@@ -9,6 +9,7 @@ here, so callers import from `asistrader.market_data.instruments`.
 
 Adapters:
   * `yahoo.YahooInstruments` — Yahoo's search endpoint and yfinance `.info`.
+  * `service.ServiceInstruments` — the market-data service (Tickbase).
   * `fake.FakeInstruments`   — in-memory, for tests.
 
 Every adapter must pass `tests/test_market_data/test_instruments_contract.py`.

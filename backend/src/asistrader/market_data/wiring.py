@@ -29,10 +29,13 @@ from asistrader.market_data.fx.fake import FakeFx
 from asistrader.market_data.fx.yahoo import YahooFx
 from asistrader.market_data.instruments import Instruments
 from asistrader.market_data.instruments.fake import FakeInstruments
+from asistrader.market_data.instruments.service import ServiceInstruments
 from asistrader.market_data.instruments.yahoo import YahooInstruments
 from asistrader.market_data.quotes import Quotes
 from asistrader.market_data.quotes.fake import FakeQuotes
+from asistrader.market_data.quotes.service import ServiceQuotes
 from asistrader.market_data.quotes.yahoo import YahooQuotes
+from asistrader.market_data.service_client import ServiceNotConfiguredError, shared_client
 from asistrader.market_data.splits import Splits
 from asistrader.market_data.splits.fake import FakeSplits
 from asistrader.market_data.splits.yahoo import YahooSplits
@@ -52,11 +55,13 @@ def shared(adapter: T) -> Factory[T]:
 QUOTES_ADAPTERS: Mapping[str, Callable[[], Factory[Quotes]]] = {
     "yahoo": lambda: YahooQuotes,
     "fake": lambda: shared(FakeQuotes()),
+    "service": lambda: shared(ServiceQuotes(shared_client())),
 }
 
 INSTRUMENTS_ADAPTERS: Mapping[str, Callable[[], Factory[Instruments]]] = {
     "yahoo": lambda: shared(YahooInstruments()),
     "fake": lambda: shared(FakeInstruments()),
+    "service": lambda: shared(ServiceInstruments(shared_client())),
 }
 
 FX_ADAPTERS: Mapping[str, Callable[[], Factory[Fx]]] = {
@@ -103,6 +108,8 @@ def _pick(capability: str, registry: Mapping[str, Callable[[], Factory[T]]], nam
         raise UnknownAdapterError(
             f"{env_var(capability)}={name!r}: expected one of {sorted(registry)}"
         ) from None
+    except ServiceNotConfiguredError as e:
+        raise ServiceNotConfiguredError(f"{env_var(capability)}={name!r}: {e}") from None
 
 
 def build_wiring(config: MarketDataConfig) -> Wiring:

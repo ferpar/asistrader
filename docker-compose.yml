@@ -43,6 +43,9 @@ services:
       MARKET_DATA_BARS_ADAPTER: "${MARKET_DATA_BARS_ADAPTER:-yahoo}"
       MARKET_DATA_SPLITS_ADAPTER: "${MARKET_DATA_SPLITS_ADAPTER:-yahoo}"
       MARKET_DATA_COVERAGE_ADAPTER: "${MARKET_DATA_COVERAGE_ADAPTER:-yahoo}"
+      # The market-data service (Tickbase), for capabilities set to `service`.
+      MARKET_DATA_URL: "${MARKET_DATA_URL:-}"
+      MARKET_DATA_APP_KEY: "${MARKET_DATA_APP_KEY:-}"
     # Not published: the frontend's nginx proxies /api and /health to
     # backend:8005 over the compose network.
     depends_on:
