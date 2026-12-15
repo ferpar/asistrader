@@ -3,7 +3,7 @@
 from datetime import date, datetime, timezone
 from enum import Enum as PyEnum
 
-from sqlalchemy import JSON, Boolean, Column, Date, DateTime, Enum, Float, ForeignKey, Index, Integer, Numeric, String, UniqueConstraint
+from sqlalchemy import JSON, Boolean, Column, Date, DateTime, Enum, Float, ForeignKey, Index, Integer, Numeric, String, Text, UniqueConstraint
 from sqlalchemy.orm import DeclarativeBase, relationship
 
 
@@ -827,3 +827,16 @@ class MarketDataState(Base):
     # that another process (a second worker, a restart) takes over once stale.
     catch_up_heartbeat_at = Column(DateTime, nullable=True)
     catch_up_finished_at = Column(DateTime, nullable=True)
+    # Symbols and currencies the source couldn't bring up to date in the
+    # current (or last) pass over them, and the last such error (truncated).
+    catch_up_failures = Column(Integer, nullable=False, default=0, server_default="0")
+    catch_up_last_error = Column(Text, nullable=True)
+    # A rate-limiting source stopped the catch-up: it resumes at this time.
+    # `throttle_count` is the consecutive throttles (the backoff's exponent),
+    # back to 0 once a chunk is tracked without one.
+    catch_up_rate_limited_until = Column(DateTime(timezone=True), nullable=True)
+    catch_up_throttle_count = Column(Integer, nullable=False, default=0, server_default="0")
+    # A pass ended with too many failures: the next pass starts at this time.
+    # `attempts` is the passes made since the switch (the backoff's exponent).
+    catch_up_retry_at = Column(DateTime(timezone=True), nullable=True)
+    catch_up_attempts = Column(Integer, nullable=False, default=0, server_default="0")
