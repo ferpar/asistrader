@@ -44,7 +44,14 @@ def run_migrations_online() -> None:
     )
 
     with connectable.connect() as connection:
-        context.configure(connection=connection, target_metadata=target_metadata)
+        context.configure(
+            connection=connection,
+            target_metadata=target_metadata,
+            # Commit each migration on its own. Postgres can't use an enum value
+            # in the transaction that added it (008 adds ORDERED, 017 uses it), so
+            # upgrading an empty database in one transaction fails.
+            transaction_per_migration=True,
+        )
 
         with context.begin_transaction():
             context.run_migrations()
