@@ -23,6 +23,7 @@ from asistrader.market_data.bars.yahoo import YahooBars
 from asistrader.market_data.config import MarketDataConfig, env_var
 from asistrader.market_data.fx import Fx
 from asistrader.market_data.fx.fake import FakeFx
+from asistrader.market_data.fx.service import ServiceFx
 from asistrader.market_data.fx.yahoo import YahooFx
 from asistrader.market_data.instruments import Instruments
 from asistrader.market_data.instruments.fake import FakeInstruments
@@ -64,6 +65,7 @@ INSTRUMENTS_ADAPTERS: Mapping[str, Callable[[], Factory[Instruments]]] = {
 FX_ADAPTERS: Mapping[str, Callable[[], Factory[Fx]]] = {
     "yahoo": lambda: YahooFx,
     "fake": lambda: shared(FakeFx()),
+    "service": lambda: shared(ServiceFx(shared_client())),
 }
 
 BARS_ADAPTERS: Mapping[str, Callable[[], Factory[Bars]]] = {

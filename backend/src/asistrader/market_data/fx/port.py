@@ -56,6 +56,13 @@ class FxRateUnavailable(Exception):
     the day (within the fallback window, for a dated lookup)."""
 
 
+class FxUnavailableError(Exception):
+    """The FX source can't be asked right now (the market-data service is
+    down or answered wrongly), so no rate table can be built. Not a missing
+    rate: a feature that converts currencies fails on its own, saying market
+    data is unavailable, rather than converting with missing rates."""
+
+
 @dataclass(frozen=True)
 class FxRate:
     """One daily rate: 1 unit of `currency` = `rate_to_usd` USD on `date`."""
@@ -182,5 +189,7 @@ class Fx(Protocol):
     ) -> FxRateTable:
         """One table of daily rates for every currency in `currencies` over
         [start, end] (see `FxRateTable`). Sub-unit currencies are served by
-        their parent's series."""
+        their parent's series.
+
+        Raises `FxUnavailableError` when the source can't be asked."""
         ...

@@ -10,7 +10,7 @@ adapter reads a different data set.
     MARKET_DATA_BARS_ADAPTER=yahoo     # default
     MARKET_DATA_SPLITS_ADAPTER=yahoo   # default
 
-Quotes and Instruments can also be `service` (the market-data service,
+Quotes, Instruments and FX can also be `service` (the market-data service,
 ADR 0004), which needs its address and App key, checked at startup
 (`service_client.ServiceConfig`):
 
