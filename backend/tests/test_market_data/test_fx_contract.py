@@ -18,8 +18,10 @@ from sqlalchemy.orm import Session
 
 from asistrader.market_data.fx import Fx, FxRate, FxRateUnavailable
 from asistrader.market_data.fx.fake import FakeFx
+from asistrader.market_data.fx.service import ServiceFx
 from asistrader.market_data.fx.yahoo import YahooFx
 from asistrader.models.db import FxRate as FxRateRow
+from tests.test_market_data.tickbase_stub import TickbaseStub
 
 THU = date(2026, 4, 30)
 FRI = date(2026, 5, 1)
@@ -51,9 +53,21 @@ class YahooHarness:
         self._db.commit()
 
 
+class ServiceHarness:
+    """The service adapter against a stubbed Tickbase holding the rates."""
+
+    def __init__(self) -> None:
+        self._tickbase = TickbaseStub()
+        self.adapter: Fx = ServiceFx(self._tickbase.client())
+
+    def given_rate(self, currency: str, day: date, rate_to_usd: float) -> None:
+        self._tickbase.given_rate(currency, day, rate_to_usd)
+
+
 ADAPTERS: dict[str, Callable[[Session], object]] = {
     "fake": lambda db: FakeHarness(),
     "yahoo": YahooHarness,
+    "service": lambda db: ServiceHarness(),
 }
 
 

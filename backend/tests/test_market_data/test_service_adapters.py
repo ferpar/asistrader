@@ -3,12 +3,17 @@ configuration they need, the App key they send, and how every way of
 failing (unreachable, slow, rejected, broken answers) maps onto each port's
 error semantics. No network: Tickbase is stubbed (`tickbase_stub`)."""
 
+import logging
+from datetime import date
+
 import httpx
 import pytest
 from sqlalchemy.orm import Session
 
 from asistrader.market_data import service_client
 from asistrader.market_data.config import MarketDataConfig
+from asistrader.market_data.fx import FxRate, FxRateUnavailable, FxUnavailableError
+from asistrader.market_data.fx.service import ServiceFx
 from asistrader.market_data.instruments import STOCK, InstrumentFacts, InstrumentsUnavailableError
 from asistrader.market_data.instruments.service import ServiceInstruments
 from asistrader.market_data.quotes import Quote
@@ -20,6 +25,8 @@ from asistrader.market_data.service_client import (
 )
 from asistrader.market_data.wiring import build_wiring
 from tests.test_market_data.tickbase_stub import APP_KEY, BASE_URL, TickbaseStub
+
+THU, FRI, SAT, MON = date(2026, 4, 30), date(2026, 5, 1), date(2026, 5, 2), date(2026, 5, 4)
 
 SAN = InstrumentFacts(
     symbol="SAN.MC",
@@ -63,7 +70,7 @@ def test_the_service_is_configured_from_the_environment() -> None:
     assert config == ServiceConfig(url="http://tickbase-api:8000", app_key="k3y")
 
 
-@pytest.mark.parametrize("capability", ["quotes", "instruments"])
+@pytest.mark.parametrize("capability", ["quotes", "instruments", "fx"])
 @pytest.mark.parametrize(
     ("env", "missing"),
     [
@@ -94,13 +101,16 @@ def test_the_service_adapters_share_one_client(
     monkeypatch.setenv("MARKET_DATA_URL", "http://tickbase.wiring.test:8000")
     monkeypatch.setenv("MARKET_DATA_APP_KEY", "k3y")
 
-    built = build_wiring(MarketDataConfig(quotes="service", instruments="service"))
+    built = build_wiring(MarketDataConfig(quotes="service", instruments="service", fx="service"))
 
     quotes, instruments = built.quotes(db_session), built.instruments(db_session)
+    fx = built.fx(db_session)
     assert isinstance(quotes, ServiceQuotes)
     assert isinstance(instruments, ServiceInstruments)
+    assert isinstance(fx, ServiceFx)
     assert built.quotes(None) is quotes
-    assert quotes._client is instruments._client
+    assert built.fx(None) is fx
+    assert quotes._client is instruments._client is fx._client
     assert quotes._client.config == ServiceConfig("http://tickbase.wiring.test:8000", "k3y")
 
 
@@ -204,6 +214,9 @@ def test_every_failure_follows_each_ports_error_semantics(
     # Facts: raised, so an outage isn't mistaken for an unknown symbol.
     with pytest.raises(InstrumentsUnavailableError, match=reason):
         ServiceInstruments(client).get_facts("AAA")
+    # FX: raised, so an outage isn't mistaken for missing rates.
+    with pytest.raises(FxUnavailableError, match=reason):
+        ServiceFx(client).rate_table(["EUR"], FRI, MON)
 
 
 def test_facts_the_service_failed_to_fetch_are_an_outage_not_an_unknown_symbol(
@@ -237,3 +250,129 @@ def test_a_malformed_quote_leaves_its_symbol_unpriced() -> None:
 
     assert batch.quotes == {"BBB": Quote("BBB", 2.0, "USD")}
     assert batch.unpriced == ("AAA",)
+
+
+# ── FX ──
+
+
+def test_fx_asks_for_parent_currencies_with_their_prior_rate(tickbase: TickbaseStub) -> None:
+    tickbase.given_rate("GBP", THU, 1.25)
+    tickbase.given_rate("EUR", FRI, 1.10)
+
+    table = ServiceFx(tickbase.client()).rate_table(["EUR", "GBp", "GBX", "USD", "GBP"], SAT, MON)
+
+    (request,) = tickbase.requests
+    assert (request.method, request.url.path) == ("GET", "/v1/fx/rates")
+    assert dict(request.url.params) == {
+        "currencies": "EUR,GBP",
+        "since": "2026-05-02",
+        "until": "2026-05-04",
+        "include_prior": "true",
+    }
+    assert table.rate_to_usd("EUR", SAT) == 1.10
+    assert table.rate_to_usd("GBp", MON) == pytest.approx(0.0125)
+
+
+def test_usd_alone_asks_the_service_nothing(tickbase: TickbaseStub) -> None:
+    table = ServiceFx(tickbase.client()).rate_table(["USD"], FRI, MON)
+
+    assert tickbase.requests == []
+    assert table.rate_to_usd("USD", MON) == 1.0
+
+
+def test_an_untracked_currency_is_tracked_and_read_again_once(
+    tickbase: TickbaseStub, caplog: pytest.LogCaptureFixture
+) -> None:
+    tickbase.given_rate("EUR", FRI, 1.10)
+
+    with caplog.at_level(logging.WARNING):
+        table = ServiceFx(tickbase.client()).rate_table(["EUR", "CHF"], FRI, MON)
+
+    read, track, retry = tickbase.requests
+    assert read.url.params["currencies"] == "EUR,CHF"
+    assert (track.method, track.url.path) == ("POST", "/v1/instruments/track")
+    # From a week before the range, for the lookups' fallback window.
+    assert track.read() == b'{"symbols":[],"currencies":["CHF"],"since":"2026-04-24"}'
+    assert retry.url.params["currencies"] == "CHF"
+    # Its load runs in Tickbase's background: no rates yet, and it says so.
+    assert table.rate_to_usd("EUR", MON) == 1.10
+    with pytest.raises(FxRateUnavailable):
+        table.rate_to_usd("CHF", MON)
+    assert "No FX rates yet for CHF" in caplog.text
+    assert "CHF: pending" in caplog.text
+
+
+def test_a_currency_the_service_loaded_meanwhile_is_read_on_the_retry() -> None:
+    answers = iter(
+        [
+            {"as_of": None, "rates": {"EUR": {"status": "untracked", "date": [], "rate": []}}},
+            {"currencies": {"EUR": {"status": "ready"}}, "symbols": {}},
+            {
+                "as_of": "2026-05-01",
+                "rates": {"EUR": {"status": "ok", "date": ["2026-05-01"], "rate": [1.1]}},
+            },
+        ]
+    )
+    client = ServiceClient(
+        ServiceConfig(url=BASE_URL, app_key=APP_KEY),
+        transport=httpx.MockTransport(lambda request: httpx.Response(200, json=next(answers))),
+    )
+
+    table = ServiceFx(client).rate_table(["EUR"], FRI, MON)
+
+    assert table.history("EUR") == (FxRate("EUR", FRI, 1.1),)
+
+
+def test_a_pending_currency_is_not_tracked_again(tickbase: TickbaseStub) -> None:
+    tickbase.tracked_currencies.add("CHF")
+
+    ServiceFx(tickbase.client()).rate_table(["CHF"], FRI, MON)
+
+    assert [r.url.path for r in tickbase.requests] == ["/v1/fx/rates"]
+
+
+def test_an_open_range_is_tracked_from_a_sensible_start(tickbase: TickbaseStub) -> None:
+    table = ServiceFx(tickbase.client()).rate_table(["CHF"], date.min, date.max)
+
+    _, track, _ = tickbase.requests
+    assert b'"since":"1999-12-25"' in track.read()
+    assert table.history("CHF") == ()
+
+
+def test_fx_is_unavailable_when_tracking_fails() -> None:
+    untracked = {"as_of": None, "rates": {"CHF": {"status": "untracked", "date": [], "rate": []}}}
+
+    def handle(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/v1/fx/rates":
+            return httpx.Response(200, json=untracked)
+        return httpx.Response(503, text="Service Unavailable")
+
+    client = ServiceClient(
+        ServiceConfig(url=BASE_URL, app_key=APP_KEY), transport=httpx.MockTransport(handle)
+    )
+
+    with pytest.raises(FxUnavailableError, match="answered 503"):
+        ServiceFx(client).rate_table(["CHF"], FRI, MON)
+
+
+def test_a_wrong_app_key_makes_fx_unavailable(tickbase: TickbaseStub) -> None:
+    with pytest.raises(FxUnavailableError, match="rejected the app key"):
+        ServiceFx(tickbase.client(app_key="wrong")).rate_table(["EUR"], FRI, MON)
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        {"as_of": None, "rates": {}},
+        {"as_of": None},
+        {"rates": {"EUR": {"status": "ok", "date": ["2026-05-01"], "rate": []}}},
+        {"rates": {"EUR": {"status": "ok", "date": ["01/05/2026"], "rate": [1.1]}}},
+        {"rates": {"EUR": {"status": "ok", "date": ["2026-05-01"], "rate": ["n/a"]}}},
+        {"rates": {"EUR": {"date": [], "rate": []}}},
+    ],
+)
+def test_an_fx_answer_that_cant_be_read_makes_fx_unavailable(body: dict) -> None:
+    client = _answering(httpx.Response(200, json=body))
+
+    with pytest.raises(FxUnavailableError, match="can't be read for EUR"):
+        ServiceFx(client).rate_table(["EUR"], FRI, MON)
