@@ -46,6 +46,7 @@ from asistrader import market_data
 from asistrader.db.database import SessionLocal
 from asistrader.market_data.config import MarketDataConfig
 from asistrader.models.db import Benchmark, FxRate, MarketDataState, Ticker
+from asistrader.services import finished_bars
 
 logger = logging.getLogger(__name__)
 
@@ -226,7 +227,7 @@ def catch_up_items(db: Session) -> list[Item]:
         {*db.scalars(select(Ticker.symbol)), *db.scalars(select(Benchmark.symbol))}
     )
     bounds = market_data.bars(db).get_bounds(symbols) if symbols else {}
-    fallback = date.today() - timedelta(days=DEFAULT_LOOKBACK_DAYS)
+    fallback = finished_bars.today() - timedelta(days=DEFAULT_LOOKBACK_DAYS)
     items = [Item("symbol", s, bounds[s.upper()].earliest or fallback) for s in symbols]
     first_rates = db.execute(
         select(FxRate.currency, func.min(FxRate.date)).group_by(FxRate.currency)
