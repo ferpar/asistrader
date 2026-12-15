@@ -95,8 +95,8 @@ def sync_all_benchmarks(
     request: BenchmarkSyncRequest,
     db: Session = Depends(get_db),
 ) -> BenchmarkSyncResponse:
-    """Sync benchmarks from start_date to today, filling only missing gaps."""
-    result = benchmark_service.sync_all(db, request.start_date, request.symbols)
+    """Track benchmarks from start_date onwards, filling only missing gaps."""
+    result = benchmark_service.track_benchmarks(db, request.start_date, request.symbols)
     return BenchmarkSyncResponse(
         results=result["results"],
         total_rows=result["total_rows"],

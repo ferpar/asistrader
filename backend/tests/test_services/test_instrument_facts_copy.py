@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 from asistrader.market_data.instruments import ETF, STOCK, InstrumentsUnavailableError
 from asistrader.market_data.instruments.fake import FakeInstruments
 from asistrader.models.db import Bias, Ticker
-from asistrader.services.market_data_service import ensure_ticker_with_history
+from asistrader.services.ticker_service import ensure_ticker_with_history
 from asistrader.services.ticker_service import lookup_instrument, read_instrument
 
 

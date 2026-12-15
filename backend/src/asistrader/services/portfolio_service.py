@@ -16,7 +16,6 @@ from asistrader.models.db import Portfolio, PortfolioTransaction, Ticker, Transa
 from asistrader.services import fx_service
 from asistrader.services.basket_service import visible_baskets_containing
 from asistrader.services.fund_service import get_base_currency
-from asistrader.services.market_data_service import ensure_ticker_with_history
 from asistrader.services.portfolio_computation_service import (
     OversellError,
     PortfolioFxUnavailableError,
@@ -27,7 +26,7 @@ from asistrader.services.portfolio_computation_service import (
     transactions_of,
 )
 from asistrader.services.portfolio_history_service import HistoryFigures, compute_history
-from asistrader.services.ticker_service import TickerValidationError
+from asistrader.services.ticker_service import TickerValidationError, ensure_ticker_with_history
 
 logger = logging.getLogger(__name__)
 
@@ -172,16 +171,19 @@ def list_transactions(
 
 
 def _ensure_fx_history(db: Session, currencies: set[str], since: date) -> None:
-    """Best-effort FX sync, so a stored rate exists for the dates being replayed.
+    """Best-effort FX tracking, so a stored rate exists for the dates being
+    replayed.
 
     Only called when a rate turned out to be missing; a yfinance outage is
-    swallowed and the replay then reports the missing rate itself.
+    logged and the replay then reports the missing rate itself.
     """
-    for currency in currencies:
-        try:
-            fx_service.sync_fx_pair(db, currency, since)
-        except Exception:
-            logger.exception("FX sync failed for %s", currency)
+    try:
+        result = fx_service.ensure_rates_for(db, sorted(currencies), since)
+    except Exception:
+        logger.exception("FX sync failed for %s", sorted(currencies))
+        return
+    for currency, reason in result["errors"].items():
+        logger.error("FX sync failed for %s: %s", currency, reason)
 
 
 def _validate(db: Session, portfolio: Portfolio) -> None:

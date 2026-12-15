@@ -21,6 +21,9 @@ from asistrader.market_data.bars import Bars
 from asistrader.market_data.bars.fake import FakeBars
 from asistrader.market_data.bars.yahoo import YahooBars
 from asistrader.market_data.config import MarketDataConfig, env_var
+from asistrader.market_data.coverage import Coverage
+from asistrader.market_data.coverage.fake import FakeCoverage
+from asistrader.market_data.coverage.yahoo import YahooCoverage
 from asistrader.market_data.fx import Fx
 from asistrader.market_data.fx.fake import FakeFx
 from asistrader.market_data.fx.service import ServiceFx
@@ -78,6 +81,11 @@ SPLITS_ADAPTERS: Mapping[str, Callable[[], Factory[Splits]]] = {
     "fake": lambda: shared(FakeSplits()),
 }
 
+COVERAGE_ADAPTERS: Mapping[str, Callable[[], Factory[Coverage]]] = {
+    "yahoo": lambda: YahooCoverage,
+    "fake": lambda: shared(FakeCoverage()),
+}
+
 
 class UnknownAdapterError(ValueError):
     """A capability was configured with an adapter that doesn't exist."""
@@ -92,6 +100,7 @@ class Wiring:
     fx: Factory[Fx]
     bars: Factory[Bars]
     splits: Factory[Splits]
+    coverage: Factory[Coverage]
 
 
 def _pick(capability: str, registry: Mapping[str, Callable[[], Factory[T]]], name: str) -> Factory[T]:
@@ -112,6 +121,7 @@ def build_wiring(config: MarketDataConfig) -> Wiring:
         fx=_pick("fx", FX_ADAPTERS, config.fx),
         bars=_pick("bars", BARS_ADAPTERS, config.bars),
         splits=_pick("splits", SPLITS_ADAPTERS, config.splits),
+        coverage=_pick("coverage", COVERAGE_ADAPTERS, config.coverage),
     )
 
 

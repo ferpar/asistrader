@@ -1,5 +1,8 @@
 """Ticker business logic service."""
 
+import logging
+from datetime import date
+
 from sqlalchemy.orm import Session
 
 from asistrader import market_data
@@ -8,6 +11,8 @@ from asistrader.models.db import Ticker
 
 # The Instrument facts AsisTrader keeps a copy of in `tickers` (ADR 0004).
 _FACTS = ("name", "currency", "price_hint", "instrument_type", "listing_country")
+
+logger = logging.getLogger(__name__)
 
 
 class TickerExistsError(Exception):
@@ -101,6 +106,41 @@ def ticker_from_facts(facts: InstrumentFacts) -> Ticker:
     )
 
 
+def ensure_ticker_with_history(db: Session, symbol: str, since: date) -> Ticker:
+    """Return the ticker, creating it and loading its history if it's unknown.
+
+    An unknown symbol is validated through the Instruments port (raising
+    `TickerValidationError` when the market doesn't know it either, and
+    `InstrumentsUnavailableError` when it can't be asked right now), stored
+    with a copy of its facts, and tracked from `since` through the Coverage
+    port, which loads its history before returning so it shows straight
+    away. A failed history load doesn't undo the creation: the regular syncs
+    fill the gap later. A known ticker missing its currency gets its metadata
+    backfilled, since prices can't be converted without it.
+    """
+    ticker = db.query(Ticker).filter(Ticker.symbol == symbol).first()
+    if ticker is not None:
+        if ticker.currency is None:
+            backfill_ticker_metadata(db, ticker)
+        return ticker
+
+    facts = read_instrument(db, symbol)
+    if facts is None:
+        raise TickerValidationError(f"Unknown ticker symbol: {symbol}")
+    ticker = ticker_from_facts(facts)
+    db.add(ticker)
+    db.commit()
+    db.refresh(ticker)
+    try:
+        report = market_data.coverage(db).track([symbol], [], since)
+    except Exception:
+        logger.exception("Failed to load history for new ticker %s", symbol)
+    else:
+        for key, reason in report.errors.items():
+            logger.warning("Failed to load history for new ticker %s (%s): %s", symbol, key, reason)
+    return ticker
+
+
 def create_ticker(db: Session, symbol: str) -> Ticker:
     """Create new ticker after validation.
 
@@ -165,7 +205,7 @@ def backfill_instrument_metadata(db: Session, symbols: list[str] | None = None) 
 
     Only tickers missing either field are looked up, so rerunning is cheap.
     The lookup refreshes the ticker's whole copy of its facts
-    (`read_instrument`). The login sync runs it per ticker
+    (`read_instrument`). Tracking (Yahoo Coverage) runs it per ticker
     through `market_data_service.repair_ticker_history`;
     `asistrader.cli.backfill_instrument_metadata` runs it by hand.
 

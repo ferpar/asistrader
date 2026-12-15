@@ -17,7 +17,7 @@ from asistrader.services.daily_series import (
     business_days,
     business_days_after,
 )
-from asistrader.services.market_data_service import ensure_ticker_with_history
+from asistrader.services.ticker_service import ensure_ticker_with_history
 
 
 class BasketNotFoundError(Exception):

@@ -10,6 +10,8 @@ from asistrader.market_data import wiring
 from asistrader.market_data.bars.fake import FakeBars
 from asistrader.market_data.bars.yahoo import YahooBars
 from asistrader.market_data.config import MarketDataConfig
+from asistrader.market_data.coverage.fake import FakeCoverage
+from asistrader.market_data.coverage.yahoo import YahooCoverage
 from asistrader.market_data.fx.fake import FakeFx
 from asistrader.market_data.fx.yahoo import YahooFx
 from asistrader.market_data.instruments.fake import FakeInstruments
@@ -194,5 +196,43 @@ def test_the_port_serves_the_installed_bars_and_splits(db_session: Session) -> N
         assert market_data.get_bars(db_session) is bars
         assert market_data.splits(db_session) is splits
         assert market_data.get_splits(db_session) is splits
+    finally:
+        wiring.install(previous)
+
+
+# ── Coverage ──
+
+
+def test_coverage_defaults_to_yahoo_and_has_its_own_variable() -> None:
+    assert MarketDataConfig.from_env({}).coverage == "yahoo"
+    assert MarketDataConfig.from_env({"MARKET_DATA_COVERAGE_ADAPTER": "fake"}).coverage == "fake"
+
+
+def test_an_unknown_coverage_adapter_fails_at_startup() -> None:
+    with pytest.raises(UnknownAdapterError, match="MARKET_DATA_COVERAGE_ADAPTER='bogus'"):
+        build_wiring(MarketDataConfig(coverage="bogus"))
+
+
+def test_yahoo_coverage_is_bound_to_the_callers_session(db_session: Session) -> None:
+    adapter = build_wiring(MarketDataConfig()).coverage(db_session)
+
+    assert isinstance(adapter, YahooCoverage)
+    assert adapter._db is db_session
+
+
+def test_fake_coverage_keeps_its_state_across_sessions(db_session: Session) -> None:
+    built = build_wiring(MarketDataConfig(coverage="fake"))
+
+    first = built.coverage(db_session)
+    assert isinstance(first, FakeCoverage)
+    assert built.coverage(None) is first
+
+
+def test_the_port_serves_the_installed_coverage(db_session: Session) -> None:
+    fake = FakeCoverage()
+    previous = wiring.install(replace(wiring.current(), coverage=wiring.shared(fake)))
+    try:
+        assert market_data.coverage(db_session) is fake
+        assert market_data.get_coverage(db_session) is fake
     finally:
         wiring.install(previous)

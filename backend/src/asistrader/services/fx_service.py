@@ -11,7 +11,9 @@ currencies triangulates through USD:
 Reads go through the port (`market_data.fx`), which serves stored rates only.
 A caller converting many amounts should ask the port for one rate table
 covering them all; `get_rate_to_usd` and `convert` here are for a single
-day. yfinance is only consulted when `sync_fx_*` runs and detects a gap.
+day. Rates come to be stored by tracking currencies through the port's
+Coverage capability (`ensure_rates_for`); in Yahoo mode that runs
+`sync_fx_*` here, which consults yfinance only when it detects a gap.
 Mirrors the gap-fill pattern used by `market_data_service.sync_ticker`.
 """
 
@@ -30,10 +32,11 @@ from asistrader.market_data.fx import (  # noqa: F401
 )
 from asistrader.market_data.fx import normalize_currency as _normalize_currency
 
-# Yahoo mode's sync writes the Yahoo FX adapter's table. It moves behind
-# Coverage (`track`) with the rest of the sync.
+# Yahoo mode's sync (run only by the Yahoo Coverage adapter) writes the Yahoo
+# FX adapter's table. It moves into that adapter with the rest of the sync
+# (#33).
 from asistrader.market_data.fx import yahoo as yahoo_fx
-from asistrader.services import finished_bars
+from asistrader.services import coverage_service, finished_bars
 from asistrader.services.market_data_service import (
     fetch_from_yfinance,
     get_last_trading_day,
@@ -187,8 +190,10 @@ def sync_fx_all(
 def ensure_rates_for(
     db: Session, currencies: list[str], since_date: date
 ) -> dict:
-    """Convenience wrapper: ensure history exists for every currency back to `since_date`."""
-    return sync_fx_all(db, currencies, since_date)
+    """Track every currency's rates back to `since_date` through the
+    market-data port's Coverage capability. Returns the outcome per currency
+    (`coverage_service.currencies_result`)."""
+    return coverage_service.track_currencies(db, currencies, since_date)
 
 
 # Default lookback when a user has no events / trades on file yet.
@@ -204,11 +209,10 @@ EARLIEST_DATE_BUFFER_DAYS = 14
 
 
 def ensure_rates_for_user(db: Session, user_id: int) -> dict:
-    """Sync FX history covering every currency this user has events, trades or
+    """Track FX history covering every currency this user has events, trades or
     Portfolios in.
 
-    Idempotent: gap detection inside `sync_fx_pair` short-circuits when the
-    history is already complete. Intended to be called as a best-effort side
+    Idempotent: tracking data that is already there stores nothing. Intended to be called as a best-effort side
     effect on read endpoints (e.g. /api/fund/events) so users never have to
     manually trigger an initial FX sync.
 
@@ -299,4 +303,4 @@ def ensure_rates_for_user(db: Session, user_id: int) -> dict:
         else date.today() - timedelta(days=DEFAULT_LOOKBACK_DAYS)
     )
 
-    return sync_fx_all(db, sorted(currencies), since_date)
+    return ensure_rates_for(db, sorted(currencies), since_date)
