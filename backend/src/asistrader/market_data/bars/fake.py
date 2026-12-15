@@ -53,6 +53,13 @@ class FakeBars(Bars):
             for sym in dict.fromkeys(s.upper() for s in symbols)
         }
 
+    def get_bars_before(self, symbols: Sequence[str], day: date) -> dict[str, Bar | None]:
+        out: dict[str, Bar | None] = {}
+        for sym in dict.fromkeys(s.upper() for s in symbols):
+            earlier = [d for d in self._bars.get(sym, {}) if d < day]
+            out[sym] = self._bars[sym][max(earlier)] if earlier else None
+        return out
+
     def get_bounds(self, symbols: Sequence[str]) -> dict[str, DateBounds]:
         out: dict[str, DateBounds] = {}
         for sym in dict.fromkeys(s.upper() for s in symbols):
