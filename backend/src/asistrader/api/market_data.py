@@ -24,7 +24,7 @@ from asistrader.models.schemas import (
     SyncRequest,
     SyncResponse,
 )
-from asistrader.services import market_data_service
+from asistrader.services import coverage_service, market_data_service
 
 
 def _stored_series(
@@ -148,20 +148,26 @@ def sync_all_market_data(
     request: SyncRequest,
     db: Session = Depends(get_db),
 ) -> SyncResponse:
-    """Sync all tickers from start_date to today, only fetching missing data.
+    """Track the tickers (all of them by default) from start_date onwards,
+    through the market-data port's Coverage capability.
 
-    For each ticker:
-    - If no data exists: fetches from start_date to today
-    - If data exists but doesn't cover start_date: fills backward gap
-    - If data exists but doesn't cover today: fills forward gap
-    - Skips tickers that already have complete data coverage
+    Only missing data is fetched: a ticker already covered is skipped. The
+    tickers' currencies are tracked too, reported under `fx`.
+
+    `force_refresh` instead wipes the tickers' stored bars and re-fetches them
+    from Yahoo: a Yahoo-mode maintenance operation, not tracking.
     """
-    result = market_data_service.sync_all(
-        db,
-        request.start_date,
-        request.symbols,
-        force_refresh=request.force_refresh,
-    )
+    if request.force_refresh:
+        result = market_data_service.sync_all(
+            db, request.start_date, request.symbols, force_refresh=True
+        )
+    else:
+        symbols = (
+            request.symbols
+            if request.symbols is not None
+            else market_data_service.get_all_ticker_symbols(db)
+        )
+        result = coverage_service.track_symbols(db, symbols, request.start_date)
 
     return SyncResponse(
         results=result["results"],

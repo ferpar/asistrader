@@ -5,6 +5,7 @@ from dataclasses import replace
 from datetime import date
 
 import pytest
+import yfinance
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session, sessionmaker
@@ -15,6 +16,7 @@ from asistrader.auth.password import hash_password
 from asistrader.db.database import get_db
 from asistrader.main import app
 from asistrader.market_data import wiring
+from asistrader.market_data.coverage.fake import FakeCoverage
 from asistrader.market_data.fx.fake import FakeFx
 from asistrader.market_data.instruments.fake import FakeInstruments
 from asistrader.market_data.quotes.fake import FakeQuotes
@@ -41,6 +43,24 @@ engine = create_engine(
     poolclass=StaticPool,
 )
 TestingSessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
+
+
+@pytest.fixture(autouse=True)
+def yfinance_unreachable(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Make every yfinance fetch fail, so no test reaches Yahoo by accident.
+
+    Tracking (the Yahoo Coverage adapter) fetches more than a test may mock:
+    a new ticker's currency, a ticker's history repair. Those fetches fail
+    here like an outage would, and tracking reports them instead of raising.
+    A test that mocks a fetch (`patch(".._service.fetch_from_yfinance")`,
+    `patch(".._service.yf.Ticker")`) still gets its mock.
+    """
+
+    def unreachable(*args, **kwargs):
+        raise ConnectionError("Tests don't reach Yahoo: mock the yfinance call")
+
+    monkeypatch.setattr(yfinance, "Ticker", unreachable)
+    monkeypatch.setattr(yfinance, "download", unreachable)
 
 
 @pytest.fixture(autouse=True)
@@ -79,6 +99,20 @@ def fake_fx() -> Generator[FakeFx, None, None]:
     """
     fake = FakeFx()
     previous = wiring.install(replace(wiring.current(), fx=wiring.shared(fake)))
+    yield fake
+    wiring.install(previous)
+
+
+@pytest.fixture
+def fake_coverage() -> Generator[FakeCoverage, None, None]:
+    """Track through an in-memory market instead of the Yahoo sync.
+
+    Opt-in: most tests mock yfinance and let the default Yahoo adapter sync
+    into the test database. Request this fixture to check what was tracked
+    (`calls`) or to track from a market of your own (`list_instrument`).
+    """
+    fake = FakeCoverage()
+    previous = wiring.install(replace(wiring.current(), coverage=wiring.shared(fake)))
     yield fake
     wiring.install(previous)
 

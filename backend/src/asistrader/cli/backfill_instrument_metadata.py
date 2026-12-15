@@ -11,7 +11,7 @@ Portfolios apply automatically; sync only records the splits in the bars it
 fetches, so history loaded before splits were recorded needs this pass.
 Events are upserted, so it is safe to rerun.
 
-The login sync does the same once per ticker it covers
+Tracking (Yahoo Coverage) does the same once per ticker it tracks
 (`market_data_service.repair_ticker_history`); this covers every ticker at
 once, e.g. ones no user syncs.
 

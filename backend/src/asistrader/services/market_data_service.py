@@ -14,11 +14,8 @@ from sqlalchemy.orm import Session
 from asistrader.models.db import MarketData, Ticker, TickerSplit
 from asistrader.services import finished_bars
 from asistrader.services.ticker_service import (
-    TickerValidationError,
     backfill_instrument_metadata,
     backfill_ticker_metadata,
-    read_instrument,
-    ticker_from_facts,
 )
 
 logger = logging.getLogger(__name__)
@@ -342,8 +339,8 @@ def backfill_splits(db: Session, symbols: list[str] | None = None) -> dict:
     """Store the split events of existing tickers.
 
     Sync stores the splits found in the bars it fetches, so tickers whose
-    history was loaded before splits were recorded need this pass: the login
-    sync runs it per ticker through `repair_ticker_history`, and
+    history was loaded before splits were recorded need this pass: tracking
+    (Yahoo Coverage) runs it per ticker through `repair_ticker_history`, and
     `asistrader.cli.backfill_instrument_metadata` runs it by hand. Rerunning
     is safe: events are upserted by (ticker, date).
 
@@ -640,8 +637,8 @@ def backfill_adjusted_closes(db: Session, symbols: list[str] | None = None) -> d
     never get an adjusted close. This targets them explicitly: for each
     ticker with rows whose adj_close is NULL, refetch that date span from
     yfinance and upsert it. Tickers with complete adjusted closes are not
-    fetched, so running it again is cheap. The login sync runs it per ticker
-    through `repair_ticker_history`; `asistrader.cli.backfill_adj_close` runs
+    fetched, so running it again is cheap. Tracking (Yahoo Coverage) runs it
+    per ticker through `repair_ticker_history`; `asistrader.cli.backfill_adj_close` runs
     it by hand.
 
     Returns:
@@ -790,37 +787,6 @@ def sync_ticker(
 
     skipped = fetched == 0
     return {"fetched": fetched, "skipped": skipped}
-
-
-def ensure_ticker_with_history(db: Session, symbol: str, since: date) -> Ticker:
-    """Return the ticker, creating it and loading its history if it's unknown.
-
-    An unknown symbol is validated through the Instruments port (raising
-    `TickerValidationError` when the market doesn't know it either, and
-    `InstrumentsUnavailableError` when it can't be asked right now), stored
-    with a copy of its facts, and its market data synced from `since`.
-    A failed history load doesn't undo the creation: the regular syncs fill
-    the gap later. A known ticker missing its currency gets its metadata
-    backfilled, since prices can't be converted without it.
-    """
-    ticker = db.query(Ticker).filter(Ticker.symbol == symbol).first()
-    if ticker is not None:
-        if ticker.currency is None:
-            backfill_ticker_metadata(db, ticker)
-        return ticker
-
-    facts = read_instrument(db, symbol)
-    if facts is None:
-        raise TickerValidationError(f"Unknown ticker symbol: {symbol}")
-    ticker = ticker_from_facts(facts)
-    db.add(ticker)
-    db.commit()
-    db.refresh(ticker)
-    try:
-        sync_ticker(db, symbol, since)
-    except Exception:
-        logger.exception("Failed to load history for new ticker %s", symbol)
-    return ticker
 
 
 def sync_all(

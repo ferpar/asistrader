@@ -48,6 +48,8 @@ htmlcov/
 .pytest_cache/
 .vitest/
 coverage/
+# ...but not the market-data port's Coverage capability.
+!backend/src/asistrader/market_data/coverage/
 
 # Environment
 .env

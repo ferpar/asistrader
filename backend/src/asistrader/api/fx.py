@@ -71,7 +71,8 @@ def sync_fx_rates(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ) -> FxSyncResponse:
-    """Fill gaps in FX rate history.
+    """Fill gaps in FX rate history, by tracking the currencies through the
+    market-data port's Coverage capability.
 
     If `currencies` is omitted, syncs the user's ticker currencies + base.
     """
@@ -80,5 +81,5 @@ def sync_fx_rates(
     else:
         currencies = [c.strip().upper() for c in request.currencies if c.strip()]
 
-    result = fx_service.sync_fx_all(db, currencies, request.start_date)
+    result = fx_service.ensure_rates_for(db, currencies, request.start_date)
     return FxSyncResponse(**result)

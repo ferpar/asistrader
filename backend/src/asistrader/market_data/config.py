@@ -9,6 +9,7 @@ adapter reads a different data set.
     MARKET_DATA_FX_ADAPTER=yahoo   # default
     MARKET_DATA_BARS_ADAPTER=yahoo     # default
     MARKET_DATA_SPLITS_ADAPTER=yahoo   # default
+    MARKET_DATA_COVERAGE_ADAPTER=yahoo   # default; must match Bars
 
 Quotes and Instruments can also be `service` (the market-data service,
 ADR 0004), which needs its address and App key, checked at startup
@@ -39,6 +40,7 @@ class MarketDataConfig:
     fx: str = DEFAULT_ADAPTER
     bars: str = DEFAULT_ADAPTER
     splits: str = DEFAULT_ADAPTER
+    coverage: str = DEFAULT_ADAPTER
 
     @classmethod
     def from_env(cls, env: Mapping[str, str] = os.environ) -> "MarketDataConfig":
