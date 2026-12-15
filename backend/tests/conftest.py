@@ -33,6 +33,7 @@ from asistrader.models.db import (
     TradeStatus,
     User,
 )
+from asistrader.services import catch_up_service
 
 # Use in-memory SQLite for tests
 SQLALCHEMY_DATABASE_URL = "sqlite:///:memory:"
@@ -61,6 +62,14 @@ def yfinance_unreachable(monkeypatch: pytest.MonkeyPatch) -> None:
 
     monkeypatch.setattr(yfinance, "Ticker", unreachable)
     monkeypatch.setattr(yfinance, "download", unreachable)
+
+
+@pytest.fixture(autouse=True)
+def no_startup_catch_up(monkeypatch: pytest.MonkeyPatch) -> None:
+    """App startups in tests (`TestClient`) neither record the Coverage
+    adapter nor start a catch-up in the configured database. The catch-up's
+    tests drive `catch_up_service.on_startup` directly."""
+    monkeypatch.setattr(catch_up_service, "on_app_startup", lambda: None)
 
 
 @pytest.fixture(autouse=True)
