@@ -8,6 +8,7 @@ here, so callers import from `asistrader.market_data.quotes`.
 
 Adapters:
   * `yahoo.YahooQuotes` — yfinance, with a 60 s process-local cache.
+  * `service.ServiceQuotes` — the market-data service (Tickbase).
   * `fake.FakeQuotes`   — in-memory, for tests.
 
 Every adapter must pass `tests/test_market_data/test_quotes_contract.py`.

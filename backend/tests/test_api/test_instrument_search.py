@@ -111,7 +111,10 @@ class TestCreation:
 
         response = client.post("/api/tickers", json={"symbol": "SPY"})
 
-        assert response.status_code == 400
+        # An outage, not an invalid symbol.
+        assert response.status_code == 503
+        assert response.json()["detail"].startswith("Market data is unavailable right now")
+        assert client.get("/api/tickers").json()["count"] == 0
 
     def test_creating_a_benchmark_copies_its_name_and_currency(
         self, client: TestClient, fake_instruments: FakeInstruments

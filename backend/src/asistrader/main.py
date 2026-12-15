@@ -6,8 +6,9 @@ from contextlib import asynccontextmanager
 
 import anyio.to_thread
 from brotli_asgi import BrotliMiddleware
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 
 from asistrader.api.auth import router as auth_router
 from asistrader.api.baskets import router as baskets_router
@@ -22,6 +23,7 @@ from asistrader.api.strategies import router as strategies_router
 from asistrader.api.tickers import router as tickers_router
 from asistrader.api.trades import router as trades_router
 from asistrader.db.database import MAX_OVERFLOW, POOL_SIZE
+from asistrader.market_data.instruments import InstrumentsUnavailableError
 from asistrader.memory import MemoryWatchMiddleware
 
 # ── Worker threadpool ──
@@ -96,6 +98,18 @@ app.include_router(irr_router)
 app.include_router(radar_presets_router)
 app.include_router(baskets_router)
 app.include_router(portfolios_router)
+
+
+@app.exception_handler(InstrumentsUnavailableError)
+def instruments_unavailable(_request: Request, exc: InstrumentsUnavailableError) -> JSONResponse:
+    """A feature that needs Instrument facts (adding a ticker, a benchmark, a
+    Buy of a new ticker...) while the market-data source is down fails on its
+    own with a 503 that says so, rather than calling the symbol invalid. There
+    is no fallback to another source (ADR 0005)."""
+    return JSONResponse(
+        status_code=503,
+        content={"detail": f"Market data is unavailable right now ({exc}). Try again later."},
+    )
 
 
 @app.get("/health")
