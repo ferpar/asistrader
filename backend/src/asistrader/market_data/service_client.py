@@ -1,7 +1,8 @@
 """HTTP client for the market-data service, Tickbase (ADR 0004).
 
 The `service` adapters of each capability (`quotes/service.py`,
-`instruments/service.py`, `fx/service.py`, ...) talk to Tickbase's `/v1`
+`instruments/service.py`, `fx/service.py`, `bars/service.py`,
+`splits/service.py`, `coverage/service.py`) talk to Tickbase's `/v1`
 API through this client. It knows the wire: base URL, the `X-App-Key` header, timeouts, and
 that any failure (unreachable, timed out, a non-2xx answer, a body that isn't
 JSON) is one `ServiceUnavailableError`. Mapping answers into the port's value
@@ -117,6 +118,32 @@ class ServiceClient:
             "include_prior": "true",
         }
         return self._request("GET", "/fx/rates", params=params)
+
+    def query_bars(
+        self,
+        symbols: Sequence[str],
+        since: date,
+        until: date | None,
+        fields: Sequence[str],
+        include_prior: bool = False,
+    ) -> dict[str, Any]:
+        """`POST /v1/bars/query`: {as_of, bars: {SYM: {status, date: [...],
+        <field>: [...]}}}. With `include_prior`, each series is led by its
+        latest bar before `since` when one is stored."""
+        body: dict[str, Any] = {"symbols": list(symbols), "since": since.isoformat(), "fields": list(fields)}
+        if until is not None:
+            body["until"] = until.isoformat()
+        if include_prior:
+            body["include_prior"] = True
+        return self._request("POST", "/bars/query", json=body)
+
+    def get_bar_bounds(self, symbols: Sequence[str]) -> dict[str, Any]:
+        """`GET /v1/bars/bounds`: {bounds: {SYM: {status, first, last}}}."""
+        return self._request("GET", "/bars/bounds", params={"symbols": ",".join(symbols)})
+
+    def get_splits(self, symbols: Sequence[str]) -> dict[str, Any]:
+        """`GET /v1/splits`: {splits: {SYM: {status, splits: [{date, ratio}]}}}."""
+        return self._request("GET", "/splits", params={"symbols": ",".join(symbols)})
 
     def track(
         self, since: date, symbols: Sequence[str] = (), currencies: Sequence[str] = ()

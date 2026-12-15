@@ -11,6 +11,13 @@ from datetime import date
 from typing import Protocol
 
 
+class BarsUnavailableError(Exception):
+    """The Bars source can't be asked right now (the market-data service is
+    down or answered wrongly). Not a Symbol without data: a feature that
+    reads bars fails on its own, saying market data is unavailable, rather
+    than measuring, valuing or detecting on missing bars."""
+
+
 @dataclass(frozen=True)
 class Bar:
     """One stored daily session of a Symbol (finished sessions only, ADR 0004).
@@ -73,6 +80,8 @@ class Bars(Protocol):
 
     An index Instrument (e.g. a benchmark such as ^GSPC) is just another
     Symbol. It has no splits or dividends, so its adjusted close is its close.
+
+    Raises `BarsUnavailableError` when the source can't be asked.
     """
 
     def get_closes(

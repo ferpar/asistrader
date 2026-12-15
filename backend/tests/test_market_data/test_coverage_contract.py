@@ -6,7 +6,11 @@ currency's rate (`list_rate`), or fail for one (`fail`). The assertions read
 what was tracked through the Bars, FX and Instruments adapters that go with
 it (`harness.bars`, `harness.fx`, `harness.instruments`), so they hold
 for every adapter alike. The Yahoo adapter's yfinance is an in-memory market
-and it writes the test database's tables — no network.
+and it writes the test database's tables; the service adapter tracks on a
+stubbed Tickbase (`tickbase_stub`) — no network.
+
+Not every source counts what tracking stored: Tickbase doesn't say, so the
+service adapter's `stored` is always 0 (`counts_stored`).
 
 To add an adapter, add a harness and list it in `ADAPTERS`.
 """
@@ -23,15 +27,20 @@ from sqlalchemy.orm import Session
 from asistrader.market_data.bars import Bar
 from asistrader.market_data.bars.yahoo import YahooBars
 from asistrader.market_data.coverage import Coverage, TrackStatus
+from asistrader.market_data.bars.service import ServiceBars
 from asistrader.market_data.coverage.fake import FakeCoverage
+from asistrader.market_data.coverage.service import ServiceCoverage
 from asistrader.market_data.coverage.yahoo import YahooCoverage
+from asistrader.market_data.fx.service import ServiceFx
 from asistrader.market_data.fx.yahoo import YahooFx
-from asistrader.market_data.instruments import INDEX
+from asistrader.market_data.instruments import INDEX, STOCK, InstrumentFacts
 from asistrader.market_data.instruments.fake import FakeInstruments
+from asistrader.market_data.instruments.service import ServiceInstruments
 from asistrader.models.db import Benchmark
 from asistrader.market_data.yahoo_sync import benchmarks as benchmark_sync
 from asistrader.market_data.yahoo_sync import fx as fx_sync
 from asistrader.market_data.yahoo_sync import tickers as ticker_sync
+from tests.test_market_data.tickbase_stub import TickbaseStub
 
 D1, D2, D3, D4, D5 = (date(2024, 1, d) for d in (2, 3, 4, 5, 8))
 
@@ -45,6 +54,8 @@ def bars(*days: date) -> list[Bar]:
 
 
 class FakeHarness:
+    counts_stored = True
+
     def __init__(self, db: Session, monkeypatch: pytest.MonkeyPatch, instruments: FakeInstruments) -> None:
         self._fake = FakeCoverage()
         self.adapter: Coverage = self._fake
@@ -72,6 +83,8 @@ class YahooHarness:
     """The Yahoo adapter bound to a session, with yfinance replaced by an
     in-memory market. Instrument facts come from the tests' fake Instruments,
     as they come from the Instruments port in Yahoo mode too."""
+
+    counts_stored = True
 
     def __init__(self, db: Session, monkeypatch: pytest.MonkeyPatch, instruments: FakeInstruments) -> None:
         self._db = db
@@ -126,9 +139,44 @@ class YahooHarness:
         self._failing.add(f"{currency}USD=X")
 
 
+class ServiceHarness:
+    """The service adapter tracking on a stubbed Tickbase whose market is
+    in memory, read back through the Bars, FX and Instruments service
+    adapters on the same Tickbase."""
+
+    counts_stored = False
+
+    def __init__(self, db: Session, monkeypatch: pytest.MonkeyPatch, instruments: FakeInstruments) -> None:
+        self._tickbase = TickbaseStub()
+        client = self._tickbase.client()
+        self.adapter: Coverage = ServiceCoverage(client, db)
+        self.bars = ServiceBars(client)
+        self.fx = ServiceFx(client)
+        self.instruments = ServiceInstruments(client)
+
+    def list_instrument(self, symbol: str, listed: Sequence[Bar], currency: str = "USD") -> None:
+        self._tickbase.list_instrument(InstrumentFacts(symbol, currency=currency, instrument_type=STOCK), listed)
+
+    def list_index(self, symbol: str, listed: Sequence[Bar]) -> None:
+        self._tickbase.list_instrument(InstrumentFacts(symbol, currency="USD", instrument_type=INDEX), listed)
+
+    def list_rate(self, currency: str, day: date, rate_to_usd: float) -> None:
+        self._tickbase.list_rate(currency, day, rate_to_usd)
+
+    def fail(self, symbol: str) -> None:
+        self._tickbase.fail_load(symbol)
+
+    def fail_currency(self, currency: str) -> None:
+        pytest.skip(
+            "Tickbase loads FX rates in the background: a currency whose load fails "
+            "shows as pending in FX reads, never in track"
+        )
+
+
 ADAPTERS: dict[str, Callable[..., object]] = {
     "fake": FakeHarness,
     "yahoo": YahooHarness,
+    "service": ServiceHarness,
 }
 
 
@@ -143,6 +191,12 @@ def stored_days(harness, symbol: str) -> list[date]:
     return [b.date for b in harness.bars.get_bars([symbol])[symbol]]
 
 
+def tracked(harness, stored: int = 0) -> TrackStatus:
+    """Tracked without an error, having stored `stored` bars or rates — when
+    the adapter counts them."""
+    return TrackStatus(stored=stored if harness.counts_stored else 0)
+
+
 # ── Symbols ──
 
 
@@ -151,7 +205,7 @@ def test_tracking_an_unknown_symbol_makes_its_bars_and_facts_readable(harness) -
 
     report = harness.adapter.track(["AAA"], [], D1)
 
-    assert report.symbols == {"AAA": TrackStatus(stored=3)}
+    assert report.symbols == {"AAA": tracked(harness, 3)}
     assert harness.bars.get_bars(["AAA"])["AAA"] == bars(D1, D2, D3)
     assert harness.instruments.get_facts("AAA").currency == "USD"
 
@@ -170,7 +224,7 @@ def test_tracking_with_an_earlier_since_extends_the_history_backwards(harness) -
 
     report = harness.adapter.track(["AAA"], [], D1)
 
-    assert report.symbols["AAA"] == TrackStatus(stored=2)
+    assert report.symbols["AAA"] == tracked(harness, 2)
     assert stored_days(harness, "AAA") == [D1, D2, D3, D4, D5]
 
 
@@ -180,7 +234,7 @@ def test_tracking_what_is_already_there_stores_nothing(harness) -> None:
 
     report = harness.adapter.track(["AAA"], [], D1)
 
-    assert report.symbols == {"AAA": TrackStatus(stored=0)}
+    assert report.symbols == {"AAA": tracked(harness, 0)}
     assert stored_days(harness, "AAA") == [D1, D2, D3]
 
 
@@ -199,7 +253,7 @@ def test_an_index_instrument_is_tracked_like_any_symbol(harness) -> None:
 
     report = harness.adapter.track(["^IDX"], [], D1)
 
-    assert report.symbols == {"^IDX": TrackStatus(stored=2)}
+    assert report.symbols == {"^IDX": tracked(harness, 2)}
     assert stored_days(harness, "^IDX") == [D1, D2]
 
 
@@ -220,7 +274,7 @@ def test_a_failing_symbol_is_reported_and_does_not_stop_the_others(harness) -> N
 
     assert not report.symbols["BAD"].ok
     assert set(report.errors) == {"BAD"}
-    assert report.symbols["AAA"] == TrackStatus(stored=2)
+    assert report.symbols["AAA"] == tracked(harness, 2)
     assert stored_days(harness, "AAA") == [D1, D2]
 
 
@@ -233,7 +287,7 @@ def test_tracking_a_currency_makes_its_rates_readable_from_since(harness) -> Non
 
     report = harness.adapter.track([], ["GBP"], D2)
 
-    assert report.currencies == {"GBP": TrackStatus(stored=2)}
+    assert report.currencies == {"GBP": tracked(harness, 2)}
     history = harness.fx.rate_table(["GBP"], D1, D3).history("GBP")
     assert [(r.date, r.rate_to_usd) for r in history] == [(D2, 1.26), (D3, 1.27)]
 
@@ -245,7 +299,7 @@ def test_tracking_a_symbol_also_tracks_its_currency(harness) -> None:
 
     report = harness.adapter.track(["SAP.DE"], [], D1)
 
-    assert report.currencies == {"EUR": TrackStatus(stored=2)}
+    assert report.currencies == {"EUR": tracked(harness, 2)}
     assert harness.fx.rate_table(["EUR"], D2, D2).rate_to_usd("EUR", D2) == 1.10
 
 
@@ -269,7 +323,7 @@ def test_a_sub_unit_currency_is_tracked_through_its_parent(harness) -> None:
 
     report = harness.adapter.track([], ["GBp"], D1)
 
-    assert report.currencies == {"GBp": TrackStatus(stored=1)}
+    assert report.currencies == {"GBp": tracked(harness, 1)}
     assert harness.fx.rate_table(["GBp"], D1, D1).rate_to_usd("GBp", D1) == pytest.approx(0.0125)
 
 
@@ -281,4 +335,4 @@ def test_a_failing_currency_is_reported_and_does_not_stop_the_others(harness) ->
     report = harness.adapter.track([], ["EUR", "GBP"], D1)
 
     assert set(report.errors) == {"EUR"}
-    assert report.currencies["GBP"] == TrackStatus(stored=1)
+    assert report.currencies["GBP"] == tracked(harness, 1)

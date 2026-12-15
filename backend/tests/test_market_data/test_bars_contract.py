@@ -3,7 +3,8 @@
 Each adapter is driven through a harness that knows how to make its source
 hold an instrument's bars (`given_bars`) or an index Instrument's
 (`given_index_bars`). The assertions only use the port, so they hold for
-every adapter alike. The Yahoo adapter reads the test database's tables.
+every adapter alike. The Yahoo adapter reads the test database's tables; the
+service adapter a stubbed Tickbase (`tickbase_stub`).
 
 To add an adapter, add a harness and list it in `ADAPTERS`.
 """
@@ -18,8 +19,10 @@ from sqlalchemy.orm import Session
 
 from asistrader.market_data.bars import Bar, Bars, CloseSeries, DateBounds
 from asistrader.market_data.bars.fake import FakeBars
+from asistrader.market_data.bars.service import ServiceBars
 from asistrader.market_data.bars.yahoo import YahooBars
 from asistrader.models.db import Benchmark, BenchmarkMarketData, MarketData, Ticker
+from tests.test_market_data.tickbase_stub import TickbaseStub
 
 D1, D2, D3, D4, D5 = (date(2024, 1, d) for d in (2, 3, 4, 5, 8))
 
@@ -73,9 +76,27 @@ class YahooHarness:
         self._db.commit()
 
 
+class ServiceHarness:
+    """The service adapter against a stubbed Tickbase holding the bars, as
+    Tickbase stores Yahoo's: an index's Adj Close is its Close."""
+
+    def __init__(self) -> None:
+        self._tickbase = TickbaseStub()
+        self.adapter: Bars = ServiceBars(self._tickbase.client())
+
+    def given_bars(self, symbol: str, bars: Sequence[Bar]) -> None:
+        self._tickbase.given_bars(symbol, bars)
+
+    def given_index_bars(self, symbol: str, bars: Sequence[Bar]) -> None:
+        self._tickbase.given_bars(
+            symbol, [Bar(b.date, b.open, b.high, b.low, b.close, b.close, b.volume) for b in bars]
+        )
+
+
 ADAPTERS: dict[str, Callable[[Session], object]] = {
     "fake": lambda db: FakeHarness(),
     "yahoo": YahooHarness,
+    "service": lambda db: ServiceHarness(),
 }
 
 

@@ -1,6 +1,7 @@
 """Ticker business logic service."""
 
 import logging
+from collections.abc import Iterable
 from datetime import date
 
 from sqlalchemy.orm import Session
@@ -78,6 +79,28 @@ def lookup_instrument(db: Session, symbol: str) -> InstrumentFacts | None:
         return read_instrument(db, symbol)
     except InstrumentsUnavailableError:
         return None
+
+
+def refresh_instruments(db: Session, facts: Iterable[InstrumentFacts]) -> list[str]:
+    """Refresh AsisTrader's copy of each of these Instruments' facts in the
+    `tickers` table (ADR 0004), like `read_instrument` does for one, for
+    callers that already hold facts from the market (the service Coverage
+    adapter, after tracking). Symbols without a `tickers` row are left
+    alone. One query and at most one commit.
+
+    Returns the Symbols whose copy changed.
+    """
+    by_symbol = {f.symbol.upper(): f for f in facts}
+    if not by_symbol:
+        return []
+    changed = [
+        ticker.symbol
+        for ticker in db.query(Ticker).filter(Ticker.symbol.in_(list(by_symbol)))
+        if refresh_facts(ticker, by_symbol[ticker.symbol])
+    ]
+    if changed:
+        db.commit()
+    return sorted(changed)
 
 
 def refresh_facts(ticker: Ticker, facts: InstrumentFacts) -> bool:

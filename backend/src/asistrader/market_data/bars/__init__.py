@@ -9,11 +9,18 @@ here, so callers import from `asistrader.market_data.bars`.
 Adapters:
   * `yahoo.YahooBars` — AsisTrader's own tables, filled by the request-driven
     yfinance sync.
+  * `service.ServiceBars` — the market-data service (Tickbase).
   * `fake.FakeBars`   — in-memory, for tests.
 
 Every adapter must pass `tests/test_market_data/test_bars_contract.py`.
 """
 
-from asistrader.market_data.bars.port import Bar, Bars, CloseSeries, DateBounds
+from asistrader.market_data.bars.port import (
+    Bar,
+    Bars,
+    BarsUnavailableError,
+    CloseSeries,
+    DateBounds,
+)
 
-__all__ = ["Bar", "Bars", "CloseSeries", "DateBounds"]
+__all__ = ["Bar", "Bars", "BarsUnavailableError", "CloseSeries", "DateBounds"]

@@ -7,6 +7,8 @@ Tickbase reports instrument types in the port's vocabulary already ("stock",
 """
 
 import logging
+from collections.abc import Mapping
+from typing import Any
 
 from asistrader.market_data.instruments.port import (
     InstrumentFacts,
@@ -64,17 +66,22 @@ class ServiceInstruments(Instruments):
 
         facts = (body.get("instruments") or {}).get(sym)
         if facts is not None:
-            return InstrumentFacts(
-                symbol=sym,
-                name=facts.get("name"),
-                currency=facts.get("currency"),
-                instrument_type=facts.get("type"),
-                listing_country=facts.get("listing_country"),
-                price_hint=facts.get("price_hint"),
-            )
+            return facts_from_answer(sym, facts)
         error = ((body.get("errors") or {}).get(sym) or {}).get("error")
         if error == NOT_FOUND:
             return None
         reason = f"market-data service could not look {sym} up ({error or 'no answer for it'})"
         logger.warning("Instrument facts for %s unavailable: %s", sym, reason)
         raise InstrumentsUnavailableError(reason)
+
+
+def facts_from_answer(symbol: str, facts: Mapping[str, Any]) -> InstrumentFacts:
+    """An Instrument's facts as Tickbase's `GET /v1/instruments` answers them."""
+    return InstrumentFacts(
+        symbol=symbol,
+        name=facts.get("name"),
+        currency=facts.get("currency"),
+        instrument_type=facts.get("type"),
+        listing_country=facts.get("listing_country"),
+        price_hint=facts.get("price_hint"),
+    )
