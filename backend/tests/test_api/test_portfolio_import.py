@@ -304,7 +304,7 @@ class TestRowErrors:
         assert "NOPE" in _errors(body)[2]
         assert _transactions(client, pid) == []
 
-    @patch("asistrader.services.fx_service.fetch_from_yfinance")
+    @patch("asistrader.market_data.yahoo_sync.fx.fetch_from_yfinance")
     def test_a_row_without_any_fx_rate_fails_its_row(
         self, mock_fx_fetch: MagicMock, client: TestClient, spy_and_qqq: None
     ) -> None:

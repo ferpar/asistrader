@@ -109,7 +109,7 @@ def test_get_rates_requires_auth(client: TestClient, sample_user: User) -> None:
 # ── POST /api/fx/sync ──
 
 
-@patch("asistrader.services.fx_service.fetch_from_yfinance")
+@patch("asistrader.market_data.yahoo_sync.fx.fetch_from_yfinance")
 def test_sync_with_explicit_currencies(
     mock_fetch: MagicMock,
     client: TestClient,
@@ -140,7 +140,7 @@ def test_sync_with_explicit_currencies(
     assert mock_fetch.call_count == 1
 
 
-@patch("asistrader.services.fx_service.fetch_from_yfinance")
+@patch("asistrader.market_data.yahoo_sync.fx.fetch_from_yfinance")
 def test_sync_derives_currencies_from_user_tickers(
     mock_fetch: MagicMock,
     client: TestClient,
@@ -201,7 +201,7 @@ def test_sync_requires_auth(client: TestClient, sample_user: User) -> None:
     assert response.status_code == 401
 
 
-@patch("asistrader.services.fx_service.fetch_from_yfinance")
+@patch("asistrader.market_data.yahoo_sync.fx.fetch_from_yfinance")
 def test_sync_uses_user_base_currency_when_set(
     mock_fetch: MagicMock,
     client: TestClient,

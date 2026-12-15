@@ -41,6 +41,11 @@ def get_ticker_by_symbol(db: Session, symbol: str) -> Ticker | None:
     return db.query(Ticker).filter(Ticker.symbol == symbol).first()
 
 
+def get_all_ticker_symbols(db: Session) -> list[str]:
+    """Every ticker symbol in the database."""
+    return [symbol for (symbol,) in db.query(Ticker.symbol).all()]
+
+
 def get_existing_symbols(db: Session) -> set[str]:
     """Get set of existing ticker symbols for filtering search results."""
     tickers = db.query(Ticker.symbol).all()
@@ -206,7 +211,7 @@ def backfill_instrument_metadata(db: Session, symbols: list[str] | None = None) 
     Only tickers missing either field are looked up, so rerunning is cheap.
     The lookup refreshes the ticker's whole copy of its facts
     (`read_instrument`). Tracking (Yahoo Coverage) runs it per ticker
-    through `market_data_service.repair_ticker_history`;
+    through `market_data.yahoo_sync.tickers.repair_ticker_history`;
     `asistrader.cli.backfill_instrument_metadata` runs it by hand.
 
     Returns:

@@ -35,7 +35,7 @@ DEFAULT_TICKERS = 219
 DEFAULT_DAYS = 656
 SYMBOL_PREFIX = "PRF"
 RADAR_WINDOW_DAYS = 300  # frontend/src/domain/radar/indicatorBuild.ts startDate()
-FORCE_REFRESH_CHUNK = 20  # market_data_service.BULK_HISTORY_CHUNK_SIZE
+FORCE_REFRESH_CHUNK = 20  # market_data.yahoo_sync.history.BULK_HISTORY_CHUNK_SIZE
 
 
 def _symbols(n: int) -> list[str]:
@@ -179,7 +179,7 @@ def scenario_store_chunk(client, symbols: list[str]) -> None:
     import pandas as pd
 
     from asistrader.db.database import SessionLocal
-    from asistrader.services.market_data_service import get_market_data, store_market_data
+    from asistrader.market_data.yahoo_sync.tickers import get_market_data, store_market_data
 
     db = SessionLocal()
     try:

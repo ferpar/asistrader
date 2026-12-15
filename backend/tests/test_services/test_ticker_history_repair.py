@@ -15,7 +15,7 @@ from sqlalchemy.orm import Session
 
 from asistrader.market_data.instruments.fake import FakeInstruments
 from asistrader.models.db import MarketData, Ticker, TickerSplit
-from asistrader.services import market_data_service
+from asistrader.market_data.yahoo_sync import tickers as ticker_sync
 
 OLD_DAYS = [date(2024, 6, 6), date(2024, 6, 7)]
 
@@ -52,11 +52,11 @@ def yahoo(fake_instruments: FakeInstruments):
     fake_instruments.add("NVDA", instrument_type="stock", listing_country="US")
     with (
         patch(
-            "asistrader.services.market_data_service.fetch_from_yfinance",
+            "asistrader.market_data.yahoo_sync.tickers.fetch_from_yfinance",
             side_effect=lambda symbol, start, end: _restated_frame(OLD_DAYS),
         ) as bars,
         patch(
-            "asistrader.services.market_data_service.fetch_splits_from_yfinance",
+            "asistrader.market_data.yahoo_sync.tickers.fetch_splits_from_yfinance",
             side_effect=lambda symbol: pd.Series([10.0], index=pd.DatetimeIndex([date(2024, 6, 10)])),
         ) as splits,
     ):
@@ -69,7 +69,7 @@ class TestRepairTickerHistory:
     ) -> None:
         _seed_legacy_ticker(db_session, "NVDA")
 
-        result = market_data_service.repair_ticker_history(db_session, ["NVDA"])
+        result = ticker_sync.repair_ticker_history(db_session, ["NVDA"])
 
         assert result == {"repaired": ["NVDA"], "errors": {}}
         rows = db_session.query(MarketData).filter(MarketData.ticker == "NVDA").all()
@@ -84,12 +84,12 @@ class TestRepairTickerHistory:
         self, db_session: Session, yahoo: dict
     ) -> None:
         _seed_legacy_ticker(db_session, "NVDA")
-        market_data_service.repair_ticker_history(db_session, ["NVDA"])
+        ticker_sync.repair_ticker_history(db_session, ["NVDA"])
         yahoo["bars"].reset_mock()
         yahoo["splits"].reset_mock()
         yahoo["info"].lookups.clear()
 
-        result = market_data_service.repair_ticker_history(db_session, ["NVDA"])
+        result = ticker_sync.repair_ticker_history(db_session, ["NVDA"])
 
         assert result == {"repaired": [], "errors": {}}
         assert not yahoo["bars"].called
@@ -102,14 +102,14 @@ class TestRepairTickerHistory:
         _seed_legacy_ticker(db_session, "NVDA")
         yahoo["splits"].side_effect = Exception("Yahoo is down")
 
-        result = market_data_service.repair_ticker_history(db_session, ["NVDA"])
+        result = ticker_sync.repair_ticker_history(db_session, ["NVDA"])
 
         assert result["repaired"] == []
         assert "NVDA" in result["errors"]
         assert db_session.get(Ticker, "NVDA").history_repaired_at is None
 
         yahoo["splits"].side_effect = lambda symbol: pd.Series([], dtype=float)
-        retried = market_data_service.repair_ticker_history(db_session, ["NVDA"])
+        retried = ticker_sync.repair_ticker_history(db_session, ["NVDA"])
 
         assert retried == {"repaired": ["NVDA"], "errors": {}}
 
@@ -119,7 +119,7 @@ class TestRepairTickerHistory:
         _seed_legacy_ticker(db_session, "NVDA")
         _seed_legacy_ticker(db_session, "RR.L")
 
-        market_data_service.repair_ticker_history(db_session, ["NVDA"])
+        ticker_sync.repair_ticker_history(db_session, ["NVDA"])
 
         assert db_session.get(Ticker, "RR.L").history_repaired_at is None
         assert {call.args[0] for call in yahoo["splits"].call_args_list} == {"NVDA"}
@@ -144,7 +144,7 @@ class TestRepairTickerHistory:
         )
         db_session.commit()
 
-        result = market_data_service.repair_ticker_history(db_session, ["KO"])
+        result = ticker_sync.repair_ticker_history(db_session, ["KO"])
 
         assert result == {"repaired": ["KO"], "errors": {}}
         assert not yahoo["bars"].called

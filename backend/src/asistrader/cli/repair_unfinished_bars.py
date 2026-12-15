@@ -10,7 +10,8 @@ overwrites them with Yahoo's finished bars. Safe to rerun. Every past
 mid-session sync may have left a provisional bar behind, so a larger --days
 (e.g. 3650) rewrites the whole stored history; tickers are fetched in chunks.
 
-See `asistrader.services.unfinished_bar_repair`. Uses the configured
+A Yahoo-mode maintenance operation, run through the Yahoo adapter's sync:
+see `asistrader.market_data.yahoo_sync.unfinished_bars`. Uses the configured
 DATABASE_URL.
 """
 
@@ -22,7 +23,7 @@ import sys
 from sqlalchemy.orm import Session
 
 from asistrader.db.database import SessionLocal
-from asistrader.services.unfinished_bar_repair import (
+from asistrader.market_data.yahoo_sync.unfinished_bars import (
     REPAIR_WINDOW_DAYS,
     repair_unfinished_bars,
 )

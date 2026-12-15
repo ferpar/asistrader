@@ -7,8 +7,10 @@ import pandas as pd
 import pytest
 from sqlalchemy.orm import Session
 
+from asistrader.market_data.yahoo_sync import finished_bars
+from asistrader.market_data.yahoo_sync import fx as fx_sync
 from asistrader.models.db import FxRate
-from asistrader.services import finished_bars, fx_service
+from asistrader.services import fx_service
 
 
 class TestGetRateToUsd:
@@ -84,9 +86,9 @@ class TestConvert:
 
 
 class TestSyncFxPair:
-    """Gap-fill behavior — mirrors `market_data_service.sync_ticker`."""
+    """Gap-fill behavior — mirrors `yahoo_sync.tickers.sync_ticker`."""
 
-    @patch("asistrader.services.fx_service.fetch_from_yfinance")
+    @patch("asistrader.market_data.yahoo_sync.fx.fetch_from_yfinance")
     def test_first_sync_fetches_full_range(
         self, mock_fetch: MagicMock, db_session: Session
     ) -> None:
@@ -101,7 +103,7 @@ class TestSyncFxPair:
             index=pd.DatetimeIndex([date(2026, 4, 28), date(2026, 4, 29)]),
         )
 
-        result = fx_service.sync_fx_pair(db_session, "EUR", date(2026, 4, 28))
+        result = fx_sync.sync_fx_pair(db_session, "EUR", date(2026, 4, 28))
 
         assert result["fetched"] == 2
         assert result["skipped"] is False
@@ -109,20 +111,20 @@ class TestSyncFxPair:
         assert {r.date for r in rows} == {date(2026, 4, 28), date(2026, 4, 29)}
         assert all(r.rate_to_usd > 0 for r in rows)
 
-    @patch("asistrader.services.fx_service.fetch_from_yfinance")
+    @patch("asistrader.market_data.yahoo_sync.fx.fetch_from_yfinance")
     def test_skips_when_already_covered(
         self, mock_fetch: MagicMock, db_session: Session
     ) -> None:
         # Pre-populate with rates that already cover up to last_trading_day.
         # Use today's last_trading_day to avoid ambiguity.
-        last_td = fx_service.get_last_trading_day(finished_bars.today())
+        last_td = fx_sync.get_last_trading_day(finished_bars.today())
         db_session.add_all([
             FxRate(currency="EUR", date=date(2026, 4, 1), rate_to_usd=1.10),
             FxRate(currency="EUR", date=last_td, rate_to_usd=1.12),
         ])
         db_session.commit()
 
-        result = fx_service.sync_fx_pair(db_session, "EUR", date(2026, 4, 1))
+        result = fx_sync.sync_fx_pair(db_session, "EUR", date(2026, 4, 1))
 
         assert result["fetched"] == 0
         assert result["skipped"] is True
@@ -130,7 +132,7 @@ class TestSyncFxPair:
 
     def test_usd_is_noop(self, db_session: Session) -> None:
         # USD never hits yfinance (anchor currency).
-        result = fx_service.sync_fx_pair(db_session, "USD", date(2026, 1, 1))
+        result = fx_sync.sync_fx_pair(db_session, "USD", date(2026, 1, 1))
         assert result == {"fetched": 0, "skipped": True}
 
 
@@ -172,7 +174,7 @@ class TestSubunitCurrencies:
         )
         assert eur == pytest.approx(14.1575 / 1.10)
 
-    @patch("asistrader.services.fx_service.fetch_from_yfinance")
+    @patch("asistrader.market_data.yahoo_sync.fx.fetch_from_yfinance")
     def test_sync_for_gbp_subunit_fetches_canonical_pair(
         self, mock_fetch: MagicMock, db_session: Session
     ) -> None:
@@ -185,7 +187,7 @@ class TestSubunitCurrencies:
             index=pd.DatetimeIndex([date(2026, 5, 1)]),
         )
 
-        fx_service.sync_fx_pair(db_session, "GBp", date(2026, 5, 1))
+        fx_sync.sync_fx_pair(db_session, "GBp", date(2026, 5, 1))
 
         assert mock_fetch.call_count == 1
         called_symbol = mock_fetch.call_args[0][0]
@@ -199,7 +201,7 @@ class TestSubunitCurrencies:
 class TestSekRegression:
     """SEK is a normal currency — covered by a yfinance pair SEKUSD=X."""
 
-    @patch("asistrader.services.fx_service.fetch_from_yfinance")
+    @patch("asistrader.market_data.yahoo_sync.fx.fetch_from_yfinance")
     def test_sync_for_sek_uses_sekusd(
         self, mock_fetch: MagicMock, db_session: Session
     ) -> None:
@@ -211,7 +213,7 @@ class TestSekRegression:
             index=pd.DatetimeIndex([date(2026, 5, 1)]),
         )
 
-        fx_service.sync_fx_pair(db_session, "SEK", date(2026, 5, 1))
+        fx_sync.sync_fx_pair(db_session, "SEK", date(2026, 5, 1))
 
         assert mock_fetch.call_args[0][0] == "SEKUSD=X"
         rows = db_session.query(FxRate).filter(FxRate.currency == "SEK").all()
@@ -222,7 +224,7 @@ class TestSekRegression:
 class TestEnsureRatesForUser:
     """`ensure_rates_for_user` derives currencies + oldest date from the user's data."""
 
-    @patch("asistrader.services.fx_service.fetch_from_yfinance")
+    @patch("asistrader.market_data.yahoo_sync.fx.fetch_from_yfinance")
     def test_syncs_distinct_ticker_currencies_plus_base(
         self,
         mock_fetch: MagicMock,
@@ -292,7 +294,7 @@ class TestEnsureRatesForUser:
             start_date_arg = call[0][1]
             assert start_date_arg == date(2024, 6, 1) - timedelta(days=14)
 
-    @patch("asistrader.services.fx_service.fetch_from_yfinance")
+    @patch("asistrader.market_data.yahoo_sync.fx.fetch_from_yfinance")
     def test_falls_back_to_default_lookback_when_no_data(
         self, mock_fetch: MagicMock, db_session: Session, sample_user
     ) -> None:
@@ -319,7 +321,7 @@ class TestEnsureRatesForUser:
         delta = (date.today() - start_arg).days
         assert 360 <= delta <= 370
 
-    @patch("asistrader.services.fx_service.fetch_from_yfinance")
+    @patch("asistrader.market_data.yahoo_sync.fx.fetch_from_yfinance")
     def test_idempotent_after_first_run(
         self, mock_fetch: MagicMock, db_session: Session, sample_user, sample_strategy
     ) -> None:
@@ -338,7 +340,7 @@ class TestEnsureRatesForUser:
             Trade(
                 ticker="MTS.MC", status=TradeStatus.OPEN,
                 amount=1000.0, units=10, entry_price=100.0,
-                date_planned=fx_service.get_last_trading_day(finished_bars.today()),
+                date_planned=fx_sync.get_last_trading_day(finished_bars.today()),
                 date_actual=_date.today(),
                 user_id=sample_user.id,
             )
@@ -348,7 +350,7 @@ class TestEnsureRatesForUser:
         # Pre-populate rates back far enough to cover the buffered start.
         # ensure_rates_for_user fetches from earliest_trade − 14 days, so
         # we need at least one rate at or before that point.
-        last_td = fx_service.get_last_trading_day(finished_bars.today())
+        last_td = fx_sync.get_last_trading_day(finished_bars.today())
         db_session.add_all([
             FxRate(
                 currency="EUR",
@@ -366,7 +368,7 @@ class TestEnsureRatesForUser:
 class TestSyncFxAll:
     """Aggregate sync over a list of currencies."""
 
-    @patch("asistrader.services.fx_service.fetch_from_yfinance")
+    @patch("asistrader.market_data.yahoo_sync.fx.fetch_from_yfinance")
     def test_runs_per_currency_skips_usd(
         self, mock_fetch: MagicMock, db_session: Session
     ) -> None:
@@ -381,7 +383,7 @@ class TestSyncFxAll:
             index=pd.DatetimeIndex([date(2026, 4, 28)]),
         )
 
-        result = fx_service.sync_fx_all(
+        result = fx_sync.sync_fx_all(
             db_session, ["EUR", "USD", "GBP"], date(2026, 4, 28)
         )
 

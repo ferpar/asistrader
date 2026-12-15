@@ -53,11 +53,11 @@ def test_bootstrap_sync_triggers_all_stages(
     db_session.commit()
 
     with patch(
-        "asistrader.services.fx_service.fetch_from_yfinance"
+        "asistrader.market_data.yahoo_sync.fx.fetch_from_yfinance"
     ) as mock_fx, patch(
-        "asistrader.services.market_data_service.fetch_from_yfinance"
+        "asistrader.market_data.yahoo_sync.tickers.fetch_from_yfinance"
     ) as mock_md, patch(
-        "asistrader.services.benchmark_service.fetch_from_yfinance"
+        "asistrader.market_data.yahoo_sync.benchmarks.fetch_from_yfinance"
     ) as mock_bench:
         mock_fx.return_value = _ohlc(date(2025, 1, 20))
         mock_md.return_value = _ohlc(date(2025, 1, 20))
@@ -100,11 +100,11 @@ def test_bootstrap_sync_tolerates_total_failure(
     db_session.commit()
 
     with patch(
-        "asistrader.services.fx_service.fetch_from_yfinance"
+        "asistrader.market_data.yahoo_sync.fx.fetch_from_yfinance"
     ) as mock_fx, patch(
-        "asistrader.services.market_data_service.fetch_from_yfinance"
+        "asistrader.market_data.yahoo_sync.tickers.fetch_from_yfinance"
     ) as mock_md, patch(
-        "asistrader.services.benchmark_service.fetch_from_yfinance"
+        "asistrader.market_data.yahoo_sync.benchmarks.fetch_from_yfinance"
     ) as mock_bench:
         mock_fx.side_effect = Exception("yfinance down")
         mock_md.side_effect = Exception("yfinance down")
@@ -156,11 +156,11 @@ def test_me_does_no_external_io(
     db_session.commit()
 
     with patch(
-        "asistrader.services.fx_service.fetch_from_yfinance"
+        "asistrader.market_data.yahoo_sync.fx.fetch_from_yfinance"
     ) as mock_fx, patch(
-        "asistrader.services.market_data_service.fetch_from_yfinance"
+        "asistrader.market_data.yahoo_sync.tickers.fetch_from_yfinance"
     ) as mock_md, patch(
-        "asistrader.services.benchmark_service.fetch_from_yfinance"
+        "asistrader.market_data.yahoo_sync.benchmarks.fetch_from_yfinance"
     ) as mock_bench:
         response = client.get("/api/auth/me", headers=auth_headers)
 

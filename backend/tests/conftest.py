@@ -52,8 +52,8 @@ def yfinance_unreachable(monkeypatch: pytest.MonkeyPatch) -> None:
     Tracking (the Yahoo Coverage adapter) fetches more than a test may mock:
     a new ticker's currency, a ticker's history repair. Those fetches fail
     here like an outage would, and tracking reports them instead of raising.
-    A test that mocks a fetch (`patch(".._service.fetch_from_yfinance")`,
-    `patch(".._service.yf.Ticker")`) still gets its mock.
+    A test that mocks a fetch (`patch("..yahoo_sync.tickers.fetch_from_yfinance")`,
+    `patch("..yahoo_sync.history.yf.Ticker")`) still gets its mock.
     """
 
     def unreachable(*args, **kwargs):

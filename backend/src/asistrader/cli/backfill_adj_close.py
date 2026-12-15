@@ -8,10 +8,11 @@ NULL, refetches that date span from Yahoo and upserts it. Tickers that are
 already complete are skipped, so it is safe to rerun.
 
 Tracking (Yahoo Coverage) does the same once per ticker it tracks
-(`market_data_service.repair_ticker_history`); this covers every ticker at
+(`market_data.yahoo_sync.tickers.repair_ticker_history`); this covers every ticker at
 once, e.g. ones no user syncs.
 
-Uses the configured DATABASE_URL.
+A Yahoo-mode maintenance operation: it runs the Yahoo adapter's sync
+(`market_data.yahoo_sync`) directly. Uses the configured DATABASE_URL.
 """
 
 from __future__ import annotations
@@ -22,7 +23,7 @@ import sys
 from sqlalchemy.orm import Session
 
 from asistrader.db.database import SessionLocal
-from asistrader.services.market_data_service import backfill_adjusted_closes
+from asistrader.market_data.yahoo_sync.tickers import backfill_adjusted_closes
 
 
 def main(argv: list[str] | None = None, session: Session | None = None) -> int:

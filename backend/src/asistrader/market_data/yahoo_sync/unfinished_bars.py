@@ -21,14 +21,15 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from asistrader.market_data.fx import yahoo as yahoo_fx
-from asistrader.models.db import BenchmarkMarketData, MarketData
-from asistrader.services import benchmark_service, finished_bars, fx_service
-from asistrader.services.market_data_service import (
+from asistrader.market_data.yahoo_sync import benchmarks, finished_bars
+from asistrader.market_data.yahoo_sync import fx as fx_sync
+from asistrader.market_data.yahoo_sync.history import (
     BULK_HISTORY_CHUNK_DELAY_SECONDS,
     BULK_HISTORY_CHUNK_SIZE,
-    _store_restating,
     fetch_bulk_from_yfinance,
 )
+from asistrader.market_data.yahoo_sync.tickers import _store_restating
+from asistrader.models.db import BenchmarkMarketData, MarketData
 
 # Calendar days re-fetched, ending yesterday: the last few sessions, around a
 # weekend or holiday. Older provisional bars are possible too (each mid-session
@@ -107,7 +108,7 @@ def _repair_fx(db: Session, start: date, end: date) -> tuple[dict[str, int], dic
     errors: dict[str, str] = {}
     for currency, earliest in yahoo_fx.stored_since(db, start).items():
         try:
-            results[currency] = fx_service._fetch_pair_from_yfinance(
+            results[currency] = fx_sync.fetch_pair(
                 db, currency, max(start, earliest), end
             )
         except Exception as e:
@@ -125,7 +126,7 @@ def _repair_benchmarks(
     stored = _stored_since(db, BenchmarkMarketData.benchmark, BenchmarkMarketData.date, start)
     for symbol, earliest in stored.items():
         try:
-            results[symbol] = benchmark_service.fetch_and_store(
+            results[symbol] = benchmarks.fetch_and_store(
                 db, symbol, max(start, earliest), end
             )
         except Exception as e:

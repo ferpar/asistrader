@@ -63,7 +63,7 @@ def test_get_market_data_with_date_filter(
     assert data["data"][0]["date"] == "2024-01-03"
 
 
-@patch("asistrader.services.market_data_service.fetch_from_yfinance")
+@patch("asistrader.market_data.yahoo_sync.tickers.fetch_from_yfinance")
 def test_fetch_market_data(
     mock_fetch: MagicMock, client: TestClient, db_session: Session, sample_ticker: Ticker
 ) -> None:
@@ -90,7 +90,7 @@ def test_fetch_market_data(
     assert data["count"] == 2
 
 
-@patch("asistrader.services.market_data_service.fetch_from_yfinance")
+@patch("asistrader.market_data.yahoo_sync.tickers.fetch_from_yfinance")
 def test_fetch_market_data_creates_ticker(
     mock_fetch: MagicMock, client: TestClient, db_session: Session
 ) -> None:
@@ -121,7 +121,7 @@ def test_fetch_market_data_creates_ticker(
     assert ticker is not None
 
 
-@patch("asistrader.services.market_data_service.extend_series")
+@patch("asistrader.market_data.yahoo_sync.tickers.extend_series")
 def test_extend_market_data(
     mock_extend: MagicMock,
     client: TestClient,
@@ -142,7 +142,7 @@ def test_extend_market_data(
     assert data["count"] == 3  # Original sample data
 
 
-@patch("asistrader.services.market_data_service.fetch_from_yfinance")
+@patch("asistrader.market_data.yahoo_sync.tickers.fetch_from_yfinance")
 def test_bulk_fetch(mock_fetch: MagicMock, client: TestClient, db_session: Session) -> None:
     """Test bulk fetching market data."""
     # Create tickers
@@ -175,7 +175,7 @@ def test_bulk_fetch(mock_fetch: MagicMock, client: TestClient, db_session: Sessi
     assert "NVDA" in data["results"]
 
 
-@patch("asistrader.services.market_data_service.fetch_from_yfinance")
+@patch("asistrader.market_data.yahoo_sync.tickers.fetch_from_yfinance")
 def test_bulk_fetch_specific_symbols(
     mock_fetch: MagicMock, client: TestClient, db_session: Session
 ) -> None:
@@ -212,7 +212,7 @@ def test_bulk_fetch_specific_symbols(
     assert "AAPL" not in data["results"]
 
 
-@patch("asistrader.services.market_data_service.extend_series")
+@patch("asistrader.market_data.yahoo_sync.tickers.extend_series")
 def test_bulk_extend(
     mock_extend: MagicMock, client: TestClient, db_session: Session
 ) -> None:
@@ -371,7 +371,7 @@ def _frame_with_adj_close(days: list[date], closes: list[float], adj: list[float
     )
 
 
-@patch("asistrader.services.market_data_service.fetch_from_yfinance")
+@patch("asistrader.market_data.yahoo_sync.tickers.fetch_from_yfinance")
 def test_sync_all_stores_adjusted_close_next_to_raw_close(
     mock_fetch: MagicMock, client: TestClient, db_session: Session
 ) -> None:
@@ -420,7 +420,7 @@ def _sync_ko(client: TestClient) -> dict:
     ).json()["data"]["KO"]
 
 
-@patch("asistrader.services.market_data_service.fetch_from_yfinance")
+@patch("asistrader.market_data.yahoo_sync.tickers.fetch_from_yfinance")
 def test_sync_all_restates_stored_adjusted_closes_after_a_new_dividend(
     mock_fetch: MagicMock, client: TestClient, db_session: Session
 ) -> None:
@@ -447,7 +447,7 @@ def test_sync_all_restates_stored_adjusted_closes_after_a_new_dividend(
     assert series["adj_close"] == [99.0, 101.0, 101.0]
 
 
-@patch("asistrader.services.market_data_service.fetch_from_yfinance")
+@patch("asistrader.market_data.yahoo_sync.tickers.fetch_from_yfinance")
 def test_sync_all_leaves_stored_rows_alone_without_a_new_corporate_action(
     mock_fetch: MagicMock, client: TestClient, db_session: Session
 ) -> None:

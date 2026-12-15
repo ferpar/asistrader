@@ -60,7 +60,7 @@ Entry is a deterministic synthesizer step (no simulation), reused both live and 
 Once an order fills:
 
 - **`D2` sizes the TP and is the time barrier.** `target% = speed × D2`; `TP = entry·(1 + target%)`; `SL = entry·(1 − target%/PLR)` (long; mirrored for short). Vertical barrier = `D2` trading bars after fill.
-- **Scoring** walks forward bar-by-bar using `high`/`low` (we store **unadjusted** OHLCV on purpose — see `market_data_service.py`), reusing `sltp_detection_service` for touch detection (long & short, same-bar convention). Three outcomes: **win** (TP first), **loss** (SL first), **timeout** (neither within `D2`, marked-to-close at the barrier).
+- **Scoring** walks forward bar-by-bar using `high`/`low` (we store **unadjusted** OHLCV on purpose — see `market_data/yahoo_sync/history.py`), reusing `sltp_detection_service` for touch detection (long & short, same-bar convention). Three outcomes: **win** (TP first), **loss** (SL first), **timeout** (neither within `D2`, marked-to-close at the barrier).
 - **Fills can fail.** A `LIMIT` below a rising stock often never triggers. The fill window is driven by `time_in_effect` (`DAY` → next bar; `GTD` → until the gtd horizon; `GTC` → capped). **Fill-rate** is a first-class output — a 65%-win config that only fills 8% of the time is a mirage.
 
 Counting is always in **trading bars** off the price series' own index, so weekends/holidays simply don't exist (no calendar-day bugs).

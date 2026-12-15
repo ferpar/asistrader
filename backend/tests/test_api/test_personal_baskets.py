@@ -272,7 +272,7 @@ def test_owner_adds_a_known_ticker_by_symbol(
     assert client.get(f"/api/baskets/{basket['id']}", headers=auth_headers).json()["members"] == ["AAPL"]
 
 
-@patch("asistrader.services.market_data_service.fetch_from_yfinance")
+@patch("asistrader.market_data.yahoo_sync.tickers.fetch_from_yfinance")
 def test_adding_an_unknown_symbol_creates_the_ticker_and_loads_its_history(
     mock_md_fetch: MagicMock,
     client: TestClient,

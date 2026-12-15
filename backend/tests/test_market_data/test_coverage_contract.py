@@ -29,7 +29,9 @@ from asistrader.market_data.fx.yahoo import YahooFx
 from asistrader.market_data.instruments import INDEX
 from asistrader.market_data.instruments.fake import FakeInstruments
 from asistrader.models.db import Benchmark
-from asistrader.services import benchmark_service, fx_service, market_data_service
+from asistrader.market_data.yahoo_sync import benchmarks as benchmark_sync
+from asistrader.market_data.yahoo_sync import fx as fx_sync
+from asistrader.market_data.yahoo_sync import tickers as ticker_sync
 
 D1, D2, D3, D4, D5 = (date(2024, 1, d) for d in (2, 3, 4, 5, 8))
 
@@ -79,10 +81,10 @@ class YahooHarness:
         self.bars = YahooBars(db)
         self.fx = YahooFx(db)
         self.instruments = instruments
-        for module in (market_data_service, benchmark_service, fx_service):
+        for module in (ticker_sync, benchmark_sync, fx_sync):
             monkeypatch.setattr(module, "fetch_from_yfinance", self._fetch)
         monkeypatch.setattr(
-            market_data_service, "fetch_splits_from_yfinance", lambda symbol: pd.Series([], dtype=float)
+            ticker_sync, "fetch_splits_from_yfinance", lambda symbol: pd.Series([], dtype=float)
         )
 
     def _fetch(self, symbol: str, start: date, end: date) -> pd.DataFrame:

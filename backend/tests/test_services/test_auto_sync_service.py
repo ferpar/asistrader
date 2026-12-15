@@ -27,7 +27,8 @@ from asistrader.models.db import (
     TradeStatus,
     User,
 )
-from asistrader.services import auto_sync_service, finished_bars
+from asistrader.market_data.yahoo_sync import finished_bars
+from asistrader.services import auto_sync_service
 
 
 @pytest.fixture(autouse=True)
@@ -38,7 +39,7 @@ def no_history_repair(request: pytest.FixtureRequest):
         yield
         return
     with patch(
-        "asistrader.services.market_data_service.repair_ticker_history",
+        "asistrader.market_data.yahoo_sync.tickers.repair_ticker_history",
         return_value={"repaired": [], "errors": {}},
     ):
         yield
@@ -87,9 +88,9 @@ def user_with_eur_trade(
 
 
 class TestEnsureUserDataFresh:
-    @patch("asistrader.services.market_data_service.fetch_from_yfinance")
-    @patch("asistrader.services.benchmark_service.fetch_from_yfinance")
-    @patch("asistrader.services.fx_service.fetch_from_yfinance")
+    @patch("asistrader.market_data.yahoo_sync.tickers.fetch_from_yfinance")
+    @patch("asistrader.market_data.yahoo_sync.benchmarks.fetch_from_yfinance")
+    @patch("asistrader.market_data.yahoo_sync.fx.fetch_from_yfinance")
     def test_runs_all_three_stages(
         self,
         mock_fx_fetch: MagicMock,
@@ -121,9 +122,9 @@ class TestEnsureUserDataFresh:
         bench_symbols = {call[0][0] for call in mock_bench_fetch.call_args_list}
         assert "^STOXX50E" in bench_symbols
 
-    @patch("asistrader.services.market_data_service.fetch_from_yfinance")
-    @patch("asistrader.services.benchmark_service.fetch_from_yfinance")
-    @patch("asistrader.services.fx_service.fetch_from_yfinance")
+    @patch("asistrader.market_data.yahoo_sync.tickers.fetch_from_yfinance")
+    @patch("asistrader.market_data.yahoo_sync.benchmarks.fetch_from_yfinance")
+    @patch("asistrader.market_data.yahoo_sync.fx.fetch_from_yfinance")
     def test_idempotent_after_first_run(
         self,
         mock_fx_fetch: MagicMock,
@@ -137,7 +138,7 @@ class TestEnsureUserDataFresh:
             BenchmarkMarketData,
             MarketData,
         )
-        from asistrader.services.fx_service import get_last_trading_day
+        from asistrader.market_data.yahoo_sync.history import get_last_trading_day
 
         last_td = get_last_trading_day(finished_bars.today())
 
@@ -181,9 +182,9 @@ class TestEnsureUserDataFresh:
         assert mock_md_fetch.call_count == 0
         assert mock_bench_fetch.call_count == 0
 
-    @patch("asistrader.services.market_data_service.fetch_from_yfinance")
-    @patch("asistrader.services.benchmark_service.fetch_from_yfinance")
-    @patch("asistrader.services.fx_service.fetch_from_yfinance")
+    @patch("asistrader.market_data.yahoo_sync.tickers.fetch_from_yfinance")
+    @patch("asistrader.market_data.yahoo_sync.benchmarks.fetch_from_yfinance")
+    @patch("asistrader.market_data.yahoo_sync.fx.fetch_from_yfinance")
     def test_fx_failure_does_not_block_ticker_or_benchmark(
         self,
         mock_fx_fetch: MagicMock,
@@ -240,9 +241,9 @@ def user_with_portfolio(db_session: Session, sample_user: User) -> User:
 
 
 class TestEnsureUserDataFreshForPortfolios:
-    @patch("asistrader.services.market_data_service.fetch_from_yfinance")
-    @patch("asistrader.services.benchmark_service.fetch_from_yfinance")
-    @patch("asistrader.services.fx_service.fetch_from_yfinance")
+    @patch("asistrader.market_data.yahoo_sync.tickers.fetch_from_yfinance")
+    @patch("asistrader.market_data.yahoo_sync.benchmarks.fetch_from_yfinance")
+    @patch("asistrader.market_data.yahoo_sync.fx.fetch_from_yfinance")
     def test_syncs_tickers_held_in_portfolios(
         self,
         mock_fx_fetch: MagicMock,
@@ -262,9 +263,9 @@ class TestEnsureUserDataFreshForPortfolios:
         ticker_symbols = {call[0][0] for call in mock_md_fetch.call_args_list}
         assert ticker_symbols == {"SAP.DE"}
 
-    @patch("asistrader.services.market_data_service.fetch_from_yfinance")
-    @patch("asistrader.services.benchmark_service.fetch_from_yfinance")
-    @patch("asistrader.services.fx_service.fetch_from_yfinance")
+    @patch("asistrader.market_data.yahoo_sync.tickers.fetch_from_yfinance")
+    @patch("asistrader.market_data.yahoo_sync.benchmarks.fetch_from_yfinance")
+    @patch("asistrader.market_data.yahoo_sync.fx.fetch_from_yfinance")
     def test_starts_from_earliest_transaction_minus_buffer(
         self,
         mock_fx_fetch: MagicMock,
@@ -289,9 +290,9 @@ class TestEnsureUserDataFreshForPortfolios:
         assert md_starts == {expected_start}
         assert bench_starts == {expected_start}
 
-    @patch("asistrader.services.market_data_service.fetch_from_yfinance")
-    @patch("asistrader.services.benchmark_service.fetch_from_yfinance")
-    @patch("asistrader.services.fx_service.fetch_from_yfinance")
+    @patch("asistrader.market_data.yahoo_sync.tickers.fetch_from_yfinance")
+    @patch("asistrader.market_data.yahoo_sync.benchmarks.fetch_from_yfinance")
+    @patch("asistrader.market_data.yahoo_sync.fx.fetch_from_yfinance")
     def test_fx_stage_covers_portfolio_and_instrument_currencies(
         self,
         mock_fx_fetch: MagicMock,
@@ -339,9 +340,9 @@ def baskets_of_three_owners(db_session: Session, sample_user: User) -> User:
 
 
 class TestEnsureUserDataFreshForBaskets:
-    @patch("asistrader.services.market_data_service.fetch_from_yfinance")
-    @patch("asistrader.services.benchmark_service.fetch_from_yfinance")
-    @patch("asistrader.services.fx_service.fetch_from_yfinance")
+    @patch("asistrader.market_data.yahoo_sync.tickers.fetch_from_yfinance")
+    @patch("asistrader.market_data.yahoo_sync.benchmarks.fetch_from_yfinance")
+    @patch("asistrader.market_data.yahoo_sync.fx.fetch_from_yfinance")
     def test_syncs_members_of_visible_baskets_over_the_radar_window(
         self,
         mock_fx_fetch: MagicMock,
@@ -361,9 +362,9 @@ class TestEnsureUserDataFreshForBaskets:
         radar_start = date.today() - timedelta(days=400)
         assert calls == {("CUR", radar_start), ("MINE", radar_start)}
 
-    @patch("asistrader.services.market_data_service.fetch_from_yfinance")
-    @patch("asistrader.services.benchmark_service.fetch_from_yfinance")
-    @patch("asistrader.services.fx_service.fetch_from_yfinance")
+    @patch("asistrader.market_data.yahoo_sync.tickers.fetch_from_yfinance")
+    @patch("asistrader.market_data.yahoo_sync.benchmarks.fetch_from_yfinance")
+    @patch("asistrader.market_data.yahoo_sync.fx.fetch_from_yfinance")
     def test_a_basket_sync_failure_does_not_block_the_other_stages(
         self,
         mock_fx_fetch: MagicMock,
@@ -387,10 +388,10 @@ class TestEnsureUserDataFreshForBaskets:
 
 @pytest.mark.history_repair
 class TestEnsureUserDataFreshRepairsHistory:
-    @patch("asistrader.services.market_data_service.repair_ticker_history")
-    @patch("asistrader.services.market_data_service.fetch_from_yfinance")
-    @patch("asistrader.services.benchmark_service.fetch_from_yfinance")
-    @patch("asistrader.services.fx_service.fetch_from_yfinance")
+    @patch("asistrader.market_data.yahoo_sync.tickers.repair_ticker_history")
+    @patch("asistrader.market_data.yahoo_sync.tickers.fetch_from_yfinance")
+    @patch("asistrader.market_data.yahoo_sync.benchmarks.fetch_from_yfinance")
+    @patch("asistrader.market_data.yahoo_sync.fx.fetch_from_yfinance")
     def test_repairs_the_users_tickers_and_visible_basket_members(
         self,
         mock_fx_fetch: MagicMock,
@@ -414,10 +415,10 @@ class TestEnsureUserDataFreshRepairsHistory:
         ]
         assert result["errors"] == {}
 
-    @patch("asistrader.services.market_data_service.fetch_splits_from_yfinance")
-    @patch("asistrader.services.market_data_service.fetch_from_yfinance")
-    @patch("asistrader.services.benchmark_service.fetch_from_yfinance")
-    @patch("asistrader.services.fx_service.fetch_from_yfinance")
+    @patch("asistrader.market_data.yahoo_sync.tickers.fetch_splits_from_yfinance")
+    @patch("asistrader.market_data.yahoo_sync.tickers.fetch_from_yfinance")
+    @patch("asistrader.market_data.yahoo_sync.benchmarks.fetch_from_yfinance")
+    @patch("asistrader.market_data.yahoo_sync.fx.fetch_from_yfinance")
     def test_a_legacy_ticker_gets_its_history_repaired_once(
         self,
         mock_fx_fetch: MagicMock,
@@ -460,10 +461,10 @@ class TestEnsureUserDataFreshRepairsHistory:
         assert db_session.get(Ticker, "MTS.MC").history_repaired_at == repaired_at
         assert not mock_splits.called
 
-    @patch("asistrader.services.market_data_service.repair_ticker_history")
-    @patch("asistrader.services.market_data_service.fetch_from_yfinance")
-    @patch("asistrader.services.benchmark_service.fetch_from_yfinance")
-    @patch("asistrader.services.fx_service.fetch_from_yfinance")
+    @patch("asistrader.market_data.yahoo_sync.tickers.repair_ticker_history")
+    @patch("asistrader.market_data.yahoo_sync.tickers.fetch_from_yfinance")
+    @patch("asistrader.market_data.yahoo_sync.benchmarks.fetch_from_yfinance")
+    @patch("asistrader.market_data.yahoo_sync.fx.fetch_from_yfinance")
     def test_a_repair_failure_does_not_fail_the_sync(
         self,
         mock_fx_fetch: MagicMock,

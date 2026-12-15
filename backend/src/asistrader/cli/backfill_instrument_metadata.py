@@ -4,16 +4,18 @@ Usage:
     python -m asistrader.cli.backfill_instrument_metadata [SYMBOL ...]
 
 For every ticker (or only the given symbols) missing its instrument type or
-listing country, looks the ticker up on Yahoo and fills what is missing; those
-two fields decide a Holding's Asset Class. Complete tickers are skipped.
-Then stores every ticker's (or the given symbols') split events, which
-Portfolios apply automatically; sync only records the splits in the bars it
-fetches, so history loaded before splits were recorded needs this pass.
-Events are upserted, so it is safe to rerun.
+listing country, reads its Instrument facts through the market-data port and
+fills what is missing; those two fields decide a Holding's Asset Class.
+Complete tickers are skipped. Then stores every ticker's (or the given
+symbols') split events from Yahoo, which Portfolios apply automatically; sync
+only records the splits in the bars it fetches, so history loaded before
+splits were recorded needs this pass. Events are upserted, so it is safe to
+rerun. The Split step is a Yahoo-mode maintenance operation: it runs the
+Yahoo adapter's sync (`market_data.yahoo_sync.tickers`) directly.
 
 Tracking (Yahoo Coverage) does the same once per ticker it tracks
-(`market_data_service.repair_ticker_history`); this covers every ticker at
-once, e.g. ones no user syncs.
+(`market_data.yahoo_sync.tickers.repair_ticker_history`); this covers every
+ticker at once, e.g. ones no user syncs.
 
 Uses the configured DATABASE_URL.
 """
@@ -26,7 +28,7 @@ import sys
 from sqlalchemy.orm import Session
 
 from asistrader.db.database import SessionLocal
-from asistrader.services.market_data_service import backfill_splits
+from asistrader.market_data.yahoo_sync.tickers import backfill_splits
 from asistrader.services.ticker_service import backfill_instrument_metadata
 
 

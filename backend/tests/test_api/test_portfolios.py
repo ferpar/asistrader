@@ -298,7 +298,7 @@ class TestFx:
         assert summary["unrealized_gain_pct"] == pytest.approx(0.25)
         assert summary["holdings"][0]["value"] == pytest.approx(1000.0)
 
-    @patch("asistrader.services.fx_service.fetch_from_yfinance")
+    @patch("asistrader.market_data.yahoo_sync.fx.fetch_from_yfinance")
     def test_buy_without_any_fx_rate_is_rejected(
         self, mock_fx_fetch: MagicMock, client: TestClient, eur_portfolio: int
     ) -> None:
@@ -313,7 +313,7 @@ class TestFx:
         assert "FX rate" in response.json()["detail"]
         assert client.get(f"/api/portfolios/{eur_portfolio}/transactions").json()["count"] == 0
 
-    @patch("asistrader.services.fx_service.fetch_from_yfinance")
+    @patch("asistrader.market_data.yahoo_sync.fx.fetch_from_yfinance")
     def test_missing_stored_rate_is_synced_before_costing(
         self, mock_fx_fetch: MagicMock, client: TestClient, eur_portfolio: int
     ) -> None:
@@ -325,7 +325,7 @@ class TestFx:
         summary = client.get(f"/api/portfolios/{eur_portfolio}/summary").json()
         assert summary["invested"] == pytest.approx(800.0)
 
-    @patch("asistrader.services.fx_service.fetch_from_yfinance")
+    @patch("asistrader.market_data.yahoo_sync.fx.fetch_from_yfinance")
     def test_missing_valuation_rate_is_synced_on_read(
         self, mock_fx_fetch: MagicMock, client: TestClient, eur_portfolio: int
     ) -> None:
@@ -339,7 +339,7 @@ class TestFx:
 
 
 class TestUnknownTicker:
-    @patch("asistrader.services.market_data_service.fetch_from_yfinance")
+    @patch("asistrader.market_data.yahoo_sync.tickers.fetch_from_yfinance")
     def test_buying_an_unknown_ticker_creates_it_and_loads_its_history(
         self,
         mock_md_fetch: MagicMock,

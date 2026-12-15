@@ -1,7 +1,7 @@
 """Yahoo Splits adapter: AsisTrader's `ticker_splits` table.
 
 The sync stores the split events in the bars it fetches from yfinance
-(`market_data_service.store_splits`); reading never reaches Yahoo.
+(`market_data.yahoo_sync.tickers.store_splits`); reading never reaches Yahoo.
 """
 
 from collections.abc import Sequence

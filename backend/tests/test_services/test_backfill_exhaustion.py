@@ -15,7 +15,7 @@ import pytest
 from sqlalchemy.orm import Session
 
 from asistrader.models.db import MarketData, Ticker
-from asistrader.services import market_data_service
+from asistrader.market_data.yahoo_sync import tickers as ticker_sync
 
 
 def _ohlc(days: list[date]) -> pd.DataFrame:
@@ -59,10 +59,10 @@ def test_empty_backfill_is_recorded(
     start = date.today() - timedelta(days=365)
 
     with patch(
-        "asistrader.services.market_data_service.fetch_from_yfinance"
+        "asistrader.market_data.yahoo_sync.tickers.fetch_from_yfinance"
     ) as mock_fetch:
         mock_fetch.return_value = pd.DataFrame()
-        market_data_service.sync_ticker(db_session, "SPCX", start)
+        ticker_sync.sync_ticker(db_session, "SPCX", start)
 
     db_session.refresh(ticker_with_recent_data)
     assert ticker_with_recent_data.backfill_exhausted_at is not None
@@ -75,14 +75,14 @@ def test_second_sync_skips_the_dead_backward_range(
     start = date.today() - timedelta(days=365)
 
     with patch(
-        "asistrader.services.market_data_service.fetch_from_yfinance"
+        "asistrader.market_data.yahoo_sync.tickers.fetch_from_yfinance"
     ) as mock_fetch:
         mock_fetch.return_value = pd.DataFrame()
-        market_data_service.sync_ticker(db_session, "SPCX", start)
+        ticker_sync.sync_ticker(db_session, "SPCX", start)
         first_pass_calls = mock_fetch.call_count
 
         mock_fetch.reset_mock()
-        market_data_service.sync_ticker(db_session, "SPCX", start)
+        ticker_sync.sync_ticker(db_session, "SPCX", start)
 
         assert first_pass_calls >= 1, "first sync should have attempted the backfill"
         assert mock_fetch.call_count == 0, (
@@ -96,14 +96,14 @@ def test_an_even_earlier_start_date_is_still_skipped(
     """Nothing exists before our earliest bar, so reaching further back is
     equally futile — the marker must cover that case too."""
     with patch(
-        "asistrader.services.market_data_service.fetch_from_yfinance"
+        "asistrader.market_data.yahoo_sync.tickers.fetch_from_yfinance"
     ) as mock_fetch:
         mock_fetch.return_value = pd.DataFrame()
-        market_data_service.sync_ticker(
+        ticker_sync.sync_ticker(
             db_session, "SPCX", date.today() - timedelta(days=365)
         )
         mock_fetch.reset_mock()
-        market_data_service.sync_ticker(
+        ticker_sync.sync_ticker(
             db_session, "SPCX", date.today() - timedelta(days=3650)
         )
 
@@ -117,16 +117,16 @@ def test_marker_expires_so_extended_history_is_eventually_found(
     history to one call a month rather than blocking it forever."""
     start = date.today() - timedelta(days=365)
     stale = datetime.now(timezone.utc).replace(tzinfo=None) - timedelta(
-        days=market_data_service.BACKFILL_RETRY_DAYS + 1
+        days=ticker_sync.BACKFILL_RETRY_DAYS + 1
     )
     ticker_with_recent_data.backfill_exhausted_at = stale
     db_session.commit()
 
     with patch(
-        "asistrader.services.market_data_service.fetch_from_yfinance"
+        "asistrader.market_data.yahoo_sync.tickers.fetch_from_yfinance"
     ) as mock_fetch:
         mock_fetch.return_value = pd.DataFrame()
-        market_data_service.sync_ticker(db_session, "SPCX", start)
+        ticker_sync.sync_ticker(db_session, "SPCX", start)
 
     assert mock_fetch.call_count >= 1
 
@@ -140,10 +140,10 @@ def test_successful_backfill_clears_the_marker(
     start = date.today() - timedelta(days=365)
 
     with patch(
-        "asistrader.services.market_data_service.fetch_from_yfinance"
+        "asistrader.market_data.yahoo_sync.tickers.fetch_from_yfinance"
     ) as mock_fetch:
         mock_fetch.return_value = _ohlc([date.today() - timedelta(days=200)])
-        market_data_service.sync_ticker(db_session, "SPCX", start)
+        ticker_sync.sync_ticker(db_session, "SPCX", start)
 
     db_session.refresh(ticker_with_recent_data)
     assert ticker_with_recent_data.backfill_exhausted_at is None
@@ -168,10 +168,10 @@ def test_forward_gap_still_syncs_while_backward_is_exhausted(
     db_session.commit()
 
     with patch(
-        "asistrader.services.market_data_service.fetch_from_yfinance"
+        "asistrader.market_data.yahoo_sync.tickers.fetch_from_yfinance"
     ) as mock_fetch:
         mock_fetch.return_value = _ohlc([date.today() - timedelta(days=1)])
-        market_data_service.sync_ticker(
+        ticker_sync.sync_ticker(
             db_session, "SPCX", date.today() - timedelta(days=365)
         )
 
@@ -190,10 +190,10 @@ def test_force_refresh_resets_the_marker(
     db_session.commit()
 
     with patch(
-        "asistrader.services.market_data_service.fetch_from_yfinance"
+        "asistrader.market_data.yahoo_sync.tickers.fetch_from_yfinance"
     ) as mock_fetch:
         mock_fetch.return_value = _ohlc([date.today() - timedelta(days=1)])
-        market_data_service.sync_ticker(
+        ticker_sync.sync_ticker(
             db_session, "SPCX", date.today() - timedelta(days=365), force_refresh=True
         )
 
