@@ -1,12 +1,11 @@
 """Yahoo FX adapter: AsisTrader's own `fx_rates` table.
 
 The table is filled by tracking currencies in Yahoo mode (the Yahoo
-Coverage adapter runs `services.fx_service.sync_fx_pair`), which stores
+Coverage adapter runs `market_data.yahoo_sync.fx.sync_fx_pair`), which stores
 finished daily bars of each `<CCY>USD=X` pair. This module is the only place
 that reads or writes the table: `YahooFx` serves the port's reads, and the
-functions below are the sync's and the unfinished-bar repair's table access,
-used by those services until their code moves into the Coverage adapter
-(#33).
+functions below are the table access of Yahoo mode's sync and unfinished-bar
+repair (`market_data.yahoo_sync`).
 """
 
 from collections import defaultdict

@@ -317,7 +317,7 @@ class TestDetectionOnCreation:
         pid = _portfolio(client)
         fake_instruments.add("NEW.MC", instrument_type="stock", listing_country="ES")
         with patch(
-            "asistrader.services.market_data_service.fetch_from_yfinance",
+            "asistrader.market_data.yahoo_sync.tickers.fetch_from_yfinance",
             return_value=pd.DataFrame(),
         ):
             _buy(client, pid, "NEW.MC", 1, 10.0, 30)

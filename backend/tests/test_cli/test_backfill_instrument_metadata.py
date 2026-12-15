@@ -39,7 +39,7 @@ def _seed_bare_ticker(db: Session, symbol: str) -> None:
 
 
 NO_SPLITS = patch(
-    "asistrader.services.market_data_service.fetch_splits_from_yfinance",
+    "asistrader.market_data.yahoo_sync.tickers.fetch_splits_from_yfinance",
     lambda symbol: pd.Series([], dtype=float),
 )
 
@@ -68,7 +68,7 @@ class TestSplitBackfill:
         )
 
         with patch(
-            "asistrader.services.market_data_service.fetch_splits_from_yfinance",
+            "asistrader.market_data.yahoo_sync.tickers.fetch_splits_from_yfinance",
             _yahoo_splits({"NVDA": {date(2024, 1, 4): 2.0}}),
         ):
             rc = main([], session=db_session)
@@ -92,7 +92,7 @@ class TestSplitBackfill:
         )
         yahoo = _yahoo_splits({"NVDA": {date(2024, 1, 4): 2.0}})
 
-        with patch("asistrader.services.market_data_service.fetch_splits_from_yfinance", yahoo):
+        with patch("asistrader.market_data.yahoo_sync.tickers.fetch_splits_from_yfinance", yahoo):
             main([], session=db_session)
             main([], session=db_session)
 

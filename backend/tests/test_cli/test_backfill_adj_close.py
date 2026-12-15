@@ -31,7 +31,7 @@ def _frame_with_adj_close(days: list[date], closes: list[float], adj: list[float
     )
 
 
-@patch("asistrader.services.market_data_service.fetch_from_yfinance")
+@patch("asistrader.market_data.yahoo_sync.tickers.fetch_from_yfinance")
 def test_fills_adjusted_closes_of_existing_rows(
     mock_fetch: MagicMock,
     client: TestClient,
@@ -65,7 +65,7 @@ def test_fills_adjusted_closes_of_existing_rows(
     assert data["PEP"]["adj_close"] == [160.0]
 
 
-@patch("asistrader.services.market_data_service.fetch_from_yfinance")
+@patch("asistrader.market_data.yahoo_sync.tickers.fetch_from_yfinance")
 def test_reports_per_symbol_errors(
     mock_fetch: MagicMock,
     client: TestClient,

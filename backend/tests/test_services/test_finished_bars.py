@@ -16,6 +16,9 @@ import pytest
 from sqlalchemy.orm import Session
 
 from asistrader.cli.repair_unfinished_bars import main as repair_main
+from asistrader.market_data.yahoo_sync import benchmarks as benchmark_sync
+from asistrader.market_data.yahoo_sync import fx as fx_sync
+from asistrader.market_data.yahoo_sync import tickers as ticker_sync
 from asistrader.models.db import (
     Benchmark,
     BenchmarkMarketData,
@@ -23,7 +26,6 @@ from asistrader.models.db import (
     MarketData,
     Ticker,
 )
-from asistrader.services import benchmark_service, fx_service, market_data_service
 
 MON, TUE, WED, THU = (date(2026, 12, 14) + timedelta(days=i) for i in range(4))
 START = date(2026, 12, 7)  # a Monday
@@ -91,11 +93,11 @@ class FakeYahoo:
 def yahoo() -> Iterator[FakeYahoo]:
     fake = FakeYahoo()
     with (
-        patch("asistrader.services.finished_bars.today", lambda: fake.today),
-        patch("asistrader.services.market_data_service.yf.Ticker", side_effect=fake.ticker),
-        patch("asistrader.services.market_data_service.yf.download", side_effect=fake.download),
-        patch("asistrader.services.market_data_service.time.sleep"),
-        patch("asistrader.services.unfinished_bar_repair.time.sleep"),
+        patch("asistrader.market_data.yahoo_sync.finished_bars.today", lambda: fake.today),
+        patch("asistrader.market_data.yahoo_sync.history.yf.Ticker", side_effect=fake.ticker),
+        patch("asistrader.market_data.yahoo_sync.history.yf.download", side_effect=fake.download),
+        patch("asistrader.market_data.yahoo_sync.tickers.time.sleep"),
+        patch("asistrader.market_data.yahoo_sync.unfinished_bars.time.sleep"),
     ):
         yield fake
 
@@ -116,15 +118,15 @@ def benchmark_bars(db: Session, symbol: str = "^GSPC") -> dict[date, float]:
 
 
 def _sync_ticker(db: Session) -> dict:
-    return market_data_service.sync_ticker(db, "ASML", START)
+    return ticker_sync.sync_ticker(db, "ASML", START)
 
 
 def _sync_fx(db: Session) -> dict:
-    return fx_service.sync_fx_pair(db, "EUR", START)
+    return fx_sync.sync_fx_pair(db, "EUR", START)
 
 
 def _sync_benchmark(db: Session) -> dict:
-    return benchmark_service.sync_benchmark(db, "^GSPC", START)
+    return benchmark_sync.sync_benchmark(db, "^GSPC", START)
 
 
 SYNCS: list[tuple[str, Callable[[Session], dict], Callable[[Session], dict[date, float]]]] = [
@@ -193,7 +195,7 @@ def test_a_weekend_sync_is_up_to_date_with_fridays_bar(
 def test_force_refresh_stores_finished_bars_only(
     db_session: Session, yahoo: FakeYahoo
 ) -> None:
-    market_data_service.sync_all(db_session, START, symbols=["ASML"], force_refresh=True)
+    ticker_sync.sync_all(db_session, START, symbols=["ASML"], force_refresh=True)
 
     assert max(ticker_bars(db_session)) == TUE
 
@@ -202,7 +204,7 @@ def test_force_refresh_stores_finished_bars_only(
 def test_bulk_fetch_of_several_symbols_stores_finished_bars_only(
     db_session: Session, yahoo: FakeYahoo
 ) -> None:
-    market_data_service.bulk_fetch_and_store(db_session, ["ASML", "KO"], START, WED)
+    ticker_sync.bulk_fetch_and_store(db_session, ["ASML", "KO"], START, WED)
 
     assert max(ticker_bars(db_session, "ASML")) == TUE
     assert max(ticker_bars(db_session, "KO")) == TUE
@@ -212,11 +214,11 @@ def test_bulk_fetch_of_several_symbols_stores_finished_bars_only(
 def test_explicit_fetch_and_extend_up_to_today_stop_at_the_last_finished_day(
     db_session: Session, yahoo: FakeYahoo
 ) -> None:
-    market_data_service.fetch_and_store(db_session, "ASML", START, WED)
+    ticker_sync.fetch_and_store(db_session, "ASML", START, WED)
     assert max(ticker_bars(db_session)) == TUE
 
     calls = len(yahoo.calls)
-    assert market_data_service.extend_series(db_session, "ASML", "forward", WED) == 0
+    assert ticker_sync.extend_series(db_session, "ASML", "forward", WED) == 0
     assert WED not in ticker_bars(db_session)
     # A range holding only today is empty without asking Yahoo.
     assert len(yahoo.calls) == calls
@@ -288,7 +290,7 @@ def test_repair_reports_a_failing_fetch_without_aborting_the_rest(
     _seed_mid_session_bars(db_session)
 
     with patch(
-        "asistrader.services.fx_service._fetch_pair_from_yfinance",
+        "asistrader.market_data.yahoo_sync.fx.fetch_pair",
         side_effect=RuntimeError("yahoo down"),
     ):
         assert repair_main([], session=db_session) == 1

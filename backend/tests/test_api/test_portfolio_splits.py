@@ -212,7 +212,7 @@ def _frame(days: list[date], closes: list[float], splits: list[float]) -> pd.Dat
 
 
 class TestSyncedSplits:
-    @patch("asistrader.services.market_data_service.fetch_from_yfinance")
+    @patch("asistrader.market_data.yahoo_sync.tickers.fetch_from_yfinance")
     def test_sync_stores_the_split_events_yahoo_reports(
         self, mock_fetch: MagicMock, client: TestClient, db_session: Session
     ) -> None:
@@ -230,7 +230,7 @@ class TestSyncedSplits:
 
         assert _summary(client, pid)["holdings"][0]["units"] == pytest.approx(20.0)
 
-    @patch("asistrader.services.market_data_service.fetch_from_yfinance")
+    @patch("asistrader.market_data.yahoo_sync.tickers.fetch_from_yfinance")
     def test_a_newly_synced_split_restates_the_stored_closes(
         self, mock_fetch: MagicMock, client: TestClient, db_session: Session
     ) -> None:

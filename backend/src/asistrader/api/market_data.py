@@ -1,4 +1,10 @@
-"""Market data API endpoints."""
+"""Market data API endpoints.
+
+Reads go through the market-data port (`market_data.get_bars`) and the Sync
+button tracks through its Coverage capability. Fetch, extend and
+force-refresh are Yahoo-mode maintenance operations: they call the Yahoo
+adapter's sync (`market_data.yahoo_sync.tickers`) explicitly.
+"""
 
 from datetime import date
 
@@ -24,7 +30,8 @@ from asistrader.models.schemas import (
     SyncRequest,
     SyncResponse,
 )
-from asistrader.services import coverage_service, market_data_service
+from asistrader.market_data.yahoo_sync import tickers as yahoo_tickers
+from asistrader.services import coverage_service, ticker_service
 
 
 def _stored_series(
@@ -80,7 +87,7 @@ def fetch_market_data(
 ) -> MarketDataListResponse:
     """Fetch market data from yfinance and store it."""
     try:
-        count = market_data_service.fetch_and_store(
+        count = yahoo_tickers.fetch_and_store(
             db, symbol, request.start_date, request.end_date
         )
     except Exception as e:
@@ -99,7 +106,7 @@ def extend_market_data(
 ) -> MarketDataListResponse:
     """Extend market data series forward or backward."""
     try:
-        count = market_data_service.extend_series(
+        count = yahoo_tickers.extend_series(
             db, symbol, request.direction, request.target_date
         )
     except Exception as e:
@@ -115,7 +122,7 @@ def bulk_fetch_market_data(
     db: Session = Depends(get_db),
 ) -> BulkFetchResponse:
     """Bulk fetch market data for multiple tickers."""
-    result = market_data_service.bulk_fetch(
+    result = yahoo_tickers.bulk_fetch(
         db, request.start_date, request.end_date, request.symbols
     )
 
@@ -132,7 +139,7 @@ def bulk_extend_market_data(
     db: Session = Depends(get_db),
 ) -> BulkExtendResponse:
     """Bulk extend market data series for multiple tickers."""
-    result = market_data_service.bulk_extend(
+    result = yahoo_tickers.bulk_extend(
         db, request.direction, request.target_date, request.symbols
     )
 
@@ -158,14 +165,14 @@ def sync_all_market_data(
     from Yahoo: a Yahoo-mode maintenance operation, not tracking.
     """
     if request.force_refresh:
-        result = market_data_service.sync_all(
+        result = yahoo_tickers.sync_all(
             db, request.start_date, request.symbols, force_refresh=True
         )
     else:
         symbols = (
             request.symbols
             if request.symbols is not None
-            else market_data_service.get_all_ticker_symbols(db)
+            else ticker_service.get_all_ticker_symbols(db)
         )
         result = coverage_service.track_symbols(db, symbols, request.start_date)
 

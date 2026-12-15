@@ -367,7 +367,7 @@ def test_list_events_auto_syncs_fx(
     )
     db_session.commit()
 
-    with patch("asistrader.services.fx_service.fetch_from_yfinance") as mock_fetch:
+    with patch("asistrader.market_data.yahoo_sync.fx.fetch_from_yfinance") as mock_fetch:
         mock_fetch.return_value = pd.DataFrame(
             {
                 "Open": [1.10], "High": [1.10], "Low": [1.10],
@@ -420,7 +420,7 @@ def test_list_events_tolerates_fx_sync_failure(
     )
     db_session.commit()
 
-    with patch("asistrader.services.fx_service.fetch_from_yfinance") as mock_fetch:
+    with patch("asistrader.market_data.yahoo_sync.fx.fetch_from_yfinance") as mock_fetch:
         mock_fetch.side_effect = Exception("yfinance is down")
 
         response = client.get("/api/fund/events", headers=auth_headers)

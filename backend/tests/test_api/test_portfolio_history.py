@@ -214,7 +214,7 @@ class TestValuation:
         ):
             assert summary[key] == pytest.approx(last[key]), key
 
-    @patch("asistrader.services.fx_service.fetch_from_yfinance")
+    @patch("asistrader.market_data.yahoo_sync.fx.fetch_from_yfinance")
     def test_missing_fx_rates_are_synced_on_read(
         self, mock_fx_fetch: MagicMock, client: TestClient, db_session: Session
     ) -> None:

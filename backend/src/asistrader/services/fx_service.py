@@ -1,7 +1,7 @@
 """FX rate service.
 
-Conversions on top of the market-data port's FX capability, plus the Yahoo
-mode's request-driven FX sync.
+Conversions on top of the market-data port's FX capability, and tracking the
+currencies a user needs.
 
 Rates are daily, against USD as the anchor. Conversion between any two
 currencies triangulates through USD:
@@ -13,8 +13,8 @@ A caller converting many amounts should ask the port for one rate table
 covering them all; `get_rate_to_usd` and `convert` here are for a single
 day. Rates come to be stored by tracking currencies through the port's
 Coverage capability (`ensure_rates_for`); in Yahoo mode that runs
-`sync_fx_*` here, which consults yfinance only when it detects a gap.
-Mirrors the gap-fill pattern used by `market_data_service.sync_ticker`.
+`market_data.yahoo_sync.fx`, which consults yfinance only when it detects a
+gap.
 """
 
 from datetime import date, timedelta
@@ -31,17 +31,7 @@ from asistrader.market_data.fx import (  # noqa: F401
     FxRateUnavailable,
 )
 from asistrader.market_data.fx import normalize_currency as _normalize_currency
-
-# Yahoo mode's sync (run only by the Yahoo Coverage adapter) writes the Yahoo
-# FX adapter's table. It moves into that adapter with the rest of the sync
-# (#33).
-from asistrader.market_data.fx import yahoo as yahoo_fx
-from asistrader.services import coverage_service, finished_bars
-from asistrader.services.market_data_service import (
-    fetch_from_yfinance,
-    get_last_trading_day,
-    get_next_trading_day,
-)
+from asistrader.services import coverage_service
 
 
 # ── Reads ──
@@ -106,85 +96,7 @@ class RateTable:
         return self.rate_to_usd(from_ccy, day) / self.rate_to_usd(to_ccy, day)
 
 
-# ── Writes / sync ──
-
-
-def _yf_pair_symbol(currency: str) -> str:
-    """yfinance symbol for the currency-vs-USD pair (e.g., 'EUR' → 'EURUSD=X')."""
-    return f"{currency}USD=X"
-
-
-def _fetch_pair_from_yfinance(
-    db: Session, currency: str, start_date: date, end_date: date
-) -> int:
-    """Fetch the `<currency>USD=X` series from yfinance and upsert into fx_rates."""
-    df = fetch_from_yfinance(_yf_pair_symbol(currency), start_date, end_date)
-    return yahoo_fx.store_pair(db, currency, df)
-
-
-def sync_fx_pair(db: Session, currency: str, start_date: date) -> dict:
-    """Gap-fill mirror of `market_data_service.sync_ticker` for one currency.
-
-    USD is a no-op (the anchor — rate always 1.0). Sub-unit currencies (e.g.
-    'GBp') are normalized to their parent — we sync 'GBP' once and let
-    `get_rate_to_usd` apply the divisor at lookup time. Like tickers, only
-    finished daily bars are stored (`finished_bars`): fetches end yesterday
-    in UTC.
-    """
-    canonical, _ = _normalize_currency(currency)
-    if canonical == "USD":
-        return {"fetched": 0, "skipped": True}
-
-    today = finished_bars.today()
-    end = finished_bars.last_finished_day()
-    last_trading_day = get_last_trading_day(today)
-    earliest, latest = yahoo_fx.stored_bounds(db, canonical)
-    fetched = 0
-
-    if earliest is None or latest is None:
-        fetched = _fetch_pair_from_yfinance(db, canonical, start_date, end)
-    else:
-        first_expected_trading_day = get_next_trading_day(start_date)
-        if earliest > first_expected_trading_day:
-            backward_end = earliest - timedelta(days=1)
-            fetched += _fetch_pair_from_yfinance(db, canonical, start_date, backward_end)
-
-        if latest < last_trading_day:
-            forward_start = latest + timedelta(days=1)
-            fetched += _fetch_pair_from_yfinance(db, canonical, forward_start, end)
-
-    return {"fetched": fetched, "skipped": fetched == 0}
-
-
-def sync_fx_all(
-    db: Session, currencies: list[str], start_date: date
-) -> dict:
-    """Run `sync_fx_pair` per currency. Mirrors `market_data_service.sync_all`."""
-    results: dict[str, int] = {}
-    errors: dict[str, str] = {}
-    skipped: list[str] = []
-    total_rows = 0
-
-    for currency in currencies:
-        if currency == "USD":
-            skipped.append(currency)
-            continue
-        try:
-            result = sync_fx_pair(db, currency, start_date)
-            results[currency] = result["fetched"]
-            total_rows += result["fetched"]
-            if result["skipped"]:
-                skipped.append(currency)
-        except Exception as exc:
-            errors[currency] = str(exc)
-            results[currency] = 0
-
-    return {
-        "results": results,
-        "total_rows": total_rows,
-        "skipped": skipped,
-        "errors": errors,
-    }
+# ── Tracking ──
 
 
 def ensure_rates_for(

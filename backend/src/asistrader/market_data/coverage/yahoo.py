@@ -15,12 +15,11 @@ Bars, Splits and FX adapters read:
   * each requested currency, and each tracked instrument's currency, gets
     the gaps in its `<CCY>USD=X` rates fetched.
 
-Only finished daily bars are stored (`services.finished_bars`). Gap detection
-makes tracking data that is already current a few bounds queries.
+Only finished daily bars are stored (`yahoo_sync.finished_bars`). Gap
+detection makes tracking data that is already current a few bounds queries.
 
-The sync itself still lives in `services.market_data_service`,
-`services.benchmark_service` and `services.fx_service`; this adapter is the
-only caller of their sync paths. Moving that code in here is ticket #33.
+The sync itself lives in `market_data.yahoo_sync` (`tickers`, `benchmarks`,
+`fx`), shared with Yahoo mode's maintenance operations.
 """
 
 import logging
@@ -74,17 +73,18 @@ class YahooCoverage(Coverage):
             currencies={c: self._track_currency(c, since) for c in involved},
         )
 
-    # The sync services import the market-data port, which imports this
-    # module: import them when tracking, not when this module loads.
+    # The sync modules import services (Instrument facts, benchmarks) that
+    # import the market-data port, which imports this module: import them
+    # when tracking, not when this module loads.
 
     def _track_instrument(self, symbol: str, since: date) -> TrackStatus:
-        from asistrader.services import market_data_service
+        from asistrader.market_data.yahoo_sync import tickers
 
         db = self._session
         try:
-            ticker = market_data_service.ensure_ticker_exists(db, symbol)
-            market_data_service.backfill_ticker_metadata(db, ticker)
-            result = market_data_service.sync_ticker(db, symbol, since)
+            ticker = tickers.ensure_ticker_exists(db, symbol)
+            tickers.backfill_ticker_metadata(db, ticker)
+            result = tickers.sync_ticker(db, symbol, since)
         except Exception as e:
             return _failure(e)
         return TrackStatus(stored=result["fetched"])
@@ -92,10 +92,10 @@ class YahooCoverage(Coverage):
     def _repair_history(self, symbols: list[str]) -> None:
         """Best effort: a ticker whose repair fails stays unrepaired and is
         tried again the next time it is tracked."""
-        from asistrader.services import market_data_service
+        from asistrader.market_data.yahoo_sync import tickers
 
         try:
-            result = market_data_service.repair_ticker_history(self._session, symbols)
+            result = tickers.repair_ticker_history(self._session, symbols)
         except Exception:
             logger.warning("History repair failed for %s", symbols, exc_info=True)
             return
@@ -103,19 +103,19 @@ class YahooCoverage(Coverage):
             logger.warning("History repair failed for %s: %s", symbol, reason)
 
     def _track_index(self, symbol: str, since: date) -> TrackStatus:
-        from asistrader.services import benchmark_service
+        from asistrader.market_data.yahoo_sync import benchmarks
 
         try:
-            result = benchmark_service.sync_benchmark(self._session, symbol, since)
+            result = benchmarks.sync_benchmark(self._session, symbol, since)
         except Exception as e:
             return _failure(e)
         return TrackStatus(stored=result["fetched"])
 
     def _track_currency(self, currency: str, since: date) -> TrackStatus:
-        from asistrader.services import fx_service
+        from asistrader.market_data.yahoo_sync import fx
 
         try:
-            result = fx_service.sync_fx_pair(self._session, currency, since)
+            result = fx.sync_fx_pair(self._session, currency, since)
         except Exception as e:
             return _failure(e)
         return TrackStatus(stored=result["fetched"])

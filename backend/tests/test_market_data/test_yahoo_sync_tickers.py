@@ -1,4 +1,4 @@
-"""Tests for the market data service."""
+"""Yahoo mode's instrument sync (`market_data.yahoo_sync.tickers`)."""
 
 from datetime import date
 from unittest.mock import MagicMock, patch
@@ -6,13 +6,14 @@ from unittest.mock import MagicMock, patch
 import pandas as pd
 from sqlalchemy.orm import Session
 
+from asistrader.market_data.yahoo_sync import tickers as ticker_sync
 from asistrader.models.db import MarketData, Ticker
-from asistrader.services import market_data_service
+from asistrader.services import ticker_service
 
 
 def test_get_market_data_empty(db_session: Session, sample_ticker: Ticker) -> None:
     """Test getting market data when none exists."""
-    data = market_data_service.get_market_data(db_session, sample_ticker.symbol)
+    data = ticker_sync.get_market_data(db_session, sample_ticker.symbol)
     assert data == []
 
 
@@ -20,7 +21,7 @@ def test_get_market_data_with_data(
     db_session: Session, sample_ticker: Ticker, sample_market_data: list[MarketData]
 ) -> None:
     """Test getting market data with existing data."""
-    data = market_data_service.get_market_data(db_session, sample_ticker.symbol)
+    data = ticker_sync.get_market_data(db_session, sample_ticker.symbol)
     assert len(data) == 3
     assert data[0].date == date(2024, 1, 2)
     assert data[1].date == date(2024, 1, 3)
@@ -31,7 +32,7 @@ def test_get_market_data_with_date_filter(
     db_session: Session, sample_ticker: Ticker, sample_market_data: list[MarketData]
 ) -> None:
     """Test getting market data with date filters."""
-    data = market_data_service.get_market_data(
+    data = ticker_sync.get_market_data(
         db_session, sample_ticker.symbol, start_date=date(2024, 1, 3), end_date=date(2024, 1, 3)
     )
     assert len(data) == 1
@@ -42,7 +43,7 @@ def test_get_market_data_start_date_only(
     db_session: Session, sample_ticker: Ticker, sample_market_data: list[MarketData]
 ) -> None:
     """Test getting market data with only start date filter."""
-    data = market_data_service.get_market_data(
+    data = ticker_sync.get_market_data(
         db_session, sample_ticker.symbol, start_date=date(2024, 1, 3)
     )
     assert len(data) == 2
@@ -52,7 +53,7 @@ def test_get_market_data_start_date_only(
 
 def test_get_data_bounds_empty(db_session: Session, sample_ticker: Ticker) -> None:
     """Test getting data bounds when no data exists."""
-    earliest, latest = market_data_service.get_data_bounds(db_session, sample_ticker.symbol)
+    earliest, latest = ticker_sync.get_data_bounds(db_session, sample_ticker.symbol)
     assert earliest is None
     assert latest is None
 
@@ -61,14 +62,14 @@ def test_get_data_bounds_with_data(
     db_session: Session, sample_ticker: Ticker, sample_market_data: list[MarketData]
 ) -> None:
     """Test getting data bounds with existing data."""
-    earliest, latest = market_data_service.get_data_bounds(db_session, sample_ticker.symbol)
+    earliest, latest = ticker_sync.get_data_bounds(db_session, sample_ticker.symbol)
     assert earliest == date(2024, 1, 2)
     assert latest == date(2024, 1, 4)
 
 
 def test_ensure_ticker_exists_creates_new(db_session: Session) -> None:
     """Test that ensure_ticker_exists creates a new ticker if needed."""
-    ticker = market_data_service.ensure_ticker_exists(db_session, "NEW")
+    ticker = ticker_sync.ensure_ticker_exists(db_session, "NEW")
     assert ticker.symbol == "NEW"
 
     # Verify it was persisted
@@ -80,7 +81,7 @@ def test_ensure_ticker_exists_returns_existing(
     db_session: Session, sample_ticker: Ticker
 ) -> None:
     """Test that ensure_ticker_exists returns existing ticker."""
-    ticker = market_data_service.ensure_ticker_exists(db_session, sample_ticker.symbol)
+    ticker = ticker_sync.ensure_ticker_exists(db_session, sample_ticker.symbol)
     assert ticker.symbol == sample_ticker.symbol
     assert ticker.name == sample_ticker.name
 
@@ -94,13 +95,13 @@ def test_get_all_ticker_symbols(
     db_session.add(ticker2)
     db_session.commit()
 
-    symbols = market_data_service.get_all_ticker_symbols(db_session)
+    symbols = ticker_service.get_all_ticker_symbols(db_session)
     assert len(symbols) == 2
     assert "ASML" in symbols
     assert "NVDA" in symbols
 
 
-@patch("asistrader.services.market_data_service.fetch_from_yfinance")
+@patch("asistrader.market_data.yahoo_sync.tickers.fetch_from_yfinance")
 def test_fetch_and_store(
     mock_fetch: MagicMock, db_session: Session, sample_ticker: Ticker
 ) -> None:
@@ -118,18 +119,18 @@ def test_fetch_and_store(
     )
     mock_fetch.return_value = mock_df
 
-    count = market_data_service.fetch_and_store(
+    count = ticker_sync.fetch_and_store(
         db_session, sample_ticker.symbol, date(2024, 1, 5), date(2024, 1, 6)
     )
 
     assert count == 2
 
     # Verify data was stored
-    data = market_data_service.get_market_data(db_session, sample_ticker.symbol)
+    data = ticker_sync.get_market_data(db_session, sample_ticker.symbol)
     assert len(data) == 2
 
 
-@patch("asistrader.services.market_data_service.fetch_from_yfinance")
+@patch("asistrader.market_data.yahoo_sync.tickers.fetch_from_yfinance")
 def test_fetch_and_store_creates_ticker(mock_fetch: MagicMock, db_session: Session) -> None:
     """Test that fetch_and_store creates ticker if it doesn't exist."""
     mock_df = pd.DataFrame(
@@ -144,7 +145,7 @@ def test_fetch_and_store_creates_ticker(mock_fetch: MagicMock, db_session: Sessi
     )
     mock_fetch.return_value = mock_df
 
-    count = market_data_service.fetch_and_store(
+    count = ticker_sync.fetch_and_store(
         db_session, "NEWTICKER", date(2024, 1, 5), date(2024, 1, 5)
     )
 
@@ -155,7 +156,7 @@ def test_fetch_and_store_creates_ticker(mock_fetch: MagicMock, db_session: Sessi
     assert ticker is not None
 
 
-@patch("asistrader.services.market_data_service.fetch_from_yfinance")
+@patch("asistrader.market_data.yahoo_sync.tickers.fetch_from_yfinance")
 def test_bulk_fetch(mock_fetch: MagicMock, db_session: Session) -> None:
     """Test bulk fetching market data."""
     # Create tickers
@@ -176,7 +177,7 @@ def test_bulk_fetch(mock_fetch: MagicMock, db_session: Session) -> None:
     )
     mock_fetch.return_value = mock_df
 
-    result = market_data_service.bulk_fetch(
+    result = ticker_sync.bulk_fetch(
         db_session, date(2024, 1, 5), date(2024, 1, 5)
     )
 
@@ -186,7 +187,7 @@ def test_bulk_fetch(mock_fetch: MagicMock, db_session: Session) -> None:
     assert result["errors"] == {}
 
 
-@patch("asistrader.services.market_data_service.fetch_from_yfinance")
+@patch("asistrader.market_data.yahoo_sync.tickers.fetch_from_yfinance")
 def test_bulk_fetch_with_error(mock_fetch: MagicMock, db_session: Session) -> None:
     """Test bulk fetching handles errors gracefully."""
     ticker = Ticker(symbol="ASML")
@@ -195,7 +196,7 @@ def test_bulk_fetch_with_error(mock_fetch: MagicMock, db_session: Session) -> No
 
     mock_fetch.side_effect = Exception("API error")
 
-    result = market_data_service.bulk_fetch(
+    result = ticker_sync.bulk_fetch(
         db_session, date(2024, 1, 5), date(2024, 1, 5)
     )
 
@@ -205,7 +206,7 @@ def test_bulk_fetch_with_error(mock_fetch: MagicMock, db_session: Session) -> No
     assert "API error" in result["errors"]["ASML"]
 
 
-@patch("asistrader.services.market_data_service.fetch_from_yfinance")
+@patch("asistrader.market_data.yahoo_sync.tickers.fetch_from_yfinance")
 def test_extend_series_forward(
     mock_fetch: MagicMock, db_session: Session, sample_ticker: Ticker, sample_market_data: list[MarketData]
 ) -> None:
@@ -216,7 +217,7 @@ def test_extend_series_forward(
         index=days,
     )
 
-    count = market_data_service.extend_series(
+    count = ticker_sync.extend_series(
         db_session, sample_ticker.symbol, "forward", date(2024, 1, 10)
     )
 
@@ -224,14 +225,14 @@ def test_extend_series_forward(
     mock_fetch.assert_called_once_with(sample_ticker.symbol, date(2024, 1, 5), date(2024, 1, 10))
 
 
-@patch("asistrader.services.market_data_service.fetch_and_store")
+@patch("asistrader.market_data.yahoo_sync.tickers.fetch_and_store")
 def test_extend_series_backward(
     mock_fetch_store: MagicMock, db_session: Session, sample_ticker: Ticker, sample_market_data: list[MarketData]
 ) -> None:
     """Test extending series backward."""
     mock_fetch_store.return_value = 5
 
-    count = market_data_service.extend_series(
+    count = ticker_sync.extend_series(
         db_session, sample_ticker.symbol, "backward", date(2023, 12, 1)
     )
 
@@ -244,13 +245,13 @@ def test_extend_series_no_extension_needed(
 ) -> None:
     """Test that extend_series returns 0 when no extension needed."""
     # Forward extend to a date before latest
-    count = market_data_service.extend_series(
+    count = ticker_sync.extend_series(
         db_session, sample_ticker.symbol, "forward", date(2024, 1, 2)
     )
     assert count == 0
 
     # Backward extend to a date after earliest
-    count = market_data_service.extend_series(
+    count = ticker_sync.extend_series(
         db_session, sample_ticker.symbol, "backward", date(2024, 1, 5)
     )
     assert count == 0
@@ -259,7 +260,7 @@ def test_extend_series_no_extension_needed(
 # ── Auto-adjust disabled + force refresh ──
 
 
-@patch("asistrader.services.market_data_service.yf.Ticker")
+@patch("asistrader.market_data.yahoo_sync.history.yf.Ticker")
 def test_fetch_passes_auto_adjust_false(
     mock_ticker_cls: MagicMock, sample_ticker: Ticker
 ) -> None:
@@ -269,7 +270,7 @@ def test_fetch_passes_auto_adjust_false(
     mock_ticker.history.return_value = pd.DataFrame()
     mock_ticker_cls.return_value = mock_ticker
 
-    market_data_service.fetch_from_yfinance(
+    ticker_sync.fetch_from_yfinance(
         sample_ticker.symbol, date(2024, 1, 1), date(2024, 1, 5)
     )
 
@@ -278,7 +279,7 @@ def test_fetch_passes_auto_adjust_false(
     assert call_kwargs.get("auto_adjust") is False
 
 
-@patch("asistrader.services.market_data_service.fetch_from_yfinance")
+@patch("asistrader.market_data.yahoo_sync.tickers.fetch_from_yfinance")
 def test_force_refresh_wipes_and_refetches(
     mock_fetch: MagicMock,
     db_session: Session,
@@ -306,7 +307,7 @@ def test_force_refresh_wipes_and_refetches(
     )
     mock_fetch.return_value = new_df
 
-    result = market_data_service.sync_ticker(
+    result = ticker_sync.sync_ticker(
         db_session,
         sample_ticker.symbol,
         date(2024, 1, 1),
@@ -325,7 +326,7 @@ def test_force_refresh_wipes_and_refetches(
     assert result["fetched"] == 1
 
 
-@patch("asistrader.services.market_data_service.fetch_from_yfinance")
+@patch("asistrader.market_data.yahoo_sync.tickers.fetch_from_yfinance")
 def test_default_sync_does_not_wipe(
     mock_fetch: MagicMock,
     db_session: Session,
@@ -335,7 +336,7 @@ def test_default_sync_does_not_wipe(
     """Without force_refresh, gap-detect leaves existing rows untouched."""
     mock_fetch.return_value = pd.DataFrame()
 
-    market_data_service.sync_ticker(
+    ticker_sync.sync_ticker(
         db_session, sample_ticker.symbol, date(2024, 1, 1)
     )
 
@@ -372,7 +373,7 @@ def _multi_history_frame(symbols_to_prices: dict[str, list[float]]) -> pd.DataFr
     return pd.DataFrame(rows, columns=cols, index=dates)
 
 
-@patch("asistrader.services.market_data_service.yf.download")
+@patch("asistrader.market_data.yahoo_sync.history.yf.download")
 def test_bulk_fetch_uses_one_call_for_multiple_symbols(
     mock_download: MagicMock, db_session: Session
 ) -> None:
@@ -381,7 +382,7 @@ def test_bulk_fetch_uses_one_call_for_multiple_symbols(
         {"AAA": [100.0, 101.0], "BBB": [50.0, 51.0]}
     )
 
-    counts = market_data_service.bulk_fetch_and_store(
+    counts = ticker_sync.bulk_fetch_and_store(
         db_session, ["AAA", "BBB"], date(2024, 1, 2), date(2024, 1, 3)
     )
 
@@ -390,7 +391,7 @@ def test_bulk_fetch_uses_one_call_for_multiple_symbols(
     assert counts["BBB"] == 2
 
 
-@patch("asistrader.services.market_data_service.yf.download")
+@patch("asistrader.market_data.yahoo_sync.history.yf.download")
 def test_bulk_fetch_of_one_symbol_reads_the_multiindex_frame_yfinance_returns(
     mock_download: MagicMock, db_session: Session
 ) -> None:
@@ -398,7 +399,7 @@ def test_bulk_fetch_of_one_symbol_reads_the_multiindex_frame_yfinance_returns(
     symbol; storage gets the flat sub-frame, not the MultiIndex one."""
     mock_download.return_value = _multi_history_frame({"AAA": [100.0, 101.0]})
 
-    counts = market_data_service.bulk_fetch_and_store(
+    counts = ticker_sync.bulk_fetch_and_store(
         db_session, ["AAA"], date(2024, 1, 2), date(2024, 1, 3)
     )
 
@@ -412,13 +413,13 @@ def test_bulk_fetch_of_one_symbol_reads_the_multiindex_frame_yfinance_returns(
     assert closes == [100.0, 101.0]
 
 
-@patch("asistrader.services.market_data_service.yf.download")
+@patch("asistrader.market_data.yahoo_sync.history.yf.download")
 def test_bulk_fetch_of_one_symbol_still_accepts_a_flat_frame(
     mock_download: MagicMock, db_session: Session
 ) -> None:
     mock_download.return_value = _multi_history_frame({"AAA": [100.0, 101.0]})["AAA"]
 
-    fetched = market_data_service.fetch_bulk_from_yfinance(
+    fetched = ticker_sync.fetch_bulk_from_yfinance(
         ["AAA"], date(2024, 1, 2), date(2024, 1, 3)
     )
 
@@ -426,8 +427,8 @@ def test_bulk_fetch_of_one_symbol_still_accepts_a_flat_frame(
     assert list(fetched["AAA"]["Close"]) == [100.0, 101.0]
 
 
-@patch("asistrader.services.market_data_service.time.sleep")
-@patch("asistrader.services.market_data_service.yf.download")
+@patch("asistrader.market_data.yahoo_sync.tickers.time.sleep")
+@patch("asistrader.market_data.yahoo_sync.history.yf.download")
 def test_bulk_fetch_chunks_with_cooldown(
     mock_download: MagicMock,
     mock_sleep: MagicMock,
@@ -441,7 +442,7 @@ def test_bulk_fetch_chunks_with_cooldown(
 
     mock_download.side_effect = fake_download
 
-    market_data_service.bulk_fetch_and_store(
+    ticker_sync.bulk_fetch_and_store(
         db_session,
         symbols,
         date(2024, 1, 2),
@@ -458,7 +459,7 @@ def test_bulk_fetch_chunks_with_cooldown(
         assert call.args[0] == 2.0
 
 
-@patch("asistrader.services.market_data_service.bulk_fetch_and_store")
+@patch("asistrader.market_data.yahoo_sync.tickers.bulk_fetch_and_store")
 def test_sync_all_force_refresh_routes_through_bulk(
     mock_bulk: MagicMock,
     db_session: Session,
@@ -469,7 +470,7 @@ def test_sync_all_force_refresh_routes_through_bulk(
     NOT the per-ticker sync_ticker loop."""
     mock_bulk.return_value = {sample_ticker.symbol: 5}
 
-    market_data_service.sync_all(
+    ticker_sync.sync_all(
         db_session,
         date(2024, 1, 1),
         symbols=[sample_ticker.symbol],
