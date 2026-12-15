@@ -121,6 +121,14 @@ def delete_after(db: Session, end: date) -> int:
     return db.query(FxRateRow).filter(FxRateRow.date > end).delete(synchronize_session=False)
 
 
+def first_dates(db: Session) -> dict[str, date]:
+    """The first stored day of every currency with rates."""
+    rows = db.execute(
+        select(FxRateRow.currency, func.min(FxRateRow.date)).group_by(FxRateRow.currency)
+    ).all()
+    return {currency: first for currency, first in rows}
+
+
 def stored_since(db: Session, start: date) -> dict[str, date]:
     """Earliest stored day of every currency with a rate on or after `start`."""
     rows = db.execute(

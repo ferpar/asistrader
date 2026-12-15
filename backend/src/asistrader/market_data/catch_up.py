@@ -38,15 +38,16 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone
 
-from sqlalchemy import func, select, update
+from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from asistrader import market_data
 from asistrader.db.database import SessionLocal
 from asistrader.market_data.config import MarketDataConfig
-from asistrader.models.db import Benchmark, FxRate, MarketDataState, Ticker
-from asistrader.services import finished_bars
+from asistrader.market_data.fx import yahoo as yahoo_fx
+from asistrader.market_data.yahoo_sync import finished_bars
+from asistrader.models.db import Benchmark, MarketDataState, Ticker
 
 logger = logging.getLogger(__name__)
 
@@ -229,10 +230,8 @@ def catch_up_items(db: Session) -> list[Item]:
     bounds = market_data.bars(db).get_bounds(symbols) if symbols else {}
     fallback = finished_bars.today() - timedelta(days=DEFAULT_LOOKBACK_DAYS)
     items = [Item("symbol", s, bounds[s.upper()].earliest or fallback) for s in symbols]
-    first_rates = db.execute(
-        select(FxRate.currency, func.min(FxRate.date)).group_by(FxRate.currency)
-    ).all()
-    items += [Item("currency", c, since) for c, since in sorted(first_rates)]
+    first_rates = yahoo_fx.first_dates(db)
+    items += [Item("currency", c, since) for c, since in sorted(first_rates.items())]
     return items
 
 

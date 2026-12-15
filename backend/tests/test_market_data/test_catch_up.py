@@ -35,8 +35,9 @@ from asistrader.models.db import (
     TickerSplit,
     User,
 )
-from asistrader.services import catch_up_service, finished_bars
-from asistrader.services.catch_up_service import Item, on_app_startup, on_startup, run_catch_up
+from asistrader.market_data import catch_up as catch_up_service
+from asistrader.market_data.yahoo_sync import finished_bars
+from asistrader.market_data.catch_up import Item, on_app_startup, on_startup, run_catch_up
 from tests.conftest import TestingSessionLocal
 
 

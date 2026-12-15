@@ -806,7 +806,7 @@ class MarketDataState(Base):
     to Yahoo mode owes AsisTrader's market-data tables (ADR 0005).
 
     One row (id 1), written at startup and by the catch-up
-    (`services.catch_up_service`). No row means the app hasn't started since
+    (`market_data.catch_up`). No row means the app hasn't started since
     this was recorded, which owes no catch-up.
     """
 
