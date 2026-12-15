@@ -20,7 +20,8 @@ class FakeCoverage(Coverage):
     Tracking copies what the market has from `since` onwards into `bars`,
     `instruments` and `fx`: the fakes it was given, so a test can read what
     was tracked through the other ports, or its own. `fail` makes one Symbol
-    or currency unreachable; `calls` records every `track` call.
+    or currency unreachable, `throttle` makes the source rate-limit its next
+    tracking(s); `calls` records every `track` call.
     """
 
     def __init__(
@@ -37,6 +38,7 @@ class FakeCoverage(Coverage):
         self._market_bars: dict[str, dict[date, Bar]] = {}
         self._market_rates: dict[str, dict[date, float]] = {}
         self._failures: dict[str, str] = {}
+        self._throttles: dict[str, int] = {}
         # Rates copied into `fx` so far (FakeFx can't be read without
         # recording a call).
         self._copied_rates: dict[str, set[date]] = {}
@@ -69,6 +71,18 @@ class FakeCoverage(Coverage):
         self._failures[key] = reason
         self._failures[key.upper()] = reason
 
+    def throttle(self, key: str, times: int = 1) -> None:
+        """Make the next `times` trackings of a Symbol (any case) or a
+        currency report it throttled, as a rate-limiting source would."""
+        self._throttles[key.upper()] = times
+
+    def _throttled(self, key: str) -> TrackStatus | None:
+        left = self._throttles.get(key.upper(), 0)
+        if left <= 0:
+            return None
+        self._throttles[key.upper()] = left - 1
+        return TrackStatus(error="Too Many Requests: rate limited", throttled=True)
+
     # ── The port ──
 
     def track(
@@ -91,6 +105,8 @@ class FakeCoverage(Coverage):
         )
 
     def _track_symbol(self, symbol: str, since: date) -> TrackStatus:
+        if (throttled := self._throttled(symbol)) is not None:
+            return throttled
         if symbol in self._failures:
             return TrackStatus(error=self._failures[symbol])
         facts = self._facts.get(symbol)
@@ -110,6 +126,8 @@ class FakeCoverage(Coverage):
         return TrackStatus(stored=len(new))
 
     def _track_currency(self, currency: str, since: date) -> TrackStatus:
+        if (throttled := self._throttled(currency)) is not None:
+            return throttled
         if currency in self._failures:
             return TrackStatus(error=self._failures[currency])
         canonical, _ = normalize_currency(currency)

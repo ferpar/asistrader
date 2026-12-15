@@ -19,10 +19,17 @@ class TrackStatus:
     when the data was already there, or when the adapter doesn't store data
     itself. `error` says why the Symbol or currency couldn't be brought up to
     date (e.g. the source was unreachable); None when it was.
+
+    `throttled` says the source refused because it is rate-limiting this
+    client (e.g. Yahoo's "Too Many Requests", an HTTP 429): an error that
+    isn't about this Symbol or currency and goes away by waiting, so a
+    caller tracking many should back off rather than carry on. A throttled
+    status always has an `error` too.
     """
 
     stored: int = 0
     error: str | None = None
+    throttled: bool = False
 
     @property
     def ok(self) -> bool:
@@ -52,6 +59,11 @@ class CoverageReport:
             if status.error is not None
         }
 
+    @property
+    def throttled(self) -> bool:
+        """Whether the source throttled any Symbol or currency."""
+        return any(s.throttled for s in (*self.symbols.values(), *self.currencies.values()))
+
 
 class Coverage(Protocol):
     """The Coverage capability of the market-data port: which data exists.
@@ -75,7 +87,8 @@ class Coverage(Protocol):
         Symbols are matched case-insensitively; an index Instrument (a
         benchmark) is just another Symbol. A Symbol or currency the source
         can't bring up to date is reported in its `TrackStatus`, never raised,
-        and doesn't stop the others. A Symbol the source doesn't know is
-        tracked with nothing stored.
+        and doesn't stop the others. Once the source throttles, though, an
+        adapter may report the rest throttled without trying them. A Symbol
+        the source doesn't know is tracked with nothing stored.
         """
         ...
