@@ -1,11 +1,13 @@
 """Market data API endpoints.
 
 Reads go through the market-data port (`market_data.get_bars`) and the Sync
-button tracks through its Coverage capability. Fetch, extend and
-force-refresh are Yahoo-mode maintenance operations: they call the Yahoo
-adapter's sync (`market_data.yahoo_sync.tickers`) explicitly.
+button tracks through its Coverage capability. `GET /catch-up` reports the
+catch-up owed after switching back to Yahoo mode (`market_data.catch_up`).
+Fetch, extend and force-refresh are Yahoo-mode maintenance operations: they
+call the Yahoo adapter's sync (`market_data.yahoo_sync.tickers`) explicitly.
 """
 
+from dataclasses import asdict
 from datetime import date
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -15,7 +17,7 @@ from sqlalchemy.orm import Session
 from asistrader import market_data
 from asistrader.auth.dependencies import get_current_user
 from asistrader.db.database import get_db
-from asistrader.market_data import Bars
+from asistrader.market_data import Bars, catch_up
 from asistrader.models.schemas import (
     BulkExtendRequest,
     BulkExtendResponse,
@@ -25,6 +27,7 @@ from asistrader.models.schemas import (
     BulkMarketDataResponse,
     ExtendMarketDataRequest,
     FetchMarketDataRequest,
+    MarketDataCatchUpResponse,
     MarketDataListResponse,
     MarketDataSchema,
     SyncRequest,
@@ -65,6 +68,16 @@ router = APIRouter(
     tags=["market-data"],
     dependencies=[Depends(get_current_user)],
 )
+
+
+# Before `/{symbol}`, which would otherwise take "catch-up" for a Symbol.
+@router.get("/catch-up", response_model=MarketDataCatchUpResponse)
+def get_catch_up_status(db: Session = Depends(get_db)) -> MarketDataCatchUpResponse:
+    """The Coverage adapter recorded at the last startup and the catch-up
+    owed after switching back to Yahoo mode: whether one is owed, how far it
+    got, its failures and last error, and any wait a rate-limiting source or
+    a pass with too many failures imposed."""
+    return MarketDataCatchUpResponse(**asdict(catch_up.status(db)))
 
 
 @router.get("/{symbol}", response_model=MarketDataListResponse)

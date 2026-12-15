@@ -720,6 +720,25 @@ class SyncResponse(BaseModel):
     fx: "FxSyncResponse | None" = None  # populated when ticker sync also refreshed FX
 
 
+class MarketDataCatchUpResponse(BaseModel):
+    """The recorded Coverage adapter and the market-data catch-up's state
+    (`market_data.catch_up.CatchUpStatus`); timestamps in UTC."""
+
+    coverage_adapter: str | None
+    recorded_at: datetime | None
+    owed: bool
+    requested_at: datetime | None
+    cursor: str | None
+    heartbeat_at: datetime | None
+    finished_at: datetime | None
+    failures: int
+    last_error: str | None
+    rate_limited_until: datetime | None
+    throttle_count: int
+    retry_at: datetime | None
+    attempts: int
+
+
 class BenchmarkSchema(BaseModel):
     """Schema for benchmark (non-tradable index) data."""
 

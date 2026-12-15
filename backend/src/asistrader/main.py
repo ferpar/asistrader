@@ -26,6 +26,7 @@ from asistrader.db.database import MAX_OVERFLOW, POOL_SIZE
 from asistrader.market_data.fx import FxUnavailableError
 from asistrader.market_data.instruments import InstrumentsUnavailableError
 from asistrader.memory import MemoryWatchMiddleware
+from asistrader.market_data import catch_up
 
 # ── Worker threadpool ──
 #
@@ -58,8 +59,13 @@ THREADPOOL_SIZE = _threadpool_size()
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     """Size the worker threadpool. The limiter is per-event-loop, so this has
-    to run inside the running loop rather than at import time."""
+    to run inside the running loop rather than at import time.
+
+    Then record which adapter serves Coverage, starting the one-off
+    market-data catch-up in the background when Coverage has just switched
+    back to Yahoo (`market_data.catch_up`, ADR 0005)."""
     anyio.to_thread.current_default_thread_limiter().total_tokens = THREADPOOL_SIZE
+    await anyio.to_thread.run_sync(catch_up.on_app_startup)
     yield
 
 
