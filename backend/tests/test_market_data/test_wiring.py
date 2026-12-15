@@ -221,7 +221,7 @@ def test_yahoo_coverage_is_bound_to_the_callers_session(db_session: Session) -> 
 
 
 def test_fake_coverage_keeps_its_state_across_sessions(db_session: Session) -> None:
-    built = build_wiring(MarketDataConfig(bars="fake", coverage="fake"))
+    built = build_wiring(MarketDataConfig(bars="fake", splits="fake", coverage="fake"))
 
     first = built.coverage(db_session)
     assert isinstance(first, FakeCoverage)
@@ -238,17 +238,43 @@ def test_the_port_serves_the_installed_coverage(db_session: Session) -> None:
         wiring.install(previous)
 
 
-# ── Coverage follows Bars (ADR 0005) ──
+# ── Coverage and Splits follow Bars (ADR 0005) ──
 
 
 @pytest.mark.parametrize(("bars", "coverage"), [("service", "yahoo"), ("yahoo", "service"), ("fake", "yahoo")])
 def test_startup_fails_when_coverage_does_not_follow_bars(bars: str, coverage: str) -> None:
     with pytest.raises(MismatchedAdaptersError) as raised:
-        MarketDataConfig(bars=bars, coverage=coverage).check()
+        MarketDataConfig(bars=bars, splits=bars, coverage=coverage).check()
 
     message = str(raised.value)
     assert f"MARKET_DATA_COVERAGE_ADAPTER={coverage!r} but MARKET_DATA_BARS_ADAPTER={bars!r}" in message
     assert "Coverage must follow Bars" in message
+    assert "MARKET_DATA_SPLITS_ADAPTER" not in message
+
+
+@pytest.mark.parametrize(("bars", "splits"), [("service", "yahoo"), ("yahoo", "service"), ("fake", "yahoo")])
+def test_startup_fails_when_splits_do_not_follow_bars(bars: str, splits: str) -> None:
+    with pytest.raises(MismatchedAdaptersError) as raised:
+        MarketDataConfig(bars=bars, splits=splits, coverage=bars).check()
+
+    message = str(raised.value)
+    assert f"MARKET_DATA_SPLITS_ADAPTER={splits!r} but MARKET_DATA_BARS_ADAPTER={bars!r}" in message
+    assert "Splits must follow Bars" in message
+    assert "MARKET_DATA_COVERAGE_ADAPTER" not in message
+
+
+def test_startup_reports_every_capability_that_does_not_follow_bars() -> None:
+    with pytest.raises(MismatchedAdaptersError) as raised:
+        MarketDataConfig(bars="service").check()
+
+    message = str(raised.value)
+    assert "Set MARKET_DATA_COVERAGE_ADAPTER='service'." in message
+    assert "Set MARKET_DATA_SPLITS_ADAPTER='service'." in message
+
+
+@pytest.mark.parametrize("adapter", ["yahoo", "service", "fake"])
+def test_bars_splits_and_coverage_on_one_adapter_start(adapter: str) -> None:
+    MarketDataConfig(bars=adapter, splits=adapter, coverage=adapter).check()
 
 
 def test_building_the_wiring_checks_that_coverage_follows_bars() -> None:
@@ -256,5 +282,10 @@ def test_building_the_wiring_checks_that_coverage_follows_bars() -> None:
         build_wiring(MarketDataConfig(bars="fake"))
 
 
+def test_building_the_wiring_checks_that_splits_follow_bars() -> None:
+    with pytest.raises(MismatchedAdaptersError):
+        build_wiring(MarketDataConfig(bars="fake", coverage="fake"))
+
+
 def test_other_capabilities_may_mix_adapters() -> None:
-    MarketDataConfig(quotes="fake", instruments="fake", fx="fake", splits="fake").check()
+    MarketDataConfig(quotes="fake", instruments="fake", fx="fake").check()

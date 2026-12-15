@@ -9,7 +9,7 @@ AsisTrader reads market data through a port shaped around what it needs, not aro
 ## Consequences
 
 - This amends ADR 0004's migration. AsisTrader's market-data tables are never dropped. In service mode nothing writes to them, and switching back to Yahoo mode runs a one-off catch-up sync, which restates history through the existing new-Split and dividend detection (ADR 0002).
-- While capabilities are mixed, Coverage must follow Bars, so an instrument is tracked wherever its data is read from.
+- While capabilities are mixed, Coverage must follow Bars, so an instrument is tracked wherever its data is read from. Splits must follow Bars too: a Portfolio applies Splits to raw closes, and Splits from the other data set may be stale or disagree with them after a restatement.
 - A contract test suite runs against every adapter (fake, Yahoo, service). It is the main guard against the two modes drifting apart.
 - Login sync, page-load sync and adding an instrument all go through `track`. With the Yahoo adapter that is today's gap sync; with the service adapter it is a cheap coverage request that skips instruments already known to be tracked. The frontend is the same in both modes.
 - Yahoo mode keeps its request-driven freshness; AsisTrader gets no scheduler. It does adopt the service's "finished bars only" rule, so an unfinished intraday bar is never stored.
