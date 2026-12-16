@@ -15,7 +15,7 @@ Every capability can also be `service` (the market-data service, ADR 0004),
 which needs its address and App key, checked at startup
 (`service_client.ServiceConfig`):
 
-    MARKET_DATA_URL=http://tickbase-api:8000
+    MARKET_DATA_URL=https://tickbase.example.com
     MARKET_DATA_APP_KEY=...
 
 Coverage and Splits must follow Bars (ADR 0005), and the app refuses to
