@@ -14,7 +14,7 @@ AsisTrader used to pull prices, Splits, FX rates and instrument facts from Yahoo
 
 ## Consequences
 
-- The service lives in its own repository and deploys as its own Coolify resource; AsisTrader depends on it and reaches it over Coolify's shared network, at an address given by configuration. Coolify cannot build one resource from another repository, so a single combined deploy was never an option.
+- The service lives in its own repository and deploys as its own Coolify resource. Coolify cannot build one resource from another repository, so a single combined deploy was never an option. AsisTrader reaches it over HTTPS at a public domain given by configuration, through Coolify's proxy, and every request carries the App's key; only a health check answers without one. A private route over Coolify's shared Docker network was tried first and dropped: container names there change on every deploy, every attached stack shares one DNS space (AsisTrader's `db` would be visible to the others), and apps hosted elsewhere couldn't reach it anyway.
 
 - AsisTrader's direct SQL reads of prices and FX (SL/TP detection, Portfolio valuation, Basket Index, IRR, FX conversion) go through a client, so the service needs bulk endpoints such as "closes for N symbols since a date" and "FX rate table for a range" rather than per-price calls.
 - AsisTrader's `tickers` table splits: market facts move to the service, and app-specific attributes stay.

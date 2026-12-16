@@ -10,7 +10,7 @@ types, and each port's error semantics, belong to the adapters.
 
 Configured from the environment, read once at startup:
 
-    MARKET_DATA_URL=http://tickbase-api:8000   # base URL, without /v1
+    MARKET_DATA_URL=https://tickbase.example.com   # base URL, without /v1
     MARKET_DATA_APP_KEY=<the App key Tickbase gave AsisTrader>
 
 Selecting `service` for a capability without both fails the app's start
