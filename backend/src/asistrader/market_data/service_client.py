@@ -41,6 +41,12 @@ APP_KEY_HEADER = "X-App-Key"
 CONNECT_TIMEOUT_SECONDS = 3.0
 READ_TIMEOUT_SECONDS = 30.0
 TIMEOUT = httpx.Timeout(READ_TIMEOUT_SECONDS, connect=CONNECT_TIMEOUT_SECONDS)
+# Quotes are fetched live for every Symbol asked, ~30 per Yahoo download, and
+# the first batch after Tickbase starts also looks up each Symbol's currency
+# (~9 s for 30). The frontend asks in chunks of 30 (`fetchPricesInChunks`), so
+# 60 s is headroom for a slow Yahoo, not for big batches.
+QUOTES_READ_TIMEOUT_SECONDS = 60.0
+QUOTES_TIMEOUT = httpx.Timeout(QUOTES_READ_TIMEOUT_SECONDS, connect=CONNECT_TIMEOUT_SECONDS)
 
 
 class ServiceNotConfiguredError(ValueError):
@@ -99,7 +105,7 @@ class ServiceClient:
 
     def post_quotes(self, symbols: Sequence[str]) -> dict[str, Any]:
         """`POST /v1/quotes`: {quotes: {SYM: {price, currency}}, errors: {SYM: {error}}}."""
-        return self._request("POST", "/quotes", json={"symbols": list(symbols)})
+        return self._request("POST", "/quotes", json={"symbols": list(symbols)}, timeout=QUOTES_TIMEOUT)
 
     def get_instruments(self, symbols: Sequence[str]) -> dict[str, Any]:
         """`GET /v1/instruments`: {instruments: {SYM: facts}, errors: {SYM: {error}}}."""

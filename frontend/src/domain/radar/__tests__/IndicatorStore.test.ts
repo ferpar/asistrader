@@ -124,4 +124,34 @@ describe('IndicatorStore', () => {
     expect(store.indicators$.get()[0].currentPrice).toBe(102)
     expect(store.livePrices$.get()).toEqual({})
   })
+
+  it('overlays live quotes chunk by chunk, keeping the chunks that arrived when one fails', async () => {
+    const repo = new FakeRepo()
+    const symbols = Array.from({ length: 65 }, (_, i) => `S${i}`)
+    const prices = new FakePriceProvider()
+    prices.prices = Object.fromEntries(symbols.map((s) => [s, 1]))
+    const inner = prices.fetchBatchPrices.bind(prices)
+    prices.fetchBatchPrices = async (chunk: string[]) => {
+      if (chunk.includes('S30')) throw new Error('timed out')
+      return inner(chunk)
+    }
+    const store = newStore(repo, prices)
+
+    await store.refreshLivePrices(symbols)
+
+    expect(prices.calls).toBe(2) // the third chunk threw before counting
+    expect(Object.keys(store.livePrices$.get())).toHaveLength(35)
+    expect(store.livePrices$.get().S30).toBeUndefined()
+  })
+
+  it('drops the overlay of symbols no longer in the universe', async () => {
+    const prices = new FakePriceProvider()
+    prices.prices = { AAA: 1, BBB: 2 }
+    const store = newStore(new FakeRepo(), prices)
+    await store.refreshLivePrices(['AAA', 'BBB'])
+
+    await store.refreshLivePrices(['AAA'])
+
+    expect(store.livePrices$.get()).toEqual({ AAA: 1 })
+  })
 })

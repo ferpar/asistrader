@@ -172,3 +172,60 @@ describe('LiveMetricsStore in-flight dedup', () => {
     expect(metricsStore.error$.get()).toBeNull()
   })
 })
+
+describe('LiveMetricsStore chunked fetching', () => {
+  const openTrades = (tickers: string[]) =>
+    tickers.map((ticker, i) => buildTrade({ id: i + 1, status: 'open', ticker }))
+  const tickers = (n: number) => Array.from({ length: n }, (_, i) => `T${String(i).padStart(3, '0')}`)
+
+  it('fetches a large set in chunks and merges every chunk', async () => {
+    const all = tickers(65)
+    const fetchBatchPrices = vi.fn(async (chunk: string[]) =>
+      Object.fromEntries(chunk.map((s) => [s, buildPriceData({ price: Decimal.from(1) })])),
+    )
+    const tradeStore = new TradeStore(createStubTradeRepository({ fetchTrades: async () => openTrades(all) }))
+    const metricsStore = new LiveMetricsStore(tradeStore, createStubPriceProvider({ fetchBatchPrices }))
+    await tradeStore.loadTrades()
+
+    await metricsStore.refreshPrices()
+
+    expect(fetchBatchPrices).toHaveBeenCalledTimes(3)
+    expect(Object.keys(metricsStore.prices$.get()).sort()).toEqual(all)
+    expect(metricsStore.error$.get()).toBeNull()
+  })
+
+  it('keeps the chunks that arrived when one fails, and reports the failure', async () => {
+    const all = tickers(65)
+    const fetchBatchPrices = vi.fn(async (chunk: string[]) => {
+      if (chunk.includes('T030')) throw new Error('market-data service timed out')
+      return Object.fromEntries(chunk.map((s) => [s, buildPriceData({ price: Decimal.from(1) })]))
+    })
+    const tradeStore = new TradeStore(createStubTradeRepository({ fetchTrades: async () => openTrades(all) }))
+    const metricsStore = new LiveMetricsStore(tradeStore, createStubPriceProvider({ fetchBatchPrices }))
+    await tradeStore.loadTrades()
+
+    await metricsStore.refreshPrices()
+
+    expect(Object.keys(metricsStore.prices$.get())).toHaveLength(35)
+    expect(metricsStore.prices$.get().T030).toBeUndefined()
+    expect(metricsStore.error$.get()).toBe('market-data service timed out')
+    expect(metricsStore.loading$.get()).toBe(false)
+  })
+
+  it('drops prices of symbols that are no longer active', async () => {
+    let trades = openTrades(['AAPL', 'MSFT'])
+    const fetchBatchPrices = vi.fn(async (chunk: string[]) =>
+      Object.fromEntries(chunk.map((s) => [s, buildPriceData({ price: Decimal.from(1) })])),
+    )
+    const tradeStore = new TradeStore(createStubTradeRepository({ fetchTrades: async () => trades }))
+    const metricsStore = new LiveMetricsStore(tradeStore, createStubPriceProvider({ fetchBatchPrices }))
+    await tradeStore.loadTrades()
+    await metricsStore.refreshPrices()
+
+    trades = openTrades(['AAPL'])
+    await tradeStore.loadTrades()
+    await metricsStore.refreshPrices()
+
+    expect(Object.keys(metricsStore.prices$.get())).toEqual(['AAPL'])
+  })
+})
