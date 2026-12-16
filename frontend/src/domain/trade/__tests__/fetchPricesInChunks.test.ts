@@ -44,6 +44,21 @@ describe('fetchPricesInChunks', () => {
     expect(peak).toBe(2)
   })
 
+  it('asks for one chunk at a time by default', async () => {
+    let inFlight = 0
+    let peak = 0
+    const fetchBatchPrices = async (chunk: string[]) => {
+      peak = Math.max(peak, ++inFlight)
+      await new Promise((r) => setTimeout(r, 1))
+      inFlight--
+      return priced(chunk)
+    }
+
+    await fetchPricesInChunks(createStubPriceProvider({ fetchBatchPrices }), symbols(100), () => {})
+
+    expect(peak).toBe(1)
+  })
+
   it('delivers the first chunk before the slow ones finish', async () => {
     const releases: (() => void)[] = []
     const fetchBatchPrices = (chunk: string[]) =>

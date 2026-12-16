@@ -8,10 +8,13 @@ import type { PriceData } from './types'
 export const PRICE_CHUNK_SIZE = 30
 
 /**
- * Requests in flight at once. Each chunk fans out into ~30 concurrent Yahoo
- * calls upstream, and Yahoo throttles beyond ~50-60, so keep this small.
+ * Requests in flight at once. One: the backend (Tickbase or the Yahoo
+ * adapter) runs one Yahoo download per chunk, and two at once slow each other
+ * down about threefold (measured in production: a chunk of 30 took ~3.5 s
+ * alone, 9-30 s with a second running; 277 symbols took 28 s one at a time,
+ * 91 s two at a time).
  */
-export const PRICE_CHUNK_CONCURRENCY = 2
+export const PRICE_CHUNK_CONCURRENCY = 1
 
 export interface ChunkedPricesResult {
   /** Chunks that failed, out of `chunks`. */
