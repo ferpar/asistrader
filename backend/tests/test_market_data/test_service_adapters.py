@@ -137,6 +137,26 @@ def test_the_client_fails_fast_when_the_service_is_unreachable() -> None:
     assert timeout.read is not None and timeout.read <= 60
 
 
+def test_quotes_get_a_longer_read_timeout_than_other_reads() -> None:
+    seen: dict[str, dict] = {}
+
+    def handle(request: httpx.Request) -> httpx.Response:
+        seen[request.url.path] = request.extensions["timeout"]
+        if request.url.path.endswith("/quotes"):
+            return httpx.Response(200, json={"quotes": {}, "errors": {}})
+        return httpx.Response(200, json={"instruments": {}, "errors": {}})
+
+    client = service_client.ServiceClient(
+        ServiceConfig(url="http://tickbase.test:8000", app_key="k3y"), transport=httpx.MockTransport(handle)
+    )
+    client.post_quotes(["SAN.MC"])
+    client.get_instruments(["SAN.MC"])
+
+    quotes, instruments = seen["/v1/quotes"], seen["/v1/instruments"]
+    assert quotes["read"] == service_client.QUOTES_READ_TIMEOUT_SECONDS > instruments["read"]
+    assert quotes["connect"] == instruments["connect"] == service_client.CONNECT_TIMEOUT_SECONDS
+
+
 # ── the wire ──
 
 

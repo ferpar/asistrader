@@ -2,6 +2,7 @@ import { observable, computed } from '@legendapp/state'
 import { IPriceProvider } from './ITradeRepository'
 import { TradeStore } from './TradeStore'
 import { computeMetrics } from './computeMetrics'
+import { fetchPricesInChunks } from './fetchPricesInChunks'
 import type { PriceData, LiveMetrics } from './types'
 
 export class LiveMetricsStore {
@@ -51,14 +52,20 @@ export class LiveMetricsStore {
     return promise
   }
 
+  /** Fetch in chunks (`fetchPricesInChunks`), merging each chunk into
+   * `prices$` as it arrives. Prices of symbols no longer requested are
+   * dropped up front; the others keep their last value until refreshed. */
   private async fetch(symbols: string[]): Promise<void> {
     this.loading$.set(true)
     this.error$.set(null)
+    const wanted = new Set(symbols)
+    const kept = Object.fromEntries(Object.entries(this.prices$.peek()).filter(([s]) => wanted.has(s)))
+    this.prices$.set(kept)
     try {
-      const prices = await this.priceProvider.fetchBatchPrices(symbols)
-      this.prices$.set(prices)
-    } catch (err) {
-      this.error$.set(err instanceof Error ? err.message : 'Failed to fetch prices')
+      const { error } = await fetchPricesInChunks(this.priceProvider, symbols, (chunk) => {
+        this.prices$.set({ ...this.prices$.peek(), ...chunk })
+      })
+      this.error$.set(error)
     } finally {
       this.loading$.set(false)
     }

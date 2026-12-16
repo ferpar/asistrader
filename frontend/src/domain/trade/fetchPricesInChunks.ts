@@ -1,0 +1,60 @@
+import type { IPriceProvider } from './ITradeRepository'
+import type { PriceData } from './types'
+
+/**
+ * Symbols per request. Matches the chunk the backend (and Tickbase) fetches
+ * from Yahoo in one go, so each request is one upstream download.
+ */
+export const PRICE_CHUNK_SIZE = 30
+
+/**
+ * Requests in flight at once. Each chunk fans out into ~30 concurrent Yahoo
+ * calls upstream, and Yahoo throttles beyond ~50-60, so keep this small.
+ */
+export const PRICE_CHUNK_CONCURRENCY = 2
+
+export interface ChunkedPricesResult {
+  /** Chunks that failed, out of `chunks`. */
+  failed: number
+  chunks: number
+  /** The first failure's message, if any chunk failed. */
+  error: string | null
+}
+
+/**
+ * Fetch quotes for `symbols` in chunks, handing each chunk's prices to
+ * `onChunk` as soon as it arrives.
+ *
+ * A batch of a few hundred symbols takes ~35 s upstream: longer than any
+ * request may take. Chunks of `PRICE_CHUNK_SIZE` answer in a few seconds
+ * each, so the first prices show almost at once and the rest fill in. A
+ * failed chunk doesn't stop the others; the result says how many failed.
+ */
+export async function fetchPricesInChunks(
+  provider: IPriceProvider,
+  symbols: string[],
+  onChunk: (prices: Record<string, PriceData>) => void,
+  { chunkSize = PRICE_CHUNK_SIZE, concurrency = PRICE_CHUNK_CONCURRENCY } = {},
+): Promise<ChunkedPricesResult> {
+  const chunks: string[][] = []
+  for (let i = 0; i < symbols.length; i += chunkSize) chunks.push(symbols.slice(i, i + chunkSize))
+
+  let next = 0
+  let failed = 0
+  let error: string | null = null
+
+  const worker = async () => {
+    while (next < chunks.length) {
+      const chunk = chunks[next++]
+      try {
+        onChunk(await provider.fetchBatchPrices(chunk))
+      } catch (err) {
+        failed++
+        error ??= err instanceof Error ? err.message : 'Failed to fetch prices'
+      }
+    }
+  }
+
+  await Promise.all(Array.from({ length: Math.min(concurrency, chunks.length) }, worker))
+  return { failed, chunks: chunks.length, error }
+}

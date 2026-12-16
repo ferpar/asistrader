@@ -1,6 +1,7 @@
 import { observable } from '@legendapp/state'
 import type { IRadarRepository } from './IRadarRepository'
 import type { IPriceProvider } from '../trade/ITradeRepository'
+import { fetchPricesInChunks } from '../trade/fetchPricesInChunks'
 import type { TickerIndicators } from './types'
 import { buildTickerIndicators } from './indicatorBuild'
 import { startDate, SYNC_THROTTLE_MS } from '../shared/marketDataWindow'
@@ -67,23 +68,25 @@ export class IndicatorStore {
     }
   }
 
-  /** Fetch live quotes for `symbols` and overlay them onto the cards. Non-fatal:
-   * on any failure the cards keep showing the last daily close. */
+  /** Fetch live quotes for `symbols` in chunks and overlay each chunk onto
+   * the cards as it arrives. Non-fatal: a card whose chunk fails keeps its
+   * last overlay, or shows the daily close. */
   async refreshLivePrices(symbols: string[]): Promise<void> {
     if (symbols.length === 0) {
       this.livePrices$.set({})
       return
     }
-    try {
-      const prices = await this.priceProvider.fetchBatchPrices(symbols)
+    const wanted = new Set(symbols.map((s) => s.toUpperCase()))
+    this.livePrices$.set(
+      Object.fromEntries(Object.entries(this.livePrices$.peek()).filter(([s]) => wanted.has(s))),
+    )
+    await fetchPricesInChunks(this.priceProvider, symbols, (prices) => {
       const map: Record<string, number> = {}
       for (const [sym, data] of Object.entries(prices)) {
         if (data.valid && data.price != null) map[sym.toUpperCase()] = data.price.toNumber()
       }
-      this.livePrices$.set(map)
-    } catch {
-      // Keep the last overlay (or none); cards fall back to the daily close.
-    }
+      this.livePrices$.set({ ...this.livePrices$.peek(), ...map })
+    })
   }
 
   /** Re-run the most recent load (e.g. a manual refresh), forcing a data sync. */
