@@ -2,8 +2,9 @@ import { annualizedTir } from '../radar/indicators'
 import type { TickerIndicators } from '../radar/types'
 
 /**
- * The radar measures shown per Holding, read straight from its ticker's
- * indicator set (IndicatorStore) so they match the radar card for that ticker.
+ * The radar measures of one indicator set as a flat record (the Portfolio's
+ * Performance section), read straight from it so they match the radar card.
+ * The tables use the shared measure columns (components/table/measureColumns).
  * The linear-regression figures use the 50-day window, the radar's "trend".
  * A measure is null when the ticker's history is too short to compute it.
  */

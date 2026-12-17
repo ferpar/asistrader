@@ -49,6 +49,10 @@ _Avoid_: Días promedio, average aging
 Relative Unrealized Gain annualised linearly over Weighted Days Open. Kept for continuity with the user's spreadsheet; XIRR is the accurate figure.
 _Avoid_: TIR anualizada (when meaning XIRR)
 
+**XIRR**:
+The annualised return implied by the dates and amounts of Buys, Sells and today's value, for a Portfolio, a Holding or a single Lot. Money-weighted: each amount counts for the time it has been invested.
+_Avoid_: TIR (alone)
+
 **Asset Class**:
 How a Holding is grouped for reporting: Domestic Stock, International Stock or ETF. Domestic means listed in the user's Home Market. A Holding whose instrument type, or (for a stock) listing country, is unknown is Unclassified until its metadata is backfilled or its Asset Class overridden.
 _Avoid_: Category, type (alone)
@@ -71,6 +75,10 @@ The single price series that represents a Basket: its members' daily returns ave
 
 **Momentum Score**:
 A weighted blend of an instrument's 1-month, 3-month, 6-month and 1-year price returns (0.35 / 0.30 / 0.20 / 0.15).
+
+**Trend Rate**:
+The slope of an instrument's or index's 50-day linear regression, annualised. A measure of price trend, not a return.
+_Avoid_: TIR (reserved for Simple TIR and XIRR)
 
 **Rotation**:
 Moving capital from one Basket to another based on how they measure. The app measures and ranks; the user decides and acts.
