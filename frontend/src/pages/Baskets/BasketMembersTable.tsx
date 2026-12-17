@@ -5,16 +5,25 @@ import type { BasketMember } from '../../domain/basket/types'
 import type { TickerIndicators } from '../../domain/radar/types'
 import { useMultiSort, useSortedRows, type Sortable } from '../../hooks/useMultiSort'
 import { SortableTh } from '../../components/table/SortableTh'
+import { SortBar } from '../../components/table/SortBar'
 import { ShowMore } from '../../components/table/ShowMore'
 import { DockToggles, TableToolbar } from '../../components/table/TableToolbar'
 import { useTableDocking } from '../../components/table/useTableDocking'
 import { useTopN } from '../../hooks/useTopN'
 import { MeasureCells, MeasureHeaders } from '../../components/table/MeasureCells'
-import { isMeasureKey, measureValue, type MeasureKey } from '../../components/table/measureColumns'
+import { isMeasureKey, MEASURE_LABELS, measureValue, type MeasureKey } from '../../components/table/measureColumns'
 import styles from './Baskets.module.css'
 import detail from './BasketDetail.module.css'
 
 type MemberKey = 'symbol' | 'held' | MeasureKey
+
+/** Every sortable column's header label, for the sort bar (and the saved order's check). */
+const SORT_LABELS: Record<MemberKey, string> = {
+  symbol: 'Ticker',
+  held: 'Held in',
+  ...MEASURE_LABELS,
+}
+const SORT_PERSIST = { tableKey: 'basketMembers', keys: Object.keys(SORT_LABELS) as MemberKey[] }
 
 /** Why a member's measures may be empty: still loading, or no indicator set for its ticker. */
 type MeasureStatus = 'ready' | 'loading' | 'missing'
@@ -65,7 +74,7 @@ export const BasketMembersTable = observer(function BasketMembersTable({
     })
   }, [members, indicators, loading])
 
-  const sort = useMultiSort<MemberKey>([{ key: 'momentum', dir: 'desc' }])
+  const sort = useMultiSort<MemberKey>([{ key: 'momentum', dir: 'desc' }], SORT_PERSIST)
   const sorted = useSortedRows(rows, sort.terms, rowValue)
   const top = useTopN(sorted, MEMBER_ROW_LIMIT)
   const docking = useTableDocking('basketMembers')
@@ -81,6 +90,7 @@ export const BasketMembersTable = observer(function BasketMembersTable({
   return (
     <>
     <TableToolbar label="Basket members options">
+      <SortBar sort={sort} labels={SORT_LABELS} />
       <DockToggles docking={docking} />
     </TableToolbar>
     <div className={`${styles.tableWrap} ${docking.boxClassName}`}>

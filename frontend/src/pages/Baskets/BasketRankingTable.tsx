@@ -2,15 +2,25 @@ import { useCallback, type ReactNode } from 'react'
 import type { BasketKind, RankingRow } from '../../domain/basket/types'
 import { useMultiSort, useSortedRows } from '../../hooks/useMultiSort'
 import { SortableTh } from '../../components/table/SortableTh'
+import { SortBar } from '../../components/table/SortBar'
 import { ShowMore } from '../../components/table/ShowMore'
 import { DockToggles, TableToolbar } from '../../components/table/TableToolbar'
 import { useTableDocking } from '../../components/table/useTableDocking'
 import { MeasureCells, MeasureHeaders } from '../../components/table/MeasureCells'
-import { isMeasureKey, measureValue, type MeasureKey } from '../../components/table/measureColumns'
+import { isMeasureKey, MEASURE_LABELS, measureValue, type MeasureKey } from '../../components/table/measureColumns'
 import { useTopN } from '../../hooks/useTopN'
 import styles from './Baskets.module.css'
 
 type RankingKey = 'name' | 'kind' | 'members' | MeasureKey
+
+/** Every sortable column's header label, for the sort bar (and the saved order's check). */
+const SORT_LABELS: Record<RankingKey, string> = {
+  name: 'Basket',
+  kind: 'Kind',
+  members: 'Members',
+  ...MEASURE_LABELS,
+}
+const SORT_PERSIST = { tableKey: 'basketRanking', keys: Object.keys(SORT_LABELS) as RankingKey[] }
 
 const KIND_LABEL: Record<RankingRow['kind'], string> = {
   curated: 'Curated',
@@ -48,7 +58,7 @@ interface BasketRankingTableProps {
  * tie-breaker. The Kind column marks Curated, Personal and benchmark rows.
  */
 export function BasketRankingTable({ rows, onOpen, renderActions }: BasketRankingTableProps) {
-  const sort = useMultiSort<RankingKey>([{ key: 'momentum', dir: 'desc' }])
+  const sort = useMultiSort<RankingKey>([{ key: 'momentum', dir: 'desc' }], SORT_PERSIST)
   const getValue = useCallback(value, [])
   const sorted = useSortedRows(rows, sort.terms, getValue)
   const top = useTopN(sorted, RANKING_ROW_LIMIT)
@@ -63,6 +73,7 @@ export function BasketRankingTable({ rows, onOpen, renderActions }: BasketRankin
   return (
     <>
     <TableToolbar label="Basket ranking options">
+      <SortBar sort={sort} labels={SORT_LABELS} />
       <DockToggles docking={docking} />
     </TableToolbar>
     <div className={`${styles.tableWrap} ${docking.boxClassName}`}>
