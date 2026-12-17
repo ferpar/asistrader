@@ -1,27 +1,6 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useRef, type ReactNode } from 'react'
+import { usePersistedBoolean } from '../hooks/usePersistedBoolean'
 import styles from './CollapsibleSection.module.css'
-
-const STORAGE_PREFIX = 'asistrader:collapse:'
-
-function usePersistedExpanded(persistKey: string, defaultExpanded: boolean) {
-  const key = STORAGE_PREFIX + persistKey
-  const [expanded, setExpanded] = useState<boolean>(() => {
-    try {
-      const raw = localStorage.getItem(key)
-      return raw === null ? defaultExpanded : raw === '1'
-    } catch {
-      return defaultExpanded
-    }
-  })
-  useEffect(() => {
-    try {
-      localStorage.setItem(key, expanded ? '1' : '0')
-    } catch {
-      // non-fatal
-    }
-  }, [key, expanded])
-  return [expanded, setExpanded] as const
-}
 
 interface Props {
   title: string
@@ -52,7 +31,7 @@ export function CollapsibleSection({
   summary,
   children,
 }: Props) {
-  const [expanded, setExpanded] = usePersistedExpanded(persistKey, defaultExpanded)
+  const [expanded, setExpanded] = usePersistedBoolean(`collapse:${persistKey}`, defaultExpanded)
   const hasOpened = useRef(expanded)
   if (expanded) hasOpened.current = true
 

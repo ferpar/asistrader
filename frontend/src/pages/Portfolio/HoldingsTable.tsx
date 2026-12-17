@@ -4,7 +4,8 @@ import { useIndicatorStore } from '../../container/ContainerContext'
 import { fmtMoney } from '../../components/portfolio/format'
 import { signClass } from '../../components/portfolio/signClass'
 import { SortableTh } from '../../components/table/SortableTh'
-import { DockToggle } from '../../components/table/DockToggle'
+import { DockToggles, TableToolbar } from '../../components/table/TableToolbar'
+import { useTableDocking } from '../../components/table/useTableDocking'
 import { MeasureCells, MeasureHeaders } from '../../components/table/MeasureCells'
 import {
   isMeasureKey,
@@ -89,7 +90,7 @@ export const HoldingsTable = observer(function HoldingsTable({
   const indicators = indicatorStore.indicators$.get()
   const loading = indicatorStore.loading$.get()
   const [saving, setSaving] = useState<string | null>(null)
-  const [docked, setDocked] = useState(true)
+  const docking = useTableDocking('holdings')
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set())
   const toggleLots = (symbol: string) =>
     setExpanded((prev) => {
@@ -98,9 +99,9 @@ export const HoldingsTable = observer(function HoldingsTable({
       else next.add(symbol)
       return next
     })
-  /** Pinned-column classes for the Ticker and Class columns while docked. */
+  /** Pinned-column classes for the Ticker and Class columns while Dock columns is on. */
   const pin = (column: 'pinnedTicker' | 'pinnedClass' | 'pinnedGroup') =>
-    docked ? `${styles.pinned} ${styles[column]}` : ''
+    docking.columns ? `${styles.pinned} ${styles[column]}` : ''
 
   const rows = useMemo<Row[]>(() => {
     const bySymbol = new Map(indicators.map((ind) => [ind.symbol.toUpperCase(), ind]))
@@ -248,8 +249,10 @@ export const HoldingsTable = observer(function HoldingsTable({
 
   return (
     <>
-    <DockToggle docked={docked} onChange={setDocked} />
-    <div className={styles.tableWrap}>
+    <TableToolbar label="Holdings table options">
+      <DockToggles docking={docking} />
+    </TableToolbar>
+    <div className={`${styles.tableWrap} ${docking.boxClassName}`}>
       <table className={styles.table}>
         <thead>
           <tr>
