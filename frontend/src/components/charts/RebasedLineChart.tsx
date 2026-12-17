@@ -51,10 +51,13 @@ export function RebasedLineChart({
   series,
   title,
   emptyText = 'No data to chart.',
+  note,
 }: {
   series: LevelSeries[]
   title: string
   emptyText?: string
+  /** What the primary series measures, shown before the rebasing note. */
+  note?: string
 }) {
   const { tooltip, show, hide } = useTooltip()
   const [hoverIdx, setHoverIdx] = useState<number | null>(null)
@@ -83,7 +86,10 @@ export function RebasedLineChart({
   return (
     <figure className={styles.figure}>
       <p className={styles.chartTitle}>{title}</p>
-      <p className={styles.chartCaption}>Rebased to 100 on {anchors[0].date}, the first day every series has data.</p>
+      <p className={styles.chartCaption}>
+        {note && <>{note} </>}
+        Rebased to 100 on {anchors[0].date}, the first day every series has data.
+      </p>
       <div className={styles.chartFrame}>
         <svg
           className={styles.chart}

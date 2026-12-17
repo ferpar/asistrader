@@ -16,6 +16,7 @@ const SERIES = [
   { key: 'portfolioValue', label: 'Portfolio Value', color: 'var(--series-1)', width: 2 },
   { key: 'invested', label: 'Invested', color: 'var(--series-2)', width: 1.5 },
   { key: 'totalGain', label: 'Total Gain', color: 'var(--series-3)', width: 1.5 },
+  { key: 'unrealizedGain', label: 'Unrealized Gain', color: 'var(--series-4)', width: 1.5 },
 ] as const
 
 type Point = PortfolioHistoryRow & { t: Date }
@@ -34,8 +35,8 @@ function compactMoney(value: number, ccy: string): string {
 
 /**
  * The Portfolio's money over time: Portfolio Value and Invested (capital
- * deployed) with Total Gain, all in Portfolio currency on one axis. Hovering
- * shows the day's figures.
+ * deployed) with Total Gain and Unrealized Gain, all in Portfolio currency on
+ * one axis. Hovering shows the day's figures.
  */
 export function MoneyChart({ rows, currency }: { rows: PortfolioHistoryRow[]; currency: string }) {
   const { tooltip, show, hide } = useTooltip()
@@ -99,7 +100,7 @@ export function MoneyChart({ rows, currency }: { rows: PortfolioHistoryRow[]; cu
           viewBox={`0 0 ${W} ${H}`}
           preserveAspectRatio="xMidYMid meet"
           role="img"
-          aria-label={`Portfolio Value, Invested and Total Gain from ${data[0].date} to ${data[data.length - 1].date}`}
+          aria-label={`Portfolio Value, Invested, Total Gain and Unrealized Gain from ${data[0].date} to ${data[data.length - 1].date}`}
         >
           <line className={styles.gridLine} x1={M.left} x2={W - M.right} y1={y(0)} y2={y(0)} />
           {hovered && (
