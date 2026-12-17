@@ -35,6 +35,9 @@ export interface MeasureColumn {
   value: (indicators: TickerIndicators) => number | null
   format: (value: number) => string
   tone: (value: number) => MeasureTone
+  /** The value is a fraction shown as a percentage (0.05 → 5.00%), so a
+   *  threshold is typed in percent. */
+  percent?: boolean
   /** Shown bold (the headline measure). */
   strong?: boolean
 }
@@ -55,6 +58,7 @@ const ret = (key: 'r1m' | 'r3m' | 'r6m' | 'r1y', label: string, days: number): M
   title: `Return over ${days} trading days (adjusted closes)`,
   value: (ind) => ind.momentum[key],
   format: fmtPct,
+  percent: true,
   tone: bySign,
 })
 
@@ -65,6 +69,7 @@ export const MEASURE_COLUMNS: readonly MeasureColumn[] = [
     title: 'Momentum Score: 0.35·r1M + 0.30·r3M + 0.20·r6M + 0.15·r1Y (adjusted closes)',
     value: (ind) => ind.momentum.score,
     format: fmtPct,
+    percent: true,
     tone: bySign,
     strong: true,
   },
@@ -86,6 +91,7 @@ export const MEASURE_COLUMNS: readonly MeasureColumn[] = [
     title: '50-day linear regression slope, % per day',
     value: (ind) => ind.linearRegression.lr50.slopePct,
     format: fmtPct,
+    percent: true,
     tone: bySign,
   },
   {
@@ -103,6 +109,7 @@ export const MEASURE_COLUMNS: readonly MeasureColumn[] = [
       'Trend Rate: the 50-day linear regression slope (% per day) × 365. A measure of price trend, not a return (neither Simple TIR nor XIRR)',
     value: (ind) => annualizedTir(ind.linearRegression.lr50.slopePct),
     format: fmtPct,
+    percent: true,
     tone: bySign,
   },
   {

@@ -9,6 +9,9 @@ import { useTableDocking } from '../../components/table/useTableDocking'
 import { MeasureCells, MeasureHeaders } from '../../components/table/MeasureCells'
 import { isMeasureKey, MEASURE_LABELS, measureValue, type MeasureKey } from '../../components/table/measureColumns'
 import { useTopN } from '../../hooks/useTopN'
+import { FilterBar } from '../../components/table/FilterBar'
+import { measureFields } from '../../components/table/rowFilters'
+import { useRowFilters } from '../../components/table/useRowFilters'
 import styles from './Baskets.module.css'
 
 type RankingKey = 'name' | 'kind' | 'members' | MeasureKey
@@ -42,6 +45,10 @@ function value(row: RankingRow, key: RankingKey): string | number | null {
 
 type BasketRow = Extract<RankingRow, { kind: BasketKind }>
 
+/** Filterable on the shared measures; the search reads the name (and a benchmark's symbol). */
+const FILTER_FIELDS = measureFields((row: RankingRow) => row.indicators)
+const filterText = (row: RankingRow) => [row.name, row.kind === 'benchmark' ? row.id : null]
+
 /** Rows shown before "Show all", as on the Trades table. */
 export const RANKING_ROW_LIMIT = 25
 
@@ -56,13 +63,16 @@ interface BasketRankingTableProps {
  * Baskets and benchmark reference rows measured on their index series, sorted
  * by Momentum Score by default. Every column sorts; shift-click adds a
  * tie-breaker. The Kind column marks Curated, Personal and benchmark rows.
+ * The filter bar narrows the rows (measure thresholds, name search) before
+ * they are sorted and capped.
  */
 export function BasketRankingTable({ rows, onOpen, renderActions }: BasketRankingTableProps) {
   const sort = useMultiSort<RankingKey>([{ key: 'momentum', dir: 'desc' }], SORT_PERSIST)
   const getValue = useCallback(value, [])
-  const sorted = useSortedRows(rows, sort.terms, getValue)
-  const top = useTopN(sorted, RANKING_ROW_LIMIT)
   const docking = useTableDocking('basketRanking')
+  const filter = useRowFilters('basketRanking', rows, FILTER_FIELDS, filterText)
+  const sorted = useSortedRows(filter.matching, sort.terms, getValue)
+  const top = useTopN(sorted, RANKING_ROW_LIMIT)
   /** The Basket column stays in view while Dock columns is on. */
   const pinned = docking.columns ? styles.pinned : undefined
 
@@ -73,6 +83,7 @@ export function BasketRankingTable({ rows, onOpen, renderActions }: BasketRankin
   return (
     <>
     <TableToolbar label="Basket ranking options">
+      <FilterBar state={filter} total={rows.length} />
       <SortBar sort={sort} labels={SORT_LABELS} />
       <DockToggles docking={docking} />
     </TableToolbar>

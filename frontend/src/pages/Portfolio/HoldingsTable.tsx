@@ -1,12 +1,15 @@
 import { Fragment, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { observer } from '@legendapp/state/react'
 import { useIndicatorStore } from '../../container/ContainerContext'
-import { fmtMoney, fmtXirr } from '../../components/portfolio/format'
+import { fmtMoney, fmtPct, fmtXirr } from '../../components/portfolio/format'
 import { signClass } from '../../components/portfolio/signClass'
 import { SortableTh } from '../../components/table/SortableTh'
 import { SortBar } from '../../components/table/SortBar'
 import { DockToggles, TableToolbar, ToolbarToggle } from '../../components/table/TableToolbar'
 import { useTableDocking } from '../../components/table/useTableDocking'
+import { FilterBar } from '../../components/table/FilterBar'
+import { measureFields, type FilterField } from '../../components/table/rowFilters'
+import { useRowFilters } from '../../components/table/useRowFilters'
 import { MeasureCells, MeasureHeaders } from '../../components/table/MeasureCells'
 import {
   isMeasureKey,
@@ -58,6 +61,37 @@ const OVERRIDE_CHOICES: AssetClassChoice[] = ['domestic_stock', 'international_s
 
 const fmtDays = (v: number | null) => (v === null ? '—' : v.toFixed(0))
 
+/**
+ * Filterable on the Holding's own numeric columns (labelled as in the header;
+ * the gain by its relative figure) and on the shared measures.
+ */
+const FILTER_FIELDS: FilterField<Row>[] = [
+  {
+    key: 'value',
+    label: 'Value',
+    value: (row) => row.holding.value.toNumber(),
+    format: (v) => v.toLocaleString('en-US', { maximumFractionDigits: 2 }),
+  },
+  { key: 'weight', label: 'Weight', value: (row) => row.holding.weight, format: fmtPct, percent: true },
+  {
+    key: 'daysOpen',
+    label: 'Days open',
+    value: (row) => row.holding.weightedDaysOpen,
+    format: (v) => String(Number(v.toFixed(2))),
+  },
+  {
+    key: 'gain',
+    label: 'Unrealized Gain %',
+    value: (row) => row.holding.unrealizedGainPct,
+    format: fmtPct,
+    percent: true,
+  },
+  { key: 'xirr', label: 'XIRR', value: (row) => row.holding.xirr, format: fmtPct, percent: true },
+  ...measureFields((row: Row) => row.indicators),
+]
+
+const filterText = (row: Row) => [row.holding.ticker, row.holding.name]
+
 function rowValue(row: Row, key: SortKey): Sortable {
   if (isMeasureKey(key)) return measureValue(row.indicators, key)
   switch (key) {
@@ -97,6 +131,9 @@ function emptyTitle(row: Row): string {
  * Class (global, as tickers are).
  * A Holding with two or more Lots expands into one sub-row per Lot, in the
  * Holding's columns (Last close showing the Lot's buy price instead).
+ * The filter bar narrows the Holdings within each group (a group with none
+ * left is hidden); the subtotals stay whole-group Portfolio figures, and the
+ * group label reads "N of M Holdings" while filtering.
  */
 export const HoldingsTable = observer(function HoldingsTable({
   holdings,
@@ -135,8 +172,9 @@ export const HoldingsTable = observer(function HoldingsTable({
     })
   }, [holdings, indicators, loading])
 
+  const filter = useRowFilters('holdings', rows, FILTER_FIELDS, filterText)
   const sort = useMultiSort<SortKey>([], SORT_PERSIST)
-  const sorted = useSortedRows(rows, sort.terms, rowValue)
+  const sorted = useSortedRows(filter.matching, sort.terms, rowValue)
 
   const [grouped, setGrouped] = usePersistedBoolean('table:holdings:groupByAssetClass', true)
   const changeGrouping = (on: boolean) => {
@@ -272,7 +310,8 @@ export const HoldingsTable = observer(function HoldingsTable({
     )
   }
 
-  const subtotalRow = (group: AssetClassSubtotal) => {
+  /** `shown`: the group's Holdings matching the filters, counted in its label while filtering. */
+  const subtotalRow = (group: AssetClassSubtotal, shown: number) => {
     const gain = group.unrealizedGain.toNumber()
     return (
       <tr className={`${styles.subtotal} ${docking.header ? styles.dockedGroup : ''}`}>
@@ -280,7 +319,8 @@ export const HoldingsTable = observer(function HoldingsTable({
         <td colSpan={2} className={pin('pinnedGroup')}>
           <span className={styles.groupLabel}>{ASSET_CLASS_LABELS[group.assetClass]}</span>{' '}
           <span className={styles.muted}>
-            · {group.count} {group.count === 1 ? 'Holding' : 'Holdings'}
+            · {filter.active && `${shown} of `}
+            {group.count} {group.count === 1 ? 'Holding' : 'Holdings'}
           </span>
         </td>
         <td colSpan={2} />
@@ -300,6 +340,7 @@ export const HoldingsTable = observer(function HoldingsTable({
   return (
     <>
     <TableToolbar label="Holdings table options">
+      <FilterBar state={filter} total={rows.length} />
       <SortBar sort={sort} labels={SORT_LABELS} />
       <ToolbarToggle
         label="Group by Asset Class"
@@ -342,12 +383,17 @@ export const HoldingsTable = observer(function HoldingsTable({
           </tr>
         </thead>
         {grouped ? (
-          assetClasses.map((group) => (
-            <tbody key={group.assetClass}>
-              {subtotalRow(group)}
-              {sorted.filter((row) => row.holding.assetClass === group.assetClass).map(holdingRow)}
-            </tbody>
-          ))
+          assetClasses.map((group) => {
+            const groupRows = sorted.filter((row) => row.holding.assetClass === group.assetClass)
+            // A group with no Holdings matching the filters is hidden.
+            if (filter.active && groupRows.length === 0) return null
+            return (
+              <tbody key={group.assetClass}>
+                {subtotalRow(group, groupRows.length)}
+                {groupRows.map(holdingRow)}
+              </tbody>
+            )
+          })
         ) : (
           <tbody>{sorted.map(holdingRow)}</tbody>
         )}

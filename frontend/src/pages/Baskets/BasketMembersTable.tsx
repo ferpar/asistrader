@@ -10,6 +10,9 @@ import { ShowMore } from '../../components/table/ShowMore'
 import { DockToggles, TableToolbar } from '../../components/table/TableToolbar'
 import { useTableDocking } from '../../components/table/useTableDocking'
 import { useTopN } from '../../hooks/useTopN'
+import { FilterBar } from '../../components/table/FilterBar'
+import { measureFields } from '../../components/table/rowFilters'
+import { useRowFilters } from '../../components/table/useRowFilters'
 import { MeasureCells, MeasureHeaders } from '../../components/table/MeasureCells'
 import { isMeasureKey, MEASURE_LABELS, measureValue, type MeasureKey } from '../../components/table/measureColumns'
 import styles from './Baskets.module.css'
@@ -37,6 +40,10 @@ interface Row {
   status: MeasureStatus
 }
 
+/** Filterable on the shared measures; the search reads the ticker and name. */
+const FILTER_FIELDS = measureFields((row: Row) => row.indicators)
+const filterText = (row: Row) => [row.member.symbol, row.member.name]
+
 function rowValue(row: Row, key: MemberKey): Sortable {
   if (isMeasureKey(key)) return measureValue(row.indicators, key)
   if (key === 'symbol') return row.member.symbol
@@ -54,6 +61,8 @@ function emptyTitle(row: Row): string {
  * measures are each member's ticker indicator set from the IndicatorStore, so
  * they match the radar card; "Held in" lists the user's Portfolios holding it.
  * Every column sorts (Momentum Score by default); shift-click adds a tie-breaker.
+ * The filter bar narrows the rows (measure thresholds, ticker/name search)
+ * before they are sorted and capped.
  */
 export const BasketMembersTable = observer(function BasketMembersTable({
   members,
@@ -75,7 +84,8 @@ export const BasketMembersTable = observer(function BasketMembersTable({
   }, [members, indicators, loading])
 
   const sort = useMultiSort<MemberKey>([{ key: 'momentum', dir: 'desc' }], SORT_PERSIST)
-  const sorted = useSortedRows(rows, sort.terms, rowValue)
+  const filter = useRowFilters('basketMembers', rows, FILTER_FIELDS, filterText)
+  const sorted = useSortedRows(filter.matching, sort.terms, rowValue)
   const top = useTopN(sorted, MEMBER_ROW_LIMIT)
   const docking = useTableDocking('basketMembers')
   /** The Ticker column stays in view while Dock columns is on. */
@@ -90,6 +100,7 @@ export const BasketMembersTable = observer(function BasketMembersTable({
   return (
     <>
     <TableToolbar label="Basket members options">
+      <FilterBar state={filter} total={rows.length} />
       <SortBar sort={sort} labels={SORT_LABELS} />
       <DockToggles docking={docking} />
     </TableToolbar>
