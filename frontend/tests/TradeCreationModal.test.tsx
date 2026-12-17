@@ -14,8 +14,16 @@ function renderModal() {
 }
 
 describe('TradeCreationModal', () => {
-  it('opens in guided mode with the step list', async () => {
+  it('opens in advanced mode', async () => {
     renderModal()
+    const advanced = await screen.findByRole('tab', { name: 'Advanced' })
+    expect(advanced.getAttribute('aria-selected')).toBe('true')
+    expect(screen.getByRole('tab', { name: 'Guided' }).getAttribute('aria-selected')).toBe('false')
+  })
+
+  it('shows the step list in guided mode', async () => {
+    renderModal()
+    fireEvent.click(await screen.findByRole('tab', { name: 'Guided' }))
     // Wizard steps render once the (failing, networkless) load settles.
     expect(await screen.findByText('Instrument')).toBeInTheDocument()
     for (const label of ['Levels', 'Size', 'Review']) {
@@ -25,6 +33,7 @@ describe('TradeCreationModal', () => {
 
   it('disables Next until an instrument is chosen', async () => {
     renderModal()
+    fireEvent.click(await screen.findByRole('tab', { name: 'Guided' }))
     const next = (await screen.findByRole('button', { name: 'Next' })) as HTMLButtonElement
     expect(next.disabled).toBe(true)
   })
@@ -39,6 +48,7 @@ describe('TradeCreationModal', () => {
 
   it('shows the preview card in the guided wizard from the first step', async () => {
     renderModal()
+    fireEvent.click(await screen.findByRole('tab', { name: 'Guided' }))
     // Preview card is rendered below the steps, visible on every step.
     expect(await screen.findByText('Instrument')).toBeInTheDocument()
     for (const label of ['Amount:', 'Risk:', 'Profit:', 'Ratio:', 'Direction:']) {
