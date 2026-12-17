@@ -20,6 +20,8 @@ th.stickyCol {
  * vertically, about a viewport tall below the app's sticky navbar, and the
  * header row sticks to its top. The header cells of docked columns stick both
  * ways, above the rest of the header, which sits above the docked body cells.
+ * Layers: docked body cells 1; a table's own docked group rows 2 (their
+ * docked cells 3), so they pass under the header; header 4; docked header 5.
  * Header cells need an opaque background (the table's own stylesheet) so rows
  * don't show through. `isolation` keeps these layers inside the box. */
 .dockHeader {
@@ -32,11 +34,11 @@ th.stickyCol {
 .dockHeader thead th {
   position: sticky;
   top: 0;
-  z-index: 2;
+  z-index: 4;
 }
 
 .dockHeader thead th.stickyCol {
-  z-index: 3;
+  z-index: 5;
 }
 
 .controls {
