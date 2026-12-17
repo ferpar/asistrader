@@ -1,9 +1,11 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo } from 'react'
 import { observer } from '@legendapp/state/react'
 import { useBasketOverlayStore, useBenchmarkOverlayStore } from '../../container/ContainerContext'
 import { RebasedLineChart, type LevelSeries } from '../../components/charts/RebasedLineChart'
 import { BenchmarkOverlayToggles } from '../../components/charts/BenchmarkOverlayToggles'
 import { overlaySeries } from '../../components/charts/overlaySeries'
+import { isBasketKey } from '../../components/charts/overlayColors'
+import { useOverlaySelection } from '../../components/charts/useOverlaySelection'
 import { fmtPct, fmtPct1 } from '../../components/portfolio/format'
 import { signClass } from '../../components/portfolio/signClass'
 import { getRsiTone } from '../../components/radar/rsiHelpers'
@@ -32,11 +34,10 @@ export const PerformanceSection = observer(function PerformanceSection({
   const overlayStore = useBenchmarkOverlayStore()
   const benchmarks = overlayStore.benchmarks$.get()
   const benchmarkSeries = overlayStore.series$.get()
-  const [overlays, setOverlays] = useState<string[]>([])
+  const { selection, toggle, setByPickOrder } = useOverlaySelection()
   const basketStore = useBasketOverlayStore()
   const baskets = basketStore.baskets$.get()
   const basketSeries = basketStore.series$.get()
-  const [basketOverlays, setBasketOverlays] = useState<number[]>([])
 
   const firstDate = history.rows[0]?.date ?? null
   useEffect(() => {
@@ -47,7 +48,7 @@ export const PerformanceSection = observer(function PerformanceSection({
   }, [overlayStore, basketStore, firstDate])
 
   // Basket Indexes load lazily: only once a first Basket is picked.
-  const wantsBaskets = basketOverlays.length > 0
+  const wantsBaskets = selection.picks.some((p) => isBasketKey(p.key))
   useEffect(() => {
     if (wantsBaskets) basketStore.loadIndexes()
   }, [basketStore, wantsBaskets, firstDate])
@@ -65,18 +66,12 @@ export const PerformanceSection = observer(function PerformanceSection({
       {
         benchmarks,
         benchmarkSeries,
-        selectedBenchmarks: overlays,
         baskets,
         basketSeries,
-        selectedBaskets: basketOverlays,
+        selection,
       },
     )
-  }, [portfolioId, name, history, benchmarks, benchmarkSeries, overlays, baskets, basketSeries, basketOverlays])
-
-  const toggle = (symbol: string) =>
-    setOverlays((current) => (current.includes(symbol) ? current.filter((s) => s !== symbol) : [...current, symbol]))
-  const toggleBasket = (id: number) =>
-    setBasketOverlays((current) => (current.includes(id) ? current.filter((b) => b !== id) : [...current, id]))
+  }, [portfolioId, name, history, benchmarks, benchmarkSeries, baskets, basketSeries, selection])
 
   const measure = (label: string, title: string, value: number | null, format: (v: number) => string, tone = '') => (
     <div className={styles.measure} title={title}>
@@ -116,9 +111,10 @@ export const PerformanceSection = observer(function PerformanceSection({
       </div>
       <BenchmarkOverlayToggles
         benchmarks={benchmarks}
-        selected={overlays}
+        baskets={baskets}
+        selection={selection}
         onToggle={toggle}
-        baskets={{ baskets, selected: basketOverlays, onToggle: toggleBasket }}
+        onByPickOrderChange={setByPickOrder}
       />
       <RebasedLineChart
         series={series}

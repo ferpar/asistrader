@@ -9,6 +9,7 @@ import {
 import { RebasedLineChart, type LevelSeries } from '../../components/charts/RebasedLineChart'
 import { BenchmarkOverlayToggles } from '../../components/charts/BenchmarkOverlayToggles'
 import { overlaySeries } from '../../components/charts/overlaySeries'
+import { useOverlaySelection } from '../../components/charts/useOverlaySelection'
 import { BasketMembersTable } from './BasketMembersTable'
 import { BasketMembersDialog } from './BasketMembersDialog'
 import styles from './Baskets.module.css'
@@ -22,7 +23,7 @@ export const BasketDetailPage = observer(function BasketDetailPage({ basketId }:
   const basketStore = useBasketStore()
   const benchmarkStore = useBenchmarkOverlayStore()
   const router = useRouterStore()
-  const [overlays, setOverlays] = useState<string[]>([])
+  const { selection, toggle, setByPickOrder } = useOverlaySelection()
   const [editingMembers, setEditingMembers] = useState(false)
 
   useEffect(() => {
@@ -41,9 +42,9 @@ export const BasketDetailPage = observer(function BasketDetailPage({ basketId }:
     if (!basket) return []
     return overlaySeries(
       { key: `basket:${basket.id}`, label: basket.name, color: 'var(--series-1)', points: index },
-      { benchmarks, benchmarkSeries, selectedBenchmarks: overlays },
+      { benchmarks, benchmarkSeries, selection },
     )
-  }, [basket, index, benchmarks, benchmarkSeries, overlays])
+  }, [basket, index, benchmarks, benchmarkSeries, selection])
 
   const openMembersDialog = () => {
     if (!basket) return
@@ -55,9 +56,6 @@ export const BasketDetailPage = observer(function BasketDetailPage({ basketId }:
     setEditingMembers(false)
     store.load(basketId)
   }
-
-  const toggle = (symbol: string) =>
-    setOverlays((current) => (current.includes(symbol) ? current.filter((s) => s !== symbol) : [...current, symbol]))
 
   const back = (
     <button type="button" className={detail.back} onClick={() => router.navigate('/portfolio/baskets')}>
@@ -95,7 +93,12 @@ export const BasketDetailPage = observer(function BasketDetailPage({ basketId }:
       {error && <p className={styles.error}>{error}</p>}
 
       <div className={`${detail.section} ${detail.chart}`}>
-        <BenchmarkOverlayToggles benchmarks={benchmarks} selected={overlays} onToggle={toggle} />
+        <BenchmarkOverlayToggles
+          benchmarks={benchmarks}
+          selection={selection}
+          onToggle={toggle}
+          onByPickOrderChange={setByPickOrder}
+        />
         <RebasedLineChart
           series={series}
           title="Basket Index"
