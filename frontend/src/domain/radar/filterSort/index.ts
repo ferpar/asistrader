@@ -6,6 +6,7 @@ export {
   filterTrade,
   computeTradeDrift,
   hasAnyTradeFilter,
+  matchesText,
   type TradeFilterContext,
 } from './filters'
 export {

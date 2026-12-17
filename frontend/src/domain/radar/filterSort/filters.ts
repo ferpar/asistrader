@@ -81,11 +81,18 @@ function matchesActivity(trades: TradeWithMetrics[], filter: ActivityFilter): bo
   return !hasActive
 }
 
-function matchesSearch(indicator: TickerIndicators, search: string): boolean {
+/**
+ * Case-insensitive substring search over a row's text fields (symbol, name…).
+ * An empty or blank query matches everything; empty fields never match.
+ */
+export function matchesText(search: string, fields: readonly (string | null | undefined)[]): boolean {
   const q = search.trim().toLowerCase()
   if (!q) return true
-  if (indicator.symbol.toLowerCase().includes(q)) return true
-  return !!indicator.name && indicator.name.toLowerCase().includes(q)
+  return fields.some((f) => !!f && f.toLowerCase().includes(q))
+}
+
+function matchesSearch(indicator: TickerIndicators, search: string): boolean {
+  return matchesText(search, [indicator.symbol, indicator.name])
 }
 
 export function filterTicker(

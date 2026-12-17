@@ -1,0 +1,236 @@
+import { beforeEach, describe, expect, it } from 'vitest'
+import { fireEvent, render, screen, within } from '@testing-library/react'
+import { observable } from '@legendapp/state'
+import { ContainerProvider } from '../../../container/ContainerContext'
+import type { AppContainer } from '../../../container/types'
+import { buildTickerIndicators } from '../../../domain/radar/indicatorBuild'
+import type { TickerIndicators } from '../../../domain/radar/types'
+import type { BasketMember, RankingRow } from '../../../domain/basket/types'
+import { BasketRankingTable, RANKING_ROW_LIMIT } from '../../../pages/Baskets/BasketRankingTable'
+import { BasketMembersTable } from '../../../pages/Baskets/BasketMembersTable'
+import { rowFiltersStorageKey } from '../useRowFilters'
+
+function measured(symbol: string, score: number | null, rsi: number | null): TickerIndicators {
+  const base = buildTickerIndicators(symbol, [], null)
+  return { ...base, momentum: { ...base.momentum, score }, rsi: { ...base.rsi, latest: rsi } }
+}
+
+/**
+ * Basket i (1–30): Momentum i% (so the default sort, Momentum descending,
+ * lists Basket 30 first) and RSI 40 + i; Basket 31 has not been measured.
+ */
+const RANKING: RankingRow[] = [
+  ...Array.from({ length: 30 }, (_, k) => {
+    const i = k + 1
+    return {
+      kind: 'curated' as const,
+      id: i,
+      name: `Basket ${i}`,
+      memberCount: 3,
+      indicators: measured(`B${i}`, i / 100, 40 + i),
+    }
+  }),
+  {
+    kind: 'curated',
+    id: 31,
+    name: 'Basket 31',
+    memberCount: 3,
+    indicators: measured('B31', null, null),
+  },
+]
+
+const filterBar = () => screen.getByRole('group', { name: 'Filters' })
+const bodyNames = () =>
+  within(screen.getAllByRole('rowgroup')[1])
+    .getAllByRole('row')
+    .map((r) => r.querySelector('td')!.textContent)
+
+/** Every body row's name, after pressing "Show all" if it is offered. */
+function bodyNamesAll() {
+  const showAll = screen.queryByRole('button', { name: /^Show all/ })
+  if (showAll) fireEvent.click(showAll)
+  return bodyNames()
+}
+
+function addFilter(column: string, op: '>' | '<', value: string) {
+  fireEvent.click(within(filterBar()).getByRole('button', { name: '+ Filter' }))
+  editFilter(column, op, value)
+}
+
+function editFilter(column: string, op: '>' | '<', value: string) {
+  const editor = screen.getByRole('form', { name: 'Edit filter' })
+  fireEvent.change(within(editor).getByLabelText('Filter column'), {
+    target: { value: within(editor).getByRole('option', { name: column }).getAttribute('value') },
+  })
+  fireEvent.change(within(editor).getByLabelText('Comparison'), { target: { value: op } })
+  fireEvent.change(within(editor).getByLabelText(/^Threshold/), { target: { value } })
+  fireEvent.click(within(editor).getByRole('button', { name: 'Apply' }))
+}
+
+const renderRanking = () => render(<BasketRankingTable rows={RANKING} onOpen={() => {}} />)
+
+describe('Filter bar on the Basket ranking', () => {
+  // Filters are saved in localStorage; start each test unfiltered.
+  beforeEach(() => localStorage.clear())
+
+  it('adds threshold chips that combine with AND, and shows "N of M"', () => {
+    renderRanking()
+    expect(within(filterBar()).queryByText(/ of 31/)).toBeNull()
+
+    addFilter('Momentum', '>', '10') // percent: Baskets 11–30
+    expect(screen.getByRole('button', { name: 'Edit filter Momentum > 10.00%' })).toBeTruthy()
+    expect(within(filterBar()).getByText('20 of 31')).toBeTruthy()
+
+    addFilter('RSI', '<', '65') // RSI 41–64: Baskets 1–24
+    expect(within(filterBar()).getByText('14 of 31')).toBeTruthy()
+    expect(bodyNames()).toEqual(Array.from({ length: 14 }, (_, k) => `Basket ${24 - k}`))
+  })
+
+  it('edits a chip in place and removes it', () => {
+    renderRanking()
+    addFilter('RSI', '<', '65')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Edit filter RSI < 65' }))
+    const editor = screen.getByRole('form', { name: 'Edit filter' })
+    expect((within(editor).getByLabelText('Threshold') as HTMLInputElement).value).toBe('65')
+    editFilter('RSI', '>', '68')
+    expect(screen.queryByRole('button', { name: /RSI < 65/ })).toBeNull()
+    expect(bodyNames()).toEqual(['Basket 30', 'Basket 29'])
+
+    fireEvent.click(screen.getByRole('button', { name: 'Remove filter RSI > 68' }))
+    expect(screen.queryByRole('button', { name: /Edit filter/ })).toBeNull()
+    expect(within(filterBar()).queryByText(/ of 31/)).toBeNull()
+  })
+
+  it('does not match a row with no value for the filtered measure', () => {
+    renderRanking()
+    addFilter('Momentum', '<', '1000')
+    expect(within(filterBar()).getByText('30 of 31')).toBeTruthy()
+    expect(bodyNamesAll()).not.toContain('Basket 31')
+  })
+
+  it('cancels a new chip without adding it, and only applies a number', () => {
+    renderRanking()
+    fireEvent.click(within(filterBar()).getByRole('button', { name: '+ Filter' }))
+    const editor = screen.getByRole('form', { name: 'Edit filter' })
+    expect((within(editor).getByRole('button', { name: 'Apply' }) as HTMLButtonElement).disabled).toBe(true)
+    fireEvent.click(within(editor).getByRole('button', { name: 'Cancel' }))
+    expect(screen.queryByRole('form', { name: 'Edit filter' })).toBeNull()
+    expect(screen.queryByRole('button', { name: /Edit filter/ })).toBeNull()
+  })
+
+  it('narrows by name with the text search', () => {
+    renderRanking()
+    fireEvent.change(screen.getByLabelText('Search ticker or name'), { target: { value: 'basket 2' } })
+    expect(within(filterBar()).getByText('11 of 31')).toBeTruthy() // 2, 20–29
+    expect(bodyNames()[0]).toBe('Basket 29')
+  })
+
+  it('sorts only the matching rows', () => {
+    renderRanking()
+    addFilter('RSI', '<', '44') // Baskets 1–3
+    expect(bodyNames()).toEqual(['Basket 3', 'Basket 2', 'Basket 1'])
+    fireEvent.click(screen.getByRole('columnheader', { name: /^RSI/ })) // RSI ascending
+    expect(bodyNames()).toEqual(['Basket 1', 'Basket 2', 'Basket 3'])
+  })
+
+  it('caps the matching rows and counts them in "Show all"', () => {
+    renderRanking()
+    addFilter('Momentum', '>', '2') // Baskets 3–30: 28 rows
+    expect(bodyNames()).toHaveLength(RANKING_ROW_LIMIT)
+    fireEvent.click(screen.getByRole('button', { name: 'Show all 28' }))
+    expect(bodyNames()).toHaveLength(28)
+  })
+
+  it('keeps the filters across a reload, per table', () => {
+    const { unmount } = renderRanking()
+    addFilter('RSI', '<', '65')
+    fireEvent.change(screen.getByLabelText('Search ticker or name'), { target: { value: 'basket 1' } })
+    unmount()
+
+    expect(JSON.parse(localStorage.getItem(rowFiltersStorageKey('basketRanking'))!)).toEqual({
+      thresholds: [{ field: 'rsi', op: '<', value: 65 }],
+      search: 'basket 1',
+    })
+    renderRanking()
+    expect(screen.getByRole('button', { name: 'Edit filter RSI < 65' })).toBeTruthy()
+    expect((screen.getByLabelText('Search ticker or name') as HTMLInputElement).value).toBe('basket 1')
+    expect(within(filterBar()).getByText('11 of 31')).toBeTruthy() // 1, 10–19
+    expect(localStorage.getItem(rowFiltersStorageKey('basketMembers'))).toBeNull()
+  })
+
+  it('starts unfiltered from malformed storage, and drops invalid saved filters', () => {
+    localStorage.setItem(rowFiltersStorageKey('basketRanking'), '{not json')
+    const { unmount } = renderRanking()
+    expect(within(filterBar()).queryByText(/ of 31/)).toBeNull()
+    expect(screen.getByRole('button', { name: 'Show all 31' })).toBeTruthy()
+    unmount()
+
+    localStorage.setItem(
+      rowFiltersStorageKey('basketRanking'),
+      JSON.stringify({
+        thresholds: [
+          { field: 'retired', op: '>', value: 1 },
+          { field: 'rsi', op: '=', value: 1 },
+          { field: 'rsi', op: '>', value: 'high' },
+          { field: 'rsi', op: '>', value: 69 },
+        ],
+        search: ['x'],
+      }),
+    )
+    renderRanking()
+    expect(screen.getAllByRole('button', { name: /^Edit filter/ })).toHaveLength(1)
+    expect(screen.getByRole('button', { name: 'Edit filter RSI > 69' })).toBeTruthy()
+    expect(within(filterBar()).getByText('1 of 31')).toBeTruthy()
+  })
+})
+
+describe('Filter bar on the Basket members', () => {
+  beforeEach(() => localStorage.clear())
+
+  const members: BasketMember[] = [
+    { symbol: 'AAPL', name: 'Apple Inc.', heldIn: [] },
+    { symbol: 'MSFT', name: 'Microsoft', heldIn: [] },
+    { symbol: 'NVDA', name: null, heldIn: [] },
+  ]
+
+  function renderMembers() {
+    const container = {
+      indicatorStore: {
+        indicators$: observable([
+          measured('AAPL', 0.05, 72),
+          measured('MSFT', -0.02, 45),
+          measured('NVDA', 0.2, 60),
+        ]),
+        loading$: observable(false),
+      },
+    } as unknown as AppContainer
+    return render(
+      <ContainerProvider container={container}>
+        <BasketMembersTable members={members} onOpenPortfolio={() => {}} />
+      </ContainerProvider>,
+    )
+  }
+
+  const tickers = () =>
+    within(screen.getAllByRole('rowgroup')[1])
+      .getAllByRole('row')
+      .map((r) => r.querySelector('td span')!.textContent)
+
+  it('searches ticker or name and filters on the measures', () => {
+    renderMembers()
+    const search = screen.getByLabelText('Search ticker or name')
+    fireEvent.change(search, { target: { value: 'micro' } })
+    expect(tickers()).toEqual(['MSFT'])
+    fireEvent.change(search, { target: { value: 'nv' } })
+    expect(tickers()).toEqual(['NVDA'])
+    fireEvent.change(search, { target: { value: '' } })
+
+    addFilter('Momentum', '>', '0')
+    addFilter('RSI', '<', '70')
+    expect(tickers()).toEqual(['NVDA'])
+    expect(within(filterBar()).getByText('1 of 3')).toBeTruthy()
+    expect(localStorage.getItem(rowFiltersStorageKey('basketMembers'))).not.toBeNull()
+    expect(localStorage.getItem(rowFiltersStorageKey('basketRanking'))).toBeNull()
+  })
+})

@@ -6,6 +6,8 @@ import { ContainerProvider } from '../../../container/ContainerContext'
 import type { AppContainer } from '../../../container/types'
 import { Decimal } from '../../../domain/shared/Decimal'
 import type { AssetClassSubtotal, Holding, Lot } from '../../../domain/portfolio/types'
+import { buildTickerIndicators } from '../../../domain/radar/indicatorBuild'
+import type { TickerIndicators } from '../../../domain/radar/types'
 
 function lot(
   date: string,
@@ -315,5 +317,112 @@ describe('HoldingsTable Group by Asset Class', () => {
       fireEvent.click(header('Value'))
       fireEvent.click(header('Value'))
     }
+  })
+})
+
+describe('HoldingsTable filters', () => {
+  beforeEach(() => localStorage.clear())
+
+  const AAPL: Holding = {
+    ...holding('AAPL', [lot('2024-01-02', 3, 150, 450, 600, 0.2)], 0.2),
+    name: 'Apple Inc.',
+    assetClass: 'domestic_stock',
+  }
+  const STOCK_GROUP: AssetClassSubtotal = {
+    assetClass: 'domestic_stock',
+    count: 1,
+    invested: Decimal.from(450),
+    portfolioValue: Decimal.from(600),
+    unrealizedGain: Decimal.from(150),
+    unrealizedGainPct: null,
+    weightedDaysOpen: 100,
+    weight: 0.16,
+    tickers: ['AAPL'],
+  }
+
+  function measured(symbol: string, score: number | null): TickerIndicators {
+    const base = buildTickerIndicators(symbol, [], null)
+    return { ...base, momentum: { ...base.momentum, score } }
+  }
+
+  function renderGrouped() {
+    const container = {
+      indicatorStore: {
+        // SPY rising, QQQ falling, AAPL not measured.
+        indicators$: observable([measured('SPY', 0.08), measured('QQQ', -0.03)]),
+        loading$: observable(false),
+      },
+      routerStore: { navigate: vi.fn() },
+    } as unknown as AppContainer
+    render(
+      <ContainerProvider container={container}>
+        <HoldingsTable
+          holdings={[SPY, QQQ, AAPL]}
+          assetClasses={[ETF_GROUP, STOCK_GROUP]}
+          currency="USD"
+          onOverride={vi.fn(async () => {})}
+        />
+      </ContainerProvider>,
+    )
+  }
+
+  const tickers = () =>
+    Array.from(document.querySelectorAll('tbody tr strong')).map((el) => el.textContent)
+  const filterBar = () => screen.getByRole('group', { name: 'Filters' })
+
+  function addFilter(column: string, op: '>' | '<', value: string) {
+    fireEvent.click(within(filterBar()).getByRole('button', { name: '+ Filter' }))
+    const editor = screen.getByRole('form', { name: 'Edit filter' })
+    fireEvent.change(within(editor).getByLabelText('Filter column'), {
+      target: { value: within(editor).getByRole('option', { name: column }).getAttribute('value') },
+    })
+    fireEvent.change(within(editor).getByLabelText('Comparison'), { target: { value: op } })
+    fireEvent.change(within(editor).getByLabelText(/^Threshold/), { target: { value } })
+    fireEvent.click(within(editor).getByRole('button', { name: 'Apply' }))
+  }
+
+  it('filters within each group, hides empty groups and keeps whole-group subtotals', () => {
+    renderGrouped()
+    const before = ['Cost', 'Value', 'Weight', 'Unrealized Gain'].map((h) =>
+      cellUnder(rowOf('· 2 Holdings'), h),
+    )
+    expect(screen.getByText('· 1 Holding')).toBeTruthy()
+
+    addFilter('Momentum', '>', '0')
+
+    expect(tickers()).toEqual(['SPY'])
+    // The ETF group's label counts the matches; its subtotals are still the whole group's.
+    const subtotal = rowOf('· 1 of 2 Holdings')
+    expect(['Cost', 'Value', 'Weight', 'Unrealized Gain'].map((h) => cellUnder(subtotal, h))).toEqual(before)
+    expect(cellUnder(subtotal, 'Cost')).toBe('$2,505')
+    // AAPL (not measured) doesn't match, so the Domestic Stock group is hidden.
+    expect(document.querySelectorAll('tbody')).toHaveLength(1)
+    expect(screen.queryByText(/· \d+ Holdings?$/)).toBeNull()
+    expect(within(filterBar()).getByText('1 of 3')).toBeTruthy()
+  })
+
+  it('searches ticker or name, and offers the Holding columns as well as the measures', () => {
+    renderGrouped()
+    const search = screen.getByLabelText('Search ticker or name')
+    fireEvent.change(search, { target: { value: 'apple' } })
+    expect(tickers()).toEqual(['AAPL'])
+    expect(screen.getByText('· 1 of 1 Holding')).toBeTruthy()
+    expect(screen.queryByText(/of 2 Holdings/)).toBeNull()
+
+    fireEvent.change(search, { target: { value: '' } })
+    addFilter('XIRR', '>', '10') // SPY 12.34%, AAPL 20%; QQQ 5%
+    expect(tickers()).toEqual(['SPY', 'AAPL'])
+    expect(screen.getByText('· 1 of 2 Holdings')).toBeTruthy()
+    expect(screen.getByText('· 1 of 1 Holding')).toBeTruthy()
+  })
+
+  it('restores the groups and labels when the last filter is removed', () => {
+    renderGrouped()
+    addFilter('Momentum', '<', '0')
+    expect(tickers()).toEqual(['QQQ'])
+    fireEvent.click(screen.getByRole('button', { name: 'Remove filter Momentum < 0.00%' }))
+    expect(tickers()).toEqual(['SPY', 'QQQ', 'AAPL'])
+    expect(screen.getByText('· 2 Holdings')).toBeTruthy()
+    expect(screen.getByText('· 1 Holding')).toBeTruthy()
   })
 })
