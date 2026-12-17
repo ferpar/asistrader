@@ -117,6 +117,12 @@ export const MEASURE_COLUMNS: readonly MeasureColumn[] = [
 
 const BY_KEY = new Map(MEASURE_COLUMNS.map((c) => [c.key as string, c]))
 
+/** Each measure's header label by sort key (for a table's sort bar). */
+export const MEASURE_LABELS = Object.fromEntries(MEASURE_COLUMNS.map((c) => [c.key, c.label])) as Record<
+  MeasureKey,
+  string
+>
+
 export function isMeasureKey(key: string): key is MeasureKey {
   return BY_KEY.has(key)
 }

@@ -4,6 +4,7 @@ import { useIndicatorStore } from '../../container/ContainerContext'
 import { fmtMoney, fmtXirr } from '../../components/portfolio/format'
 import { signClass } from '../../components/portfolio/signClass'
 import { SortableTh } from '../../components/table/SortableTh'
+import { SortBar } from '../../components/table/SortBar'
 import { DockToggles, TableToolbar } from '../../components/table/TableToolbar'
 import { useTableDocking } from '../../components/table/useTableDocking'
 import { MeasureCells, MeasureHeaders } from '../../components/table/MeasureCells'
@@ -11,6 +12,7 @@ import {
   isMeasureKey,
   measureValue,
   MEASURE_COLUMNS,
+  MEASURE_LABELS,
   type MeasureKey,
 } from '../../components/table/measureColumns'
 import { useMultiSort, useSortedRows, type Sortable } from '../../hooks/useMultiSort'
@@ -27,6 +29,18 @@ import { HoldingBasketLinks } from './HoldingBasketLinks'
 import styles from './Portfolio.module.css'
 
 type SortKey = 'ticker' | 'value' | 'weight' | 'daysOpen' | 'gain' | 'xirr' | MeasureKey
+
+/** Every sortable column's header label, for the sort bar (and the saved order's check). */
+const SORT_LABELS: Record<SortKey, string> = {
+  ticker: 'Ticker',
+  value: 'Value',
+  weight: 'Weight',
+  daysOpen: 'Days open',
+  gain: 'Unrealized Gain',
+  xirr: 'XIRR',
+  ...MEASURE_LABELS,
+}
+const SORT_PERSIST = { tableKey: 'holdings', keys: Object.keys(SORT_LABELS) as SortKey[] }
 
 /** Why a Holding's measures may be empty: still loading, or no indicator set for its ticker. */
 type MeasureStatus = 'ready' | 'loading' | 'missing'
@@ -113,7 +127,7 @@ export const HoldingsTable = observer(function HoldingsTable({
     })
   }, [holdings, indicators, loading])
 
-  const sort = useMultiSort<SortKey>()
+  const sort = useMultiSort<SortKey>([], SORT_PERSIST)
   const sorted = useSortedRows(rows, sort.terms, rowValue)
 
   const changeOverride = async (symbol: string, value: string) => {
@@ -254,6 +268,7 @@ export const HoldingsTable = observer(function HoldingsTable({
   return (
     <>
     <TableToolbar label="Holdings table options">
+      <SortBar sort={sort} labels={SORT_LABELS} />
       <DockToggles docking={docking} />
     </TableToolbar>
     <div className={`${styles.tableWrap} ${docking.boxClassName}`}>

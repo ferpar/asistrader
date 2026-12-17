@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 
 /** Sort direction for a single column. */
 export type SortDir = 'asc' | 'desc'
@@ -12,6 +12,52 @@ export interface SortTerm<K extends string> {
 /** A value the sorter knows how to compare. `null`/`undefined` sort last. */
 export type Sortable = string | number | boolean | null | undefined
 
+/** Where a table's sort order is saved: its storage key and the columns it may sort by. */
+export interface SortPersistence<K extends string> {
+  /** Saved as JSON under `asistrader:table:<tableKey>:sort`. */
+  tableKey: string
+  /** The table's sortable keys; a saved order naming anything else is ignored. */
+  keys: readonly K[]
+}
+
+export const sortStorageKey = (tableKey: string) => `asistrader:table:${tableKey}:sort`
+
+/**
+ * Parse a saved sort order: a JSON array of `{ key, dir }`, every key one of
+ * `keys` and none repeated. Anything else (missing, malformed, a column the
+ * table no longer has) returns null, so the caller falls back to its default.
+ */
+export function parseSortTerms<K extends string>(raw: string | null, keys: readonly K[]): SortTerm<K>[] | null {
+  if (raw === null) return null
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(raw)
+  } catch {
+    return null
+  }
+  if (!Array.isArray(parsed)) return null
+  const allowed = new Set<string>(keys)
+  const seen = new Set<string>()
+  const terms: SortTerm<K>[] = []
+  for (const item of parsed) {
+    if (typeof item !== 'object' || item === null) return null
+    const { key, dir } = item as Record<string, unknown>
+    if (typeof key !== 'string' || !allowed.has(key) || seen.has(key)) return null
+    if (dir !== 'asc' && dir !== 'desc') return null
+    seen.add(key)
+    terms.push({ key: key as K, dir })
+  }
+  return terms
+}
+
+function loadTerms<K extends string>(persist: SortPersistence<K>): SortTerm<K>[] | null {
+  try {
+    return parseSortTerms(localStorage.getItem(sortStorageKey(persist.tableKey)), persist.keys)
+  } catch {
+    return null // storage unavailable: use the default
+  }
+}
+
 /**
  * Multi-column table sorting.
  *
@@ -19,9 +65,24 @@ export type Sortable = string | number | boolean | null | undefined
  * asc → desc → off. A shift-click adds the column as a lower-priority tie
  * breaker (and cycles/removes it the same way) so several columns can be
  * combined — e.g. sort by ticker, then by profit within each ticker.
+ *
+ * `flip`, `remove` and `move` edit one level of the chain in place (the sort
+ * bar's chips). With `persist`, the order is saved per table and restored on
+ * the next visit; when storage is unavailable or holds anything invalid, the
+ * table starts from `initial`.
  */
-export function useMultiSort<K extends string>(initial: SortTerm<K>[] = []) {
-  const [terms, setTerms] = useState<SortTerm<K>[]>(initial)
+export function useMultiSort<K extends string>(initial: SortTerm<K>[] = [], persist?: SortPersistence<K>) {
+  const [terms, setTerms] = useState<SortTerm<K>[]>(() => (persist && loadTerms(persist)) || initial)
+
+  const storageKey = persist ? sortStorageKey(persist.tableKey) : null
+  useEffect(() => {
+    if (!storageKey) return
+    try {
+      localStorage.setItem(storageKey, JSON.stringify(terms))
+    } catch {
+      // non-fatal: the order just won't survive a reload
+    }
+  }, [storageKey, terms])
 
   const toggle = useCallback((key: K, additive: boolean) => {
     setTerms((prev) => {
@@ -43,6 +104,30 @@ export function useMultiSort<K extends string>(initial: SortTerm<K>[] = []) {
     })
   }, [])
 
+  /** Reverse one level's direction, keeping its place in the chain. */
+  const flip = useCallback((key: K) => {
+    setTerms((prev) =>
+      prev.map((t): SortTerm<K> => (t.key === key ? { key, dir: t.dir === 'asc' ? 'desc' : 'asc' } : t)),
+    )
+  }, [])
+
+  /** Drop one level from the chain. */
+  const remove = useCallback((key: K) => {
+    setTerms((prev) => prev.filter((t) => t.key !== key))
+  }, [])
+
+  /** Move one level up (-1, higher priority) or down (+1) the chain; a no-op at either end. */
+  const move = useCallback((key: K, delta: -1 | 1) => {
+    setTerms((prev) => {
+      const i = prev.findIndex((t) => t.key === key)
+      const j = i + delta
+      if (i < 0 || j < 0 || j >= prev.length) return prev
+      const next = [...prev]
+      ;[next[i], next[j]] = [next[j], next[i]]
+      return next
+    })
+  }, [])
+
   /** The 1-based priority of a column in the sort chain, or 0 if unsorted. */
   const priorityOf = useCallback(
     (key: K): number => {
@@ -57,7 +142,7 @@ export function useMultiSort<K extends string>(initial: SortTerm<K>[] = []) {
     [terms],
   )
 
-  return { terms, toggle, priorityOf, dirOf }
+  return { terms, toggle, flip, remove, move, priorityOf, dirOf }
 }
 
 function isEmpty(v: Sortable): boolean {

@@ -160,6 +160,9 @@ function cellUnder(row: HTMLElement, header: string): string {
 }
 
 describe('HoldingsTable XIRR', () => {
+  // The sort order is saved in localStorage; start each test unsorted.
+  beforeEach(() => localStorage.clear())
+
   it('shows each Holding and Lot its own XIRR, — when null, blank on subtotals', () => {
     renderTable([SPY, QQQ, IWM])
     fireEvent.click(screen.getByRole('button', { name: 'Show the 2 Lots of SPY' }))
