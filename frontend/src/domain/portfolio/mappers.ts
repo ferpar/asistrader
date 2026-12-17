@@ -89,6 +89,7 @@ function mapLot(dto: PortfolioLotDTO): Lot {
     unrealizedGain: Decimal.from(dto.unrealized_gain),
     unrealizedGainPct: dto.unrealized_gain_pct,
     daysOpen: dto.days_open,
+    xirr: dto.xirr,
   }
 }
 
@@ -108,6 +109,7 @@ function mapHolding(dto: PortfolioHoldingDTO): Holding {
     assetClass: dto.asset_class,
     assetClassOverride: dto.asset_class_override,
     weightedDaysOpen: dto.weighted_days_open,
+    xirr: dto.xirr,
     lots: dto.lots.map(mapLot),
     baskets: dto.baskets,
   }

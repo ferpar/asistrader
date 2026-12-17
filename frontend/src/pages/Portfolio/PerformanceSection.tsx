@@ -9,10 +9,14 @@ import { useOverlaySelection } from '../../components/charts/useOverlaySelection
 import { fmtPct, fmtPct1 } from '../../components/portfolio/format'
 import { signClass } from '../../components/portfolio/signClass'
 import { getRsiTone } from '../../components/radar/rsiHelpers'
+import { measureColumn } from '../../components/table/measureColumns'
 import { buildPerformanceIndicators } from '../../domain/portfolio/performanceIndicators'
 import { holdingMeasures } from '../../domain/portfolio/holdingMeasures'
 import type { PortfolioHistory } from '../../domain/portfolio/types'
 import styles from './PerformanceSection.module.css'
+
+/** Labelled and explained as the shared Trend %/yr measure column. */
+const TREND_RATE = measureColumn('trendRate')
 
 
 /**
@@ -106,7 +110,7 @@ export const PerformanceSection = observer(function PerformanceSection({
           signClass(measures.lrSlopePct ?? 0),
         )}
         {measure('R²', 'Fit of the 50-day linear regression', measures.lrR2, (v) => v.toFixed(2))}
-        {measure('TIR', 'Annualised TIR: 50-day slope % × 365', measures.tir, fmtPct1, signClass(measures.tir ?? 0))}
+        {measure(TREND_RATE.label, TREND_RATE.title, measures.tir, fmtPct1, signClass(measures.tir ?? 0))}
         {measure('RSI', 'RSI (14)', measures.rsi, (v) => v.toFixed(1), getRsiTone(measures.rsi))}
       </div>
       <BenchmarkOverlayToggles

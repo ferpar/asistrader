@@ -12,7 +12,8 @@ Transaction's own FX rate when one was entered, else the stored rate for the
 Transaction's date. A Sell consumes the oldest Lots first (FIFO) and is
 rejected if it exceeds the units held at that point of the replay; its
 proceeds net of fees, converted the same way, minus the consumed Lots' cost
-accumulate into Realized Gain. Both are recorded as dated cash flows for XIRR.
+accumulate into Realized Gain. Both are recorded as dated cash flows for XIRR,
+for the Portfolio and per ticker.
 
 Splits are applied automatically. Stored closes are split-adjusted (but not
 dividend-adjusted, ADR 0002), so Lot units are expressed in that same
@@ -32,6 +33,12 @@ is unknown, is Unclassified until its metadata is backfilled or overridden.
 The summary subtotals Holdings per Asset Class, and lists each Holding's
 remaining Lots valued at the Holding's price and FX rate, so a Holding's
 Unrealized Gain is the sum of its Lots' own.
+
+Each Holding and Lot also has an XIRR, solved like the Portfolio's: a
+Holding's over its ticker's Buys and Sells plus its value today, a Lot's
+from its remaining cost on its Buy date to its value today. Annualising a few
+days blows up, so it is None for a Lot under `XIRR_MIN_DAYS` old and for a
+Holding whose oldest remaining Lot is.
 """
 
 from collections import defaultdict
@@ -109,6 +116,14 @@ class Ledger:
     # valuation fallback before an instrument's first stored close.
     last_price: dict[str, tuple[date, float]] = field(default_factory=dict)
     cash_flows: list[tuple[date, float]] = field(default_factory=list)
+    # The same cash flows, per ticker: a Holding's XIRR.
+    ticker_cash_flows: dict[str, list[tuple[date, float]]] = field(
+        default_factory=lambda: defaultdict(list)
+    )
+
+    def add_cash_flow(self, ticker: str, day: date, amount: float) -> None:
+        self.cash_flows.append((day, amount))
+        self.ticker_cash_flows[ticker].append((day, amount))
 
     def open_tickers(self) -> list[str]:
         return sorted(t for t, lots in self.lots.items() if lots)
@@ -128,6 +143,7 @@ class LotFigures:
     unrealized_gain: float
     unrealized_gain_pct: float | None
     days_open: int
+    xirr: float | None = None
 
 
 @dataclass
@@ -146,6 +162,7 @@ class HoldingFigures:
     asset_class: str
     asset_class_override: str | None
     weighted_days_open: float | None
+    xirr: float | None = None
     # Remaining Lots, oldest first; their figures add up to the Holding's.
     lots: list[LotFigures] = field(default_factory=list)
     # Visible Baskets containing the instrument; filled per user by
@@ -289,13 +306,13 @@ def _apply(
                 price=float(Decimal(tx.price) / factor),
             )
         )
-        ledger.cash_flows.append((tx.date, -cost))
+        ledger.add_cash_flow(tx.ticker, tx.date, -cost)
     elif tx.kind == TransactionKind.SELL.value:
         consumed_cost = _consume_fifo(ledger.lots[tx.ticker], units, factor, tx)
         native_proceeds = float(Decimal(tx.units) * Decimal(tx.price) - Decimal(tx.fees or 0))
         proceeds = _transaction_amount(rates, tx, native_proceeds, ccy, ledger.currency)
         ledger.realized_gain += proceeds - consumed_cost
-        ledger.cash_flows.append((tx.date, proceeds))
+        ledger.add_cash_flow(tx.ticker, tx.date, proceeds)
     else:
         raise PortfolioReplayError(f"Unsupported Transaction kind: {tx.kind}")
     ledger.last_price[tx.ticker] = (tx.date, float(Decimal(tx.price) / factor))
@@ -400,6 +417,31 @@ def portfolio_xirr(
     day as terminal inflow. None when undefined (see `irr_service._xirr`)."""
     flows = [(d, cf) for d, cf in cash_flows if d <= as_of]
     return _xirr([*flows, (as_of, portfolio_value)])
+
+
+# Below this age (calendar days) an annualised return blows up: no XIRR.
+XIRR_MIN_DAYS = 30
+
+
+def holding_xirr(
+    cash_flows: list[tuple[date, float]], lots: list[Lot], as_of: date, value: float
+) -> float | None:
+    """XIRR of a Holding: its ticker's cash flows (Buys and Sells, including
+    those of Lots since sold) with its value on `as_of` as terminal inflow.
+    None when its oldest remaining Lot is under `XIRR_MIN_DAYS` old or no
+    solution exists."""
+    if not lots or (as_of - lots[0].date).days < XIRR_MIN_DAYS:
+        return None
+    return portfolio_xirr(cash_flows, as_of, value)
+
+
+def lot_xirr(lot: Lot, as_of: date, value: float) -> float | None:
+    """XIRR of a remaining Lot: the annualised compound return from its
+    remaining cost on its Buy date to its `value` on `as_of`. None when the
+    Lot is under `XIRR_MIN_DAYS` old or no solution exists."""
+    if (as_of - lot.date).days < XIRR_MIN_DAYS:
+        return None
+    return _xirr([(lot.date, -lot.cost), (as_of, value)])
 
 
 @dataclass(frozen=True)
@@ -536,6 +578,7 @@ def _lot_figures(lot: Lot, unit_value: float, as_of: date) -> LotFigures:
         unrealized_gain=g.unrealized,
         unrealized_gain_pct=g.unrealized_pct,
         days_open=(as_of - lot.date).days,
+        xirr=lot_xirr(lot, as_of, value),
     )
 
 
@@ -543,8 +586,8 @@ def compute_summary(
     db: Session, portfolio: Portfolio, as_of: date | None = None
 ) -> SummaryFigures:
     """Invested, Portfolio Value, Unrealized / Realized / Total Gain,
-    Weighted Days Open, Simple TIR, XIRR and Holdings as of `as_of` (today
-    by default).
+    Weighted Days Open, Simple TIR, XIRR and Holdings (each with its XIRR
+    and its Lots') as of `as_of` (today by default).
 
     Holdings are valued by `Valuation` on `as_of`, exactly like the history
     rows, so the money figures equal the history's last row. An instrument
@@ -587,6 +630,7 @@ def compute_summary(
                 ).value,
                 asset_class_override=tickers[symbol].asset_class_override,
                 weighted_days_open=weighted_days_open(lots, as_of),
+                xirr=holding_xirr(ledger.ticker_cash_flows[symbol], lots, as_of, value),
                 lots=[_lot_figures(lot, price * fx, as_of) for lot in lots],
             )
         )

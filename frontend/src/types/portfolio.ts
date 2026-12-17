@@ -99,6 +99,7 @@ export interface PortfolioLotDTO {
   unrealized_gain: number
   unrealized_gain_pct: number | null
   days_open: number
+  xirr: number | null
 }
 
 export interface PortfolioHoldingDTO {
@@ -116,6 +117,7 @@ export interface PortfolioHoldingDTO {
   asset_class: AssetClassDTO
   asset_class_override: AssetClassChoiceDTO | null
   weighted_days_open: number | null
+  xirr: number | null
   /** Remaining Lots, oldest first. */
   lots: PortfolioLotDTO[]
   /** Visible Baskets (Curated + the user's Personal ones) containing the instrument. */

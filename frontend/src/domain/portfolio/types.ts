@@ -130,6 +130,8 @@ export interface Lot {
   unrealizedGainPct: number | null
   /** Calendar days since the Buy. */
   daysOpen: number
+  /** Annualised compound return from its cost to today's value; null under 30 days old. */
+  xirr: number | null
 }
 
 /** One instrument's Holding; money in Portfolio currency except `lastPrice`. */
@@ -150,6 +152,11 @@ export interface Holding {
   assetClassOverride: AssetClassChoice | null
   /** Cost-weighted age of this Holding's Lots in calendar days. */
   weightedDaysOpen: number | null
+  /**
+   * XIRR over the ticker's Buys and Sells plus today's value; null when its
+   * oldest remaining Lot is under 30 days old or no solution exists.
+   */
+  xirr: number | null
   /** Remaining Lots, oldest first. */
   lots: Lot[]
   /** The Baskets visible to the user that contain this instrument, curated first. */
