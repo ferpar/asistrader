@@ -216,7 +216,7 @@ export const HoldingsTable = observer(function HoldingsTable({
           {fmtMoney(gain, currency)} <small>({fmtOptionalPct(lot.unrealizedGainPct)})</small>
         </td>
         {/* The radar measures and the Baskets column are the Holding's. */}
-        <td colSpan={MEASURE_COLUMNS + 1} />
+        <td colSpan={MEASURE_COLUMNS.length + 1} />
       </tr>
     )
   }
