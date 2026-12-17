@@ -115,6 +115,23 @@ export interface AssetClassSubtotal {
   tickers: string[]
 }
 
+/**
+ * What remains of one Buy: units (split-adjusted) and `buyPrice` in the
+ * instrument's currency, in the same split-adjusted basis; money in
+ * Portfolio currency. A Holding's Lots add up to it.
+ */
+export interface Lot {
+  date: Date
+  units: Decimal
+  buyPrice: Decimal
+  cost: Decimal
+  value: Decimal
+  unrealizedGain: Decimal
+  unrealizedGainPct: number | null
+  /** Calendar days since the Buy. */
+  daysOpen: number
+}
+
 /** One instrument's Holding; money in Portfolio currency except `lastPrice`. */
 export interface Holding {
   ticker: string
@@ -133,6 +150,8 @@ export interface Holding {
   assetClassOverride: AssetClassChoice | null
   /** Cost-weighted age of this Holding's Lots in calendar days. */
   weightedDaysOpen: number | null
+  /** Remaining Lots, oldest first. */
+  lots: Lot[]
   /** The Baskets visible to the user that contain this instrument, curated first. */
   baskets: HoldingBasket[]
 }

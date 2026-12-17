@@ -332,3 +332,24 @@
 .table tbody tr.subtotal td.pinned {
   background-color: var(--color-surface);
 }
+
+/* Lot breakdown: a chevron before the ticker of a Holding with two or more
+ * Lots expands one sub-row per Lot beneath it, in the Holding's columns. */
+.lotToggle {
+  margin: 0 0.35rem 0 0;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--color-text-muted);
+  font: inherit;
+  cursor: pointer;
+}
+
+.table .lotRow td {
+  font-size: 0.85em;
+}
+
+.table td.lotLabel {
+  padding-left: 1.5rem;
+  color: var(--color-text-muted);
+}

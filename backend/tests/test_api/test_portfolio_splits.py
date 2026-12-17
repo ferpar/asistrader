@@ -110,6 +110,15 @@ class TestAutomaticSplits:
         assert summary["invested"] == pytest.approx(1200.0)
         assert summary["portfolio_value"] == pytest.approx(1200.0)
 
+    def test_the_lot_shows_the_split_adjusted_units_and_buy_price(
+        self, client: TestClient, nvda: int
+    ) -> None:
+        (lot,) = _summary(client, nvda)["holdings"][0]["lots"]
+
+        assert lot["units"] == pytest.approx(20.0)
+        assert lot["buy_price"] == pytest.approx(60.0)
+        assert lot["cost"] == pytest.approx(1200.0)
+
     def test_the_transaction_keeps_the_units_and_price_entered(
         self, client: TestClient, nvda: int
     ) -> None:

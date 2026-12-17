@@ -89,6 +89,18 @@ export interface PortfolioImportResponseDTO {
   failed: number
 }
 
+/** A Holding's remaining Lot; `buy_price` in the instrument's currency, money in Portfolio currency. */
+export interface PortfolioLotDTO {
+  date: string
+  units: number
+  buy_price: number
+  cost: number
+  value: number
+  unrealized_gain: number
+  unrealized_gain_pct: number | null
+  days_open: number
+}
+
 export interface PortfolioHoldingDTO {
   ticker: string
   name: string | null
@@ -104,6 +116,8 @@ export interface PortfolioHoldingDTO {
   asset_class: AssetClassDTO
   asset_class_override: AssetClassChoiceDTO | null
   weighted_days_open: number | null
+  /** Remaining Lots, oldest first. */
+  lots: PortfolioLotDTO[]
   /** Visible Baskets (Curated + the user's Personal ones) containing the instrument. */
   baskets: { id: number; name: string; kind: 'curated' | 'personal' }[]
 }

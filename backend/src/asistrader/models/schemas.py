@@ -1345,6 +1345,25 @@ class HoldingBasketSchema(BaseModel):
     model_config = {"from_attributes": True}
 
 
+class PortfolioLotSchema(BaseModel):
+    """One remaining Lot of a Holding: the units left of one Buy (split-
+    adjusted), its `buy_price` in the instrument's currency (in the same
+    split-adjusted basis), and its cost, value and Unrealized Gain in
+    Portfolio currency. A partly sold Lot shows the units and cost that
+    remain. `days_open` is calendar days since the Buy."""
+
+    date: date
+    units: float
+    buy_price: float
+    cost: float
+    value: float
+    unrealized_gain: float
+    unrealized_gain_pct: float | None
+    days_open: int
+
+    model_config = {"from_attributes": True}
+
+
 class PortfolioHoldingSchema(BaseModel):
     """The units of one instrument a Portfolio owns, with cost and value in
     Portfolio currency. `last_price` is in the instrument's currency.
@@ -1367,6 +1386,9 @@ class PortfolioHoldingSchema(BaseModel):
     # The ticker's global override when set (asset_class then equals it).
     asset_class_override: str | None = None
     weighted_days_open: float | None = None
+    # Remaining Lots, oldest first; they add up to the Holding's units,
+    # cost, value and Unrealized Gain.
+    lots: list[PortfolioLotSchema] = []
     baskets: list[HoldingBasketSchema] = []
 
     model_config = {"from_attributes": True}
