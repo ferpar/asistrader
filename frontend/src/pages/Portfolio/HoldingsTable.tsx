@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { Fragment, useMemo, useState } from 'react'
 import { observer } from '@legendapp/state/react'
 import { useIndicatorStore } from '../../container/ContainerContext'
 import { fmtMoney } from '../../components/portfolio/format'
@@ -18,6 +18,7 @@ import {
   type AssetClassChoice,
   type AssetClassSubtotal,
   type Holding,
+  type Lot,
 } from '../../domain/portfolio/types'
 import type { TickerIndicators } from '../../domain/radar/types'
 import { fmtDate, fmtOptionalPct, fmtPrice, fmtUnits } from './format'
@@ -69,6 +70,8 @@ function emptyTitle(row: Row): string {
  * on the Basket tables) from the IndicatorStore (same values as the radar card).
  * Every column sorts within its group; shift-click adds a tie-breaker. The
  * Class column overrides a ticker's Asset Class (global, as tickers are).
+ * A Holding with two or more Lots expands into one sub-row per Lot, in the
+ * Holding's columns (Last close showing the Lot's buy price instead).
  */
 export const HoldingsTable = observer(function HoldingsTable({
   holdings,
@@ -87,6 +90,14 @@ export const HoldingsTable = observer(function HoldingsTable({
   const loading = indicatorStore.loading$.get()
   const [saving, setSaving] = useState<string | null>(null)
   const [docked, setDocked] = useState(true)
+  const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set())
+  const toggleLots = (symbol: string) =>
+    setExpanded((prev) => {
+      const next = new Set(prev)
+      if (next.has(symbol)) next.delete(symbol)
+      else next.add(symbol)
+      return next
+    })
   /** Pinned-column classes for the Ticker and Class columns while docked. */
   const pin = (column: 'pinnedTicker' | 'pinnedClass' | 'pinnedGroup') =>
     docked ? `${styles.pinned} ${styles[column]}` : ''
@@ -118,9 +129,23 @@ export const HoldingsTable = observer(function HoldingsTable({
   const holdingRow = (row: Row) => {
     const h = row.holding
     const gain = h.unrealizedGain.toNumber()
+    const expandable = h.lots.length >= 2
+    const open = expandable && expanded.has(h.ticker)
     return (
-      <tr key={h.ticker}>
+      <Fragment key={h.ticker}>
+      <tr>
         <td className={pin('pinnedTicker')}>
+          {expandable && (
+            <button
+              type="button"
+              className={styles.lotToggle}
+              aria-expanded={open}
+              aria-label={`${open ? 'Hide' : 'Show'} the ${h.lots.length} Lots of ${h.ticker}`}
+              onClick={() => toggleLots(h.ticker)}
+            >
+              {open ? '▾' : '▸'}
+            </button>
+          )}
           <strong>{h.ticker}</strong>
           {h.name && (
             <div className={`${styles.muted} ${styles.holdingName}`} title={h.name}>
@@ -166,6 +191,32 @@ export const HoldingsTable = observer(function HoldingsTable({
         <td>
           <HoldingBasketLinks baskets={h.baskets} />
         </td>
+      </tr>
+      {open && h.lots.map((lot, i) => lotRow(h, lot, i))}
+      </Fragment>
+    )
+  }
+
+  /** One remaining Lot beneath its Holding, in the Holding's columns. */
+  const lotRow = (h: Holding, lot: Lot, index: number) => {
+    const gain = lot.unrealizedGain.toNumber()
+    return (
+      <tr key={index} className={styles.lotRow}>
+        <td className={`${styles.lotLabel} ${pin('pinnedTicker')}`}>Lot {fmtDate(lot.date)}</td>
+        <td className={pin('pinnedClass')} />
+        <td className={styles.num}>{fmtUnits(lot.units)}</td>
+        <td className={styles.num} title="Buy price">
+          {fmtPrice(lot.buyPrice)} <span className={styles.muted}>{h.currency}</span>
+        </td>
+        <td className={styles.num}>{fmtMoney(lot.cost.toNumber(), currency)}</td>
+        <td className={styles.num}>{fmtMoney(lot.value.toNumber(), currency)}</td>
+        <td />
+        <td className={styles.num}>{fmtDays(lot.daysOpen)}</td>
+        <td className={`${styles.num} ${signClass(gain)}`}>
+          {fmtMoney(gain, currency)} <small>({fmtOptionalPct(lot.unrealizedGainPct)})</small>
+        </td>
+        {/* The radar measures and the Baskets column are the Holding's. */}
+        <td colSpan={MEASURE_COLUMNS + 1} />
       </tr>
     )
   }

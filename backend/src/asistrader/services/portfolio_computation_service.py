@@ -29,7 +29,9 @@ the instrument type is ETF; else Domestic Stock when the listing country is
 the owner's Home Market, International Stock when it is another country.
 A ticker whose instrument type is unknown, or a stock whose listing country
 is unknown, is Unclassified until its metadata is backfilled or overridden.
-The summary subtotals Holdings per Asset Class.
+The summary subtotals Holdings per Asset Class, and lists each Holding's
+remaining Lots valued at the Holding's price and FX rate, so a Holding's
+Unrealized Gain is the sum of its Lots' own.
 """
 
 from collections import defaultdict
@@ -80,15 +82,17 @@ class OversellError(PortfolioReplayError):
 class Lot:
     """Units bought in one Buy, with their date and cost in Portfolio currency.
 
-    `units` is in the split-adjusted basis of the stored closes. A Sell that
-    consumes part of a Lot shrinks its units and cost pro rata; the Lot keeps
-    its original date.
+    `units` is in the split-adjusted basis of the stored closes, and `price`
+    (the Buy's price per unit in the instrument's currency) in that same
+    basis. A Sell that consumes part of a Lot shrinks its units and cost pro
+    rata; the Lot keeps its original date and price.
     """
 
     ticker: str
     date: date
     units: Decimal
     cost: float
+    price: float
 
 
 @dataclass
@@ -111,6 +115,22 @@ class Ledger:
 
 
 @dataclass
+class LotFigures:
+    """One remaining Lot of a Holding, valued like the Holding: `buy_price`
+    is in the instrument's currency (split-adjusted like `units`), money in
+    Portfolio currency. A partly sold Lot shows what remains of it."""
+
+    date: date
+    units: float
+    buy_price: float
+    cost: float
+    value: float
+    unrealized_gain: float
+    unrealized_gain_pct: float | None
+    days_open: int
+
+
+@dataclass
 class HoldingFigures:
     ticker: str
     name: str | None
@@ -126,6 +146,8 @@ class HoldingFigures:
     asset_class: str
     asset_class_override: str | None
     weighted_days_open: float | None
+    # Remaining Lots, oldest first; their figures add up to the Holding's.
+    lots: list[LotFigures] = field(default_factory=list)
     # Visible Baskets containing the instrument; filled per user by
     # portfolio_service.get_summary, since visibility depends on who asks.
     baskets: list = field(default_factory=list)
@@ -259,7 +281,13 @@ def _apply(
         native_cost = float(Decimal(tx.units) * Decimal(tx.price) + Decimal(tx.fees or 0))
         cost = _transaction_amount(rates, tx, native_cost, ccy, ledger.currency)
         ledger.lots[tx.ticker].append(
-            Lot(ticker=tx.ticker, date=tx.date, units=units, cost=cost)
+            Lot(
+                ticker=tx.ticker,
+                date=tx.date,
+                units=units,
+                cost=cost,
+                price=float(Decimal(tx.price) / factor),
+            )
         )
         ledger.cash_flows.append((tx.date, -cost))
     elif tx.kind == TransactionKind.SELL.value:
@@ -495,6 +523,22 @@ def _asset_class_subtotals(
     return subtotals
 
 
+def _lot_figures(lot: Lot, unit_value: float, as_of: date) -> LotFigures:
+    """A remaining Lot valued at `unit_value` (Portfolio currency per unit)."""
+    value = float(lot.units) * unit_value
+    g = gain(value, lot.cost)
+    return LotFigures(
+        date=lot.date,
+        units=float(lot.units),
+        buy_price=lot.price,
+        cost=lot.cost,
+        value=value,
+        unrealized_gain=g.unrealized,
+        unrealized_gain_pct=g.unrealized_pct,
+        days_open=(as_of - lot.date).days,
+    )
+
+
 def compute_summary(
     db: Session, portfolio: Portfolio, as_of: date | None = None
 ) -> SummaryFigures:
@@ -523,7 +567,8 @@ def compute_summary(
         cost = sum(lot.cost for lot in lots)
         price_date, price = valuation.price(ledger, symbol, as_of)
         ccy = ledger.instrument_currency[symbol]
-        value = float(units) * price * valuation.fx_factor(ccy, as_of)
+        fx = valuation.fx_factor(ccy, as_of)
+        value = float(units) * price * fx
         rows.append(
             dict(
                 ticker=symbol,
@@ -542,6 +587,7 @@ def compute_summary(
                 ).value,
                 asset_class_override=tickers[symbol].asset_class_override,
                 weighted_days_open=weighted_days_open(lots, as_of),
+                lots=[_lot_figures(lot, price * fx, as_of) for lot in lots],
             )
         )
 

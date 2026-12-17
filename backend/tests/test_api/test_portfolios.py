@@ -509,6 +509,66 @@ class TestSells:
         assert client.get(f"/api/portfolios/{spy_two_lots}/transactions").json()["count"] == 2
 
 
+class TestLots:
+    """The summary returns each Holding's remaining Lots, and they add up to it."""
+
+    def test_two_buys_then_a_partial_sell_leave_the_remaining_lots(
+        self, client: TestClient, db_session: Session
+    ) -> None:
+        _seed_ticker(
+            db_session, "SPY", "USD", {date(2024, 1, 2): 100.0, date(2024, 2, 5): 150.0}
+        )
+        pid = _create_portfolio(client, "US", "USD")
+        _buy(client, pid, ticker="SPY", units=10, price=100.0, fees=10.0)
+        _buy(client, pid, date="2024-02-01", ticker="SPY", units=10, price=120.0)
+        # Half the first Lot: 5 units and 505 of its 1010 cost remain.
+        _sell(client, pid, date="2024-02-05", ticker="SPY", units=5, price=140.0)
+
+        summary = client.get(f"/api/portfolios/{pid}/summary").json()
+        as_of = date.fromisoformat(summary["as_of"])
+        (holding,) = summary["holdings"]
+        first, second = holding["lots"]
+
+        assert first["date"] == "2024-01-02"
+        assert first["units"] == pytest.approx(5.0)
+        assert first["buy_price"] == pytest.approx(100.0)
+        assert first["cost"] == pytest.approx(505.0)
+        assert first["value"] == pytest.approx(750.0)
+        assert first["unrealized_gain"] == pytest.approx(245.0)
+        assert first["unrealized_gain_pct"] == pytest.approx(245.0 / 505.0)
+        assert first["days_open"] == (as_of - date(2024, 1, 2)).days
+
+        assert second["date"] == "2024-02-01"
+        assert second["units"] == pytest.approx(10.0)
+        assert second["buy_price"] == pytest.approx(120.0)
+        assert second["cost"] == pytest.approx(1200.0)
+        assert second["value"] == pytest.approx(1500.0)
+        assert second["unrealized_gain"] == pytest.approx(300.0)
+        assert second["unrealized_gain_pct"] == pytest.approx(0.25)
+        assert second["days_open"] == (as_of - date(2024, 2, 1)).days
+
+        for figure in ("units", "cost", "value", "unrealized_gain"):
+            assert sum(lot[figure] for lot in holding["lots"]) == pytest.approx(
+                holding[figure]
+            ), figure
+
+    def test_buy_price_is_in_the_instrument_currency(
+        self, client: TestClient, db_session: Session
+    ) -> None:
+        _seed_ticker(db_session, "SPY", "USD", {date(2024, 1, 2): 100.0})
+        db_session.add(FxRate(currency="EUR", date=date(2024, 1, 2), rate_to_usd=1.25))
+        db_session.commit()
+        pid = _create_portfolio(client, "Broker EUR", "EUR")
+        _buy(client, pid, ticker="SPY", units=10, price=100.0, fx_rate=0.9)
+
+        (lot,) = client.get(f"/api/portfolios/{pid}/summary").json()["holdings"][0]["lots"]
+
+        # 100 USD per unit; cost 1000 USD × 0.9 EUR/USD; value 1000 USD / 1.25.
+        assert lot["buy_price"] == pytest.approx(100.0)
+        assert lot["cost"] == pytest.approx(900.0)
+        assert lot["value"] == pytest.approx(800.0)
+
+
 class TestSellFx:
     """A EUR Portfolio selling a USD instrument: proceeds convert into EUR."""
 

@@ -5,6 +5,7 @@ import type {
   PortfolioDTO,
   PortfolioHistoryDTO,
   PortfolioHoldingDTO,
+  PortfolioLotDTO,
   PortfolioImportResponseDTO,
   PortfolioImportRowResultDTO,
   PortfolioSummaryDTO,
@@ -15,6 +16,7 @@ import type {
   Holding,
   ImportResult,
   ImportRowResult,
+  Lot,
   Portfolio,
   PortfolioHistory,
   PortfolioSummary,
@@ -77,6 +79,19 @@ export function mapHistory(dto: PortfolioHistoryDTO): PortfolioHistory {
   }
 }
 
+function mapLot(dto: PortfolioLotDTO): Lot {
+  return {
+    date: parseDateOnly(dto.date),
+    units: Decimal.from(dto.units),
+    buyPrice: Decimal.from(dto.buy_price),
+    cost: Decimal.from(dto.cost),
+    value: Decimal.from(dto.value),
+    unrealizedGain: Decimal.from(dto.unrealized_gain),
+    unrealizedGainPct: dto.unrealized_gain_pct,
+    daysOpen: dto.days_open,
+  }
+}
+
 function mapHolding(dto: PortfolioHoldingDTO): Holding {
   return {
     ticker: dto.ticker,
@@ -93,6 +108,7 @@ function mapHolding(dto: PortfolioHoldingDTO): Holding {
     assetClass: dto.asset_class,
     assetClassOverride: dto.asset_class_override,
     weightedDaysOpen: dto.weighted_days_open,
+    lots: dto.lots.map(mapLot),
     baskets: dto.baskets,
   }
 }
