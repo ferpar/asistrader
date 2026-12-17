@@ -15,6 +15,11 @@ export function computeUniverse(
   return Array.from(new Set([...watchlist.map((s) => s.toUpperCase()), ...traded]))
 }
 
+/** One string per set of symbols, whatever their order or case. */
+export function universeKey(symbols: string[]): string {
+  return Array.from(new Set(symbols.map((s) => s.toUpperCase()))).sort().join(',')
+}
+
 /**
  * Single owner of ticker loading + indicator calculation, shared across pages.
  * Both Radar (which filters it for display) and Screening read `indicators$`,
@@ -31,14 +36,29 @@ export class IndicatorStore {
   readonly error$ = observable<string | null>(null)
   private lastSyncTime = 0
   private lastSymbols: string[] = []
+  // The load running now, if any: a second, unforced load of the same symbols
+  // joins it instead of syncing, fetching and quoting them all again.
+  private inFlight: { key: string; promise: Promise<void> } | null = null
 
   constructor(
     private readonly repo: IRadarRepository,
     private readonly priceProvider: IPriceProvider,
   ) {}
 
-  /** Load indicators for `symbols` (throttled market-data sync), into `indicators$`. */
-  async load(symbols: string[], force = false): Promise<void> {
+  /** Load indicators for `symbols` (throttled market-data sync), into
+   * `indicators$`. While a load of the same symbols is running, an unforced
+   * call returns that load. */
+  load(symbols: string[], force = false): Promise<void> {
+    const key = universeKey(symbols)
+    if (!force && this.inFlight?.key === key) return this.inFlight.promise
+    const promise = this.run(symbols, force).finally(() => {
+      if (this.inFlight?.promise === promise) this.inFlight = null
+    })
+    this.inFlight = { key, promise }
+    return promise
+  }
+
+  private async run(symbols: string[], force: boolean): Promise<void> {
     this.lastSymbols = symbols
     if (symbols.length === 0) {
       this.indicators$.set([])

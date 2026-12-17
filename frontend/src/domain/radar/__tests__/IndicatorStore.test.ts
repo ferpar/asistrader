@@ -144,6 +144,38 @@ describe('IndicatorStore', () => {
     expect(store.livePrices$.get().S30).toBeUndefined()
   })
 
+  it('shares a running load with an unforced load of the same symbols', async () => {
+    const repo = new FakeRepo()
+    const prices = new FakePriceProvider()
+    const store = newStore(repo, prices)
+
+    await Promise.all([store.load(['AAA', 'BBB']), store.load(['bbb', 'aaa']), store.load(['AAA', 'BBB'])])
+    await Promise.resolve()
+
+    expect(repo.syncCalls).toBe(1)
+    expect(repo.fetchCalls).toBe(1)
+    expect(prices.calls).toBe(1)
+  })
+
+  it('runs loads of different symbols, and forced loads, separately', async () => {
+    const repo = new FakeRepo()
+    const store = newStore(repo)
+
+    await Promise.all([store.load(['AAA']), store.load(['AAA', 'BBB']), store.load(['AAA'], true)])
+
+    expect(repo.fetchCalls).toBe(3)
+  })
+
+  it('loads the same symbols again once the previous load has finished', async () => {
+    const repo = new FakeRepo()
+    const store = newStore(repo)
+
+    await store.load(['AAA'])
+    await store.load(['AAA'])
+
+    expect(repo.fetchCalls).toBe(2)
+  })
+
   it('drops the overlay of symbols no longer in the universe', async () => {
     const prices = new FakePriceProvider()
     prices.prices = { AAA: 1, BBB: 2 }

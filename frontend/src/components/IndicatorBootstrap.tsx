@@ -1,7 +1,7 @@
-import { useEffect } from 'react'
+import { useEffect, useMemo } from 'react'
 import { observer } from '@legendapp/state/react'
 import { useTickerStore, useTradeStore, useIndicatorStore } from '../container/ContainerContext'
-import { computeUniverse } from '../domain/radar/IndicatorStore'
+import { computeUniverse, universeKey } from '../domain/radar/IndicatorStore'
 
 /**
  * Eagerly loads the shared ticker indicators for the whole universe — every
@@ -10,6 +10,10 @@ import { computeUniverse } from '../domain/radar/IndicatorStore'
  * per-user watchlist no longer gates this (it's a display-only favorites filter
  * now); the trades union just guards against a traded symbol that somehow isn't
  * in the ticker list. Mounted only in the authenticated tree. Renders nothing.
+ *
+ * It loads again only when the universe's symbols change: pages reload tickers
+ * and trades on mount, and each reload is a new array holding the same symbols,
+ * which would otherwise sync, fetch and quote the whole universe once more.
  */
 export const IndicatorBootstrap = observer(function IndicatorBootstrap() {
   const tickerStore = useTickerStore()
@@ -27,10 +31,12 @@ export const IndicatorBootstrap = observer(function IndicatorBootstrap() {
     tradeStore.loadTrades()
   }, [tradeStore])
 
+  const key = universeKey(computeUniverse(tickers.map((t) => t.symbol), trades))
+  const universe = useMemo(() => (key ? key.split(',') : []), [key])
+
   useEffect(() => {
-    const allSymbols = tickers.map((t) => t.symbol)
-    indicatorStore.load(computeUniverse(allSymbols, trades))
-  }, [tickers, trades, indicatorStore])
+    indicatorStore.load(universe)
+  }, [universe, indicatorStore])
 
   return null
 })
