@@ -119,6 +119,7 @@ export const PerformanceSection = observer(function PerformanceSection({
       <RebasedLineChart
         series={series}
         title="Performance Index"
+        note="Growth of 100 from the Portfolio's returns, with Buys and Sells removed. Tracks gains, not the Portfolio's size."
         emptyText="No Performance Index yet: record a Buy to start the history."
       />
     </section>
