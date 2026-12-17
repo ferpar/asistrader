@@ -1350,7 +1350,9 @@ class PortfolioLotSchema(BaseModel):
     adjusted), its `buy_price` in the instrument's currency (in the same
     split-adjusted basis), and its cost, value and Unrealized Gain in
     Portfolio currency. A partly sold Lot shows the units and cost that
-    remain. `days_open` is calendar days since the Buy."""
+    remain. `days_open` is calendar days since the Buy. `xirr` is the
+    annualised compound return from that remaining cost on the Buy date to
+    today's value; null under 30 days old."""
 
     date: date
     units: float
@@ -1360,6 +1362,7 @@ class PortfolioLotSchema(BaseModel):
     unrealized_gain: float
     unrealized_gain_pct: float | None
     days_open: int
+    xirr: float | None = None
 
     model_config = {"from_attributes": True}
 
@@ -1386,6 +1389,10 @@ class PortfolioHoldingSchema(BaseModel):
     # The ticker's global override when set (asset_class then equals it).
     asset_class_override: str | None = None
     weighted_days_open: float | None = None
+    # XIRR over the ticker's Buys and Sells plus today's value, in Portfolio
+    # currency; null when the oldest remaining Lot is under 30 days old or
+    # no solution exists.
+    xirr: float | None = None
     # Remaining Lots, oldest first; they add up to the Holding's units,
     # cost, value and Unrealized Gain.
     lots: list[PortfolioLotSchema] = []

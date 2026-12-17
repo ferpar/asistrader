@@ -154,3 +154,114 @@ class TestXirr:
         pid = _portfolio(client)
 
         assert _summary(client, pid)["xirr"] is None
+
+
+def _holding(summary: dict, ticker: str) -> dict:
+    return next(h for h in summary["holdings"] if h["ticker"] == ticker)
+
+
+def _npv(rate: float, flows: list[tuple[int, float]]) -> float:
+    """NPV at the oldest flow of `flows`, given as (days_ago, amount)."""
+    oldest = max(d for d, _ in flows)
+    return sum(cf / (1 + rate) ** ((oldest - d) / 365) for d, cf in flows)
+
+
+class TestHoldingAndLotXirr:
+    def test_two_lot_holding_solves_over_both_buys_and_each_lot_over_its_own(
+        self, client: TestClient, db_session: Session
+    ) -> None:
+        _seed_ticker(db_session, "SPY", {_days_ago(0): 121.0})
+        pid = _portfolio(client)
+        _transact(client, pid, "buy", 365, ticker="SPY", units=10, price=100.0)
+        _transact(client, pid, "buy", 100, ticker="SPY", units=10, price=110.0)
+
+        holding = _holding(_summary(client, pid), "SPY")
+
+        old_lot, new_lot = holding["lots"]
+        # −1000 → 1210 over 365 days; −1100 → 1210 over 100 days.
+        assert old_lot["xirr"] == pytest.approx(0.21, abs=1e-6)
+        assert new_lot["xirr"] == pytest.approx(1.1 ** (365 / 100) - 1, abs=1e-6)
+        # The Holding's rate zeroes −1000, −1100 and +2420 today.
+        rate = holding["xirr"]
+        flows = [(365, -1000.0), (100, -1100.0), (0, 2420.0)]
+        assert _npv(rate, flows) == pytest.approx(0.0, abs=1e-6)
+        assert old_lot["xirr"] < rate < new_lot["xirr"]
+
+    def test_holding_with_a_past_sell_counts_its_proceeds(
+        self, client: TestClient, db_session: Session
+    ) -> None:
+        _seed_ticker(db_session, "SPY", {_days_ago(0): 121.0})
+        pid = _portfolio(client)
+        _transact(client, pid, "buy", 730, ticker="SPY", units=10, price=100.0)
+        _transact(client, pid, "sell", 365, ticker="SPY", units=5, price=110.0, fees=10.0)
+
+        holding = _holding(_summary(client, pid), "SPY")
+
+        # −1000 two years ago, +540 a year ago, +605 today.
+        x = (-540 + (540**2 + 4 * 605 * 1000) ** 0.5) / (2 * 605)
+        assert holding["xirr"] == pytest.approx(1 / x - 1, abs=1e-6)
+        # The remaining half Lot: −500 → 605 over two years.
+        (lot,) = holding["lots"]
+        assert lot["xirr"] == pytest.approx(0.1, abs=1e-6)
+
+    def test_holding_counts_lots_since_sold_and_only_its_own_ticker(
+        self, client: TestClient, db_session: Session
+    ) -> None:
+        _seed_ticker(db_session, "SPY", {_days_ago(0): 120.0})
+        _seed_ticker(db_session, "QQQ", {_days_ago(0): 50.0})
+        pid = _portfolio(client)
+        _transact(client, pid, "buy", 400, ticker="SPY", units=10, price=100.0)
+        _transact(client, pid, "buy", 200, ticker="SPY", units=10, price=105.0)
+        # Sells the whole first Lot.
+        _transact(client, pid, "sell", 100, ticker="SPY", units=10, price=115.0)
+        _transact(client, pid, "buy", 300, ticker="QQQ", units=10, price=80.0)
+
+        rate = _holding(_summary(client, pid), "SPY")["xirr"]
+
+        flows = [(400, -1000.0), (200, -1050.0), (100, 1150.0), (0, 1200.0)]
+        assert _npv(rate, flows) == pytest.approx(0.0, abs=1e-6)
+
+    def test_single_lot_holding_equals_its_lot(
+        self, client: TestClient, db_session: Session
+    ) -> None:
+        _seed_ticker(db_session, "SPY", {_days_ago(0): 121.2})
+        pid = _portfolio(client)
+        _transact(client, pid, "buy", 365, ticker="SPY", units=10, price=100.0, fees=10.0)
+
+        holding = _holding(_summary(client, pid), "SPY")
+
+        assert holding["xirr"] == pytest.approx(0.2, abs=1e-6)
+        assert holding["xirr"] == holding["lots"][0]["xirr"]
+
+    def test_null_under_thirty_days(self, client: TestClient, db_session: Session) -> None:
+        _seed_ticker(db_session, "SPY", {_days_ago(0): 110.0})
+        _seed_ticker(db_session, "QQQ", {_days_ago(0): 110.0})
+        pid = _portfolio(client)
+        _transact(client, pid, "buy", 29, ticker="SPY", units=10, price=100.0)
+        _transact(client, pid, "buy", 30, ticker="QQQ", units=10, price=100.0)
+        _transact(client, pid, "buy", 10, ticker="QQQ", units=10, price=100.0)
+
+        summary = _summary(client, pid)
+
+        spy = _holding(summary, "SPY")
+        assert spy["xirr"] is None
+        assert spy["lots"][0]["xirr"] is None
+        # The oldest QQQ Lot is 30 days old: the Holding has an XIRR, the
+        # 10-day Lot doesn't.
+        qqq = _holding(summary, "QQQ")
+        assert qqq["xirr"] is not None
+        assert qqq["lots"][0]["xirr"] is not None
+        assert qqq["lots"][1]["xirr"] is None
+
+    def test_null_when_no_solution_exists(
+        self, client: TestClient, db_session: Session
+    ) -> None:
+        # Worth nothing today: only outflows, so no rate zeroes them.
+        _seed_ticker(db_session, "SPY", {_days_ago(0): 0.0})
+        pid = _portfolio(client)
+        _transact(client, pid, "buy", 365, ticker="SPY", units=10, price=100.0)
+
+        holding = _holding(_summary(client, pid), "SPY")
+
+        assert holding["xirr"] is None
+        assert holding["lots"][0]["xirr"] is None
