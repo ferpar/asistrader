@@ -58,7 +58,8 @@
   font-weight: 600;
 }
 
-.reference td {
+/* A benchmark row's name: set apart without muting its measures' colours. */
+.referenceName {
   color: var(--color-text-muted);
   font-style: italic;
 }

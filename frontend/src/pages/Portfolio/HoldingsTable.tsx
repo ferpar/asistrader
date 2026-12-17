@@ -1,11 +1,17 @@
 import { useMemo, useState } from 'react'
 import { observer } from '@legendapp/state/react'
 import { useIndicatorStore } from '../../container/ContainerContext'
-import { fmtMoney, fmtPct, fmtPct1 } from '../../components/portfolio/format'
+import { fmtMoney } from '../../components/portfolio/format'
 import { signClass } from '../../components/portfolio/signClass'
-import { getRsiTone } from '../../components/radar/rsiHelpers'
 import { SortableTh } from '../../components/table/SortableTh'
 import { DockToggle } from '../../components/table/DockToggle'
+import { MeasureCells, MeasureHeaders } from '../../components/table/MeasureCells'
+import {
+  isMeasureKey,
+  measureValue,
+  MEASURE_COLUMNS,
+  type MeasureKey,
+} from '../../components/table/measureColumns'
 import { useMultiSort, useSortedRows, type Sortable } from '../../hooks/useMultiSort'
 import {
   ASSET_CLASS_LABELS,
@@ -13,43 +19,29 @@ import {
   type AssetClassSubtotal,
   type Holding,
 } from '../../domain/portfolio/types'
-import { holdingMeasures, type HoldingMeasures } from '../../domain/portfolio/holdingMeasures'
+import type { TickerIndicators } from '../../domain/radar/types'
 import { fmtDate, fmtOptionalPct, fmtPrice, fmtUnits } from './format'
 import { HoldingBasketLinks } from './HoldingBasketLinks'
 import styles from './Portfolio.module.css'
 
-type SortKey =
-  | 'ticker'
-  | 'value'
-  | 'weight'
-  | 'daysOpen'
-  | 'gain'
-  | 'momentum'
-  | 'bullishScore'
-  | 'lrSlopePct'
-  | 'lrR2'
-  | 'tir'
-  | 'rsi'
+type SortKey = 'ticker' | 'value' | 'weight' | 'daysOpen' | 'gain' | MeasureKey
 
 /** Why a Holding's measures may be empty: still loading, or no indicator set for its ticker. */
 type MeasureStatus = 'ready' | 'loading' | 'missing'
 
 interface Row {
   holding: Holding
-  measures: HoldingMeasures
+  /** The ticker's indicator set; undefined while it hasn't been measured. */
+  indicators: TickerIndicators | undefined
   status: MeasureStatus
-  /** The indicator set's error (e.g. no price data), shown as the empty cells' tooltip. */
-  error: string | null
 }
-
-/** The radar measure columns, which subtotal rows leave blank (as well as Baskets). */
-const MEASURE_COLUMNS = 6
 
 const OVERRIDE_CHOICES: AssetClassChoice[] = ['domestic_stock', 'international_stock', 'etf']
 
 const fmtDays = (v: number | null) => (v === null ? '—' : v.toFixed(0))
 
 function rowValue(row: Row, key: SortKey): Sortable {
+  if (isMeasureKey(key)) return measureValue(row.indicators, key)
   switch (key) {
     case 'ticker':
       return row.holding.ticker
@@ -61,22 +53,20 @@ function rowValue(row: Row, key: SortKey): Sortable {
       return row.holding.weightedDaysOpen
     case 'gain':
       return row.holding.unrealizedGainPct
-    default:
-      return row.measures[key]
   }
 }
 
 function emptyTitle(row: Row): string {
   if (row.status === 'loading') return 'Measuring…'
   if (row.status === 'missing') return 'Not measured yet: no market data loaded for this ticker'
-  return row.error ?? 'Not enough price history'
+  return row.indicators?.error ?? 'Not enough price history'
 }
 
 /**
  * Holdings grouped by Asset Class, each group headed by a subtotal row
  * (count, Invested, Portfolio Value, weight, Weighted Days Open, Unrealized
- * Gain). Per ticker: cost/value figures plus the Momentum Score and radar
- * measures from the shared IndicatorStore (same values as the radar card).
+ * Gain). Per ticker: cost/value figures plus the shared measure columns (as
+ * on the Basket tables) from the IndicatorStore (same values as the radar card).
  * Every column sorts within its group; shift-click adds a tie-breaker. The
  * Class column overrides a ticker's Asset Class (global, as tickers are).
  */
@@ -105,12 +95,7 @@ export const HoldingsTable = observer(function HoldingsTable({
     const bySymbol = new Map(indicators.map((ind) => [ind.symbol.toUpperCase(), ind]))
     return holdings.map((holding) => {
       const ind = bySymbol.get(holding.ticker.toUpperCase())
-      return {
-        holding,
-        measures: holdingMeasures(ind),
-        status: ind ? 'ready' : loading ? 'loading' : 'missing',
-        error: ind?.error ?? null,
-      }
+      return { holding, indicators: ind, status: ind ? 'ready' : loading ? 'loading' : 'missing' }
     })
   }, [holdings, indicators, loading])
 
@@ -126,22 +111,12 @@ export const HoldingsTable = observer(function HoldingsTable({
     }
   }
 
-  const measure = (row: Row, value: number | null, format: (v: number) => string, tone = '') =>
-    value === null ? (
-      <td className={`${styles.num} ${styles.muted}`} title={emptyTitle(row)}>
-        {row.status === 'loading' ? '…' : '—'}
-      </td>
-    ) : (
-      <td className={`${styles.num} ${tone}`}>{format(value)}</td>
-    )
-
   const th = (label: string, key: SortKey, title?: string) => (
     <SortableTh label={label} sortKey={key} sort={sort} numeric className={styles.num} title={title} />
   )
 
   const holdingRow = (row: Row) => {
     const h = row.holding
-    const m = row.measures
     const gain = h.unrealizedGain.toNumber()
     return (
       <tr key={h.ticker}>
@@ -181,12 +156,13 @@ export const HoldingsTable = observer(function HoldingsTable({
         <td className={`${styles.num} ${signClass(gain)}`}>
           {fmtMoney(gain, currency)} <small>({fmtOptionalPct(h.unrealizedGainPct)})</small>
         </td>
-        {measure(row, m.momentum, fmtPct1, signClass(m.momentum ?? 0))}
-        {measure(row, m.bullishScore, (v) => `${v}/10`)}
-        {measure(row, m.lrSlopePct, fmtPct, signClass(m.lrSlopePct ?? 0))}
-        {measure(row, m.lrR2, (v) => v.toFixed(2))}
-        {measure(row, m.tir, fmtPct1, signClass(m.tir ?? 0))}
-        {measure(row, m.rsi, (v) => v.toFixed(1), getRsiTone(m.rsi))}
+        <MeasureCells
+          indicators={row.indicators}
+          className={styles.num}
+          emptyClassName={styles.muted}
+          emptyText={row.status === 'loading' ? '…' : '—'}
+          emptyTitle={emptyTitle(row)}
+        />
         <td>
           <HoldingBasketLinks baskets={h.baskets} />
         </td>
@@ -213,8 +189,8 @@ export const HoldingsTable = observer(function HoldingsTable({
         <td className={`${styles.num} ${signClass(gain)}`}>
           {fmtMoney(gain, currency)} <small>({fmtOptionalPct(group.unrealizedGainPct)})</small>
         </td>
-        {/* The radar measures and the Baskets column stay blank. */}
-        <td colSpan={MEASURE_COLUMNS + 1} />
+        {/* The measures and the Baskets column stay blank. */}
+        <td colSpan={MEASURE_COLUMNS.length + 1} />
       </tr>
     )
   }
@@ -235,12 +211,7 @@ export const HoldingsTable = observer(function HoldingsTable({
             {th('Weight', 'weight')}
             {th('Days open', 'daysOpen', 'Weighted Days Open: age of the Lots weighted by cost')}
             {th('Unrealized Gain', 'gain', 'Sorts by the relative gain')}
-            {th('Momentum', 'momentum', 'Momentum Score: 0.35·1M + 0.30·3M + 0.20·6M + 0.15·1Y (adjusted closes)')}
-            {th('Bullish', 'bullishScore', 'SMA structure: bullish-ordered pairs out of 10')}
-            {th('LR 50d slope', 'lrSlopePct', '50-day linear-regression slope, % per day')}
-            {th('R²', 'lrR2', 'Fit of the 50-day linear regression')}
-            {th('TIR', 'tir', 'Annualised TIR: 50-day slope % × 365')}
-            {th('RSI', 'rsi', 'RSI (14)')}
+            <MeasureHeaders sort={sort} className={styles.num} />
             <th title="Baskets you can see that contain this instrument">Baskets</th>
           </tr>
         </thead>
