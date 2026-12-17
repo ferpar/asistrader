@@ -75,16 +75,16 @@ const ETF_GROUP: AssetClassSubtotal = {
   tickers: ['SPY', 'QQQ'],
 }
 
-function renderTable(holdings: Holding[] = [SPY, QQQ]) {
+function renderTable(holdings: Holding[] = [SPY, QQQ], assetClasses: AssetClassSubtotal[] = [ETF_GROUP]) {
   const container = {
     indicatorStore: { indicators$: observable([]), loading$: observable(false) },
     routerStore: { navigate: vi.fn() },
   } as unknown as AppContainer
-  render(
+  return render(
     <ContainerProvider container={container}>
       <HoldingsTable
         holdings={holdings}
-        assetClasses={[ETF_GROUP]}
+        assetClasses={assetClasses}
         currency="USD"
         onOverride={vi.fn(async () => {})}
       />
@@ -172,8 +172,8 @@ describe('HoldingsTable XIRR', () => {
     expect(cellUnder(rowOf('IWM'), 'XIRR')).toBe('—')
     expect(cellUnder(rowOf('Lot 2024-01-02'), 'XIRR')).toBe('43.21%')
     expect(cellUnder(rowOf('Lot 2024-02-01'), 'XIRR')).toBe('—')
-    expect(cellUnder(rowOf('(2 Holdings)'), 'XIRR')).toBe('')
-    expect(columns(rowOf('(2 Holdings)'))).toBe(columns(rowOf('SPY')))
+    expect(cellUnder(rowOf('· 2 Holdings'), 'XIRR')).toBe('')
+    expect(columns(rowOf('· 2 Holdings'))).toBe(columns(rowOf('SPY')))
   })
 
   it('sorts Holdings by XIRR, missing values last either way', () => {
@@ -194,5 +194,126 @@ describe('HoldingsTable XIRR', () => {
     const descending = first[0] === 'QQQ' ? second : first
     expect(ascending).toEqual(['QQQ', 'SPY', 'IWM'])
     expect(descending).toEqual(['SPY', 'QQQ', 'IWM'])
+  })
+})
+
+// Two Asset Classes, values chosen so a Value sort interleaves them:
+// AAPL 900 (Domestic Stock) < SPY 2250 (ETF) < MSFT 3000 (Domestic Stock), QQQ 900 → 900.
+const AAPL = { ...holding('AAPL', [lot('2024-01-02', 3, 250, 750, 800)]), assetClass: 'domestic_stock' as const }
+const MSFT = { ...holding('MSFT', [lot('2024-01-02', 10, 280, 2800, 3000)]), assetClass: 'domestic_stock' as const }
+const DOMESTIC_GROUP: AssetClassSubtotal = {
+  ...ETF_GROUP,
+  assetClass: 'domestic_stock',
+  invested: Decimal.from(3550),
+  portfolioValue: Decimal.from(3800),
+  tickers: ['AAPL', 'MSFT'],
+}
+const MIXED = [SPY, AAPL, QQQ, MSFT]
+const GROUPS = [DOMESTIC_GROUP, ETF_GROUP]
+
+describe('HoldingsTable Group by Asset Class', () => {
+  beforeEach(() => localStorage.clear())
+
+  const groupToggle = () => screen.getByLabelText('Group by Asset Class') as HTMLInputElement
+  const header = (label: string) =>
+    Array.from(document.querySelectorAll('thead th')).find((th) =>
+      th.textContent?.startsWith(label),
+    ) as HTMLElement
+  /** Holding tickers top to bottom. */
+  const order = () =>
+    Array.from(document.querySelectorAll('tbody tr strong')).map((el) => el.textContent)
+  const groupRows = () => document.querySelectorAll('tbody tr[class*="subtotal"]')
+
+  it('is in the toolbar, on by default, and saved across a remount', () => {
+    const first = renderTable(MIXED, GROUPS)
+    const toolbar = screen.getByRole('group', { name: 'Holdings table options' })
+    expect(within(toolbar).getByLabelText('Group by Asset Class')).toBe(groupToggle())
+    expect(groupToggle().checked).toBe(true)
+    expect(groupRows()).toHaveLength(2)
+
+    fireEvent.click(groupToggle())
+    expect(localStorage.getItem('asistrader:table:holdings:groupByAssetClass')).toBe('0')
+    first.unmount()
+
+    renderTable(MIXED, GROUPS)
+    expect(groupToggle().checked).toBe(false)
+    expect(groupRows()).toHaveLength(0)
+  })
+
+  it('on: heads each group with a section row, sorting within the group', () => {
+    renderTable(MIXED, GROUPS)
+    // "Domestic Stock" is also an option of every Class select.
+    const domestic = screen
+      .getAllByText('Domestic Stock')
+      .find((el) => el.tagName === 'SPAN')
+      ?.closest('tr') as HTMLElement
+    expect(domestic.textContent).toContain('· 2 Holdings')
+    expect(domestic.className).toContain('subtotal')
+    // Subtotals stay in their columns.
+    expect(cellUnder(domestic, 'Cost')).toBe('$3,550')
+    expect(cellUnder(domestic, 'Value')).toBe('$3,800')
+    expect(columns(domestic)).toBe(columns(rowOf('SPY')))
+
+    fireEvent.click(header('Value'))
+    expect(order()).toEqual(['AAPL', 'MSFT', 'QQQ', 'SPY'])
+  })
+
+  it('on: the Class column does not sort', () => {
+    renderTable(MIXED, GROUPS)
+    expect(header('Class').getAttribute('aria-sort')).toBeNull()
+  })
+
+  it('off: no group rows, and a sort orders all Holdings together', () => {
+    renderTable(MIXED, GROUPS)
+    fireEvent.click(groupToggle())
+
+    expect(groupRows()).toHaveLength(0)
+    expect(screen.queryByText(/· \d+ Holdings?/)).toBeNull()
+    expect(order()).toEqual(['SPY', 'AAPL', 'QQQ', 'MSFT'])
+
+    fireEvent.click(header('Value'))
+    expect(order()).toEqual(['AAPL', 'QQQ', 'SPY', 'MSFT'])
+  })
+
+  it('off: Class sorts by Asset Class label', () => {
+    renderTable(MIXED, GROUPS)
+    fireEvent.click(groupToggle())
+
+    fireEvent.click(header('Class'))
+    expect(header('Class').getAttribute('aria-sort')).toBe('ascending')
+    // "Domestic Stock" before "ETF"; stable within a class.
+    expect(order()).toEqual(['AAPL', 'MSFT', 'SPY', 'QQQ'])
+
+    fireEvent.click(header('Class'))
+    expect(order()).toEqual(['SPY', 'QQQ', 'AAPL', 'MSFT'])
+  })
+
+  it('drops a Class sort when grouping is turned back on', () => {
+    renderTable(MIXED, GROUPS)
+    fireEvent.click(groupToggle())
+    fireEvent.click(header('Class'))
+    fireEvent.click(header('Value'), { shiftKey: true })
+    // Two sort terms: the priority badges show.
+    expect(header('Value').textContent).toContain('2')
+
+    fireEvent.click(groupToggle())
+    // Only Value is left, so it carries no priority badge.
+    expect(header('Value').textContent).toBe('Value▲')
+    expect(order()).toEqual(['AAPL', 'MSFT', 'QQQ', 'SPY'])
+  })
+
+  it('keeps Lot sub-rows under their Holding, grouped or not', () => {
+    renderTable(MIXED, GROUPS)
+    fireEvent.click(screen.getByRole('button', { name: 'Show the 2 Lots of SPY' }))
+
+    for (const grouped of [true, false]) {
+      if (!grouped) fireEvent.click(groupToggle())
+      fireEvent.click(header('Value'))
+      const first = rowOf('Lot 2024-01-02')
+      expect(rowOf('SPY').nextElementSibling).toBe(first)
+      expect(first.nextElementSibling).toBe(rowOf('Lot 2024-02-01'))
+      fireEvent.click(header('Value'))
+      fireEvent.click(header('Value'))
+    }
   })
 })

@@ -1,11 +1,11 @@
-import { Fragment, useMemo, useState } from 'react'
+import { Fragment, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { observer } from '@legendapp/state/react'
 import { useIndicatorStore } from '../../container/ContainerContext'
 import { fmtMoney, fmtXirr } from '../../components/portfolio/format'
 import { signClass } from '../../components/portfolio/signClass'
 import { SortableTh } from '../../components/table/SortableTh'
 import { SortBar } from '../../components/table/SortBar'
-import { DockToggles, TableToolbar } from '../../components/table/TableToolbar'
+import { DockToggles, TableToolbar, ToolbarToggle } from '../../components/table/TableToolbar'
 import { useTableDocking } from '../../components/table/useTableDocking'
 import { MeasureCells, MeasureHeaders } from '../../components/table/MeasureCells'
 import {
@@ -16,6 +16,7 @@ import {
   type MeasureKey,
 } from '../../components/table/measureColumns'
 import { useMultiSort, useSortedRows, type Sortable } from '../../hooks/useMultiSort'
+import { usePersistedBoolean } from '../../hooks/usePersistedBoolean'
 import {
   ASSET_CLASS_LABELS,
   type AssetClassChoice,
@@ -28,11 +29,12 @@ import { fmtDate, fmtOptionalPct, fmtPrice, fmtUnits } from './format'
 import { HoldingBasketLinks } from './HoldingBasketLinks'
 import styles from './Portfolio.module.css'
 
-type SortKey = 'ticker' | 'value' | 'weight' | 'daysOpen' | 'gain' | 'xirr' | MeasureKey
+type SortKey = 'ticker' | 'assetClass' | 'value' | 'weight' | 'daysOpen' | 'gain' | 'xirr' | MeasureKey
 
 /** Every sortable column's header label, for the sort bar (and the saved order's check). */
 const SORT_LABELS: Record<SortKey, string> = {
   ticker: 'Ticker',
+  assetClass: 'Class',
   value: 'Value',
   weight: 'Weight',
   daysOpen: 'Days open',
@@ -61,6 +63,8 @@ function rowValue(row: Row, key: SortKey): Sortable {
   switch (key) {
     case 'ticker':
       return row.holding.ticker
+    case 'assetClass':
+      return ASSET_CLASS_LABELS[row.holding.assetClass]
     case 'value':
       return row.holding.value.toNumber()
     case 'weight':
@@ -81,12 +85,16 @@ function emptyTitle(row: Row): string {
 }
 
 /**
- * Holdings grouped by Asset Class, each group headed by a subtotal row
- * (count, Invested, Portfolio Value, weight, Weighted Days Open, Unrealized
- * Gain). Per ticker: cost/value figures and XIRR plus the shared measure columns (as
+ * Holdings, grouped by Asset Class unless "Group by Asset Class" is off (saved
+ * per table). Grouped, each group is headed by a subtotal row (count, Invested,
+ * Portfolio Value, weight, Weighted Days Open, Unrealized Gain) set apart as a
+ * section header, which docks under a docked header while its group is on
+ * screen; every column sorts within its group. Ungrouped, the Holdings form
+ * one list sorted as a whole, and the Class column sorts too (by label).
+ * Per ticker: cost/value figures and XIRR plus the shared measure columns (as
  * on the Basket tables) from the IndicatorStore (same values as the radar card).
- * Every column sorts within its group; shift-click adds a tie-breaker. The
- * Class column overrides a ticker's Asset Class (global, as tickers are).
+ * Shift-click adds a tie-breaker. The Class column overrides a ticker's Asset
+ * Class (global, as tickers are).
  * A Holding with two or more Lots expands into one sub-row per Lot, in the
  * Holding's columns (Last close showing the Lot's buy price instead).
  */
@@ -129,6 +137,30 @@ export const HoldingsTable = observer(function HoldingsTable({
 
   const sort = useMultiSort<SortKey>([], SORT_PERSIST)
   const sorted = useSortedRows(rows, sort.terms, rowValue)
+
+  const [grouped, setGrouped] = usePersistedBoolean('table:holdings:groupByAssetClass', true)
+  const changeGrouping = (on: boolean) => {
+    // Within a group every Holding has the same Asset Class, and the Class
+    // header stops sorting: drop it from the sort rather than leave it hidden.
+    if (on) sort.remove('assetClass')
+    setGrouped(on)
+  }
+
+  // Docked group rows stick just under the docked header: keep its height in
+  // a CSS variable on the table's box.
+  const boxRef = useRef<HTMLDivElement>(null)
+  const headRef = useRef<HTMLTableSectionElement>(null)
+  useLayoutEffect(() => {
+    const box = boxRef.current
+    const head = headRef.current
+    if (!box || !head) return
+    const update = () => box.style.setProperty('--holdings-header-height', `${head.offsetHeight}px`)
+    update()
+    if (typeof ResizeObserver === 'undefined') return
+    const observer = new ResizeObserver(update)
+    observer.observe(head)
+    return () => observer.disconnect()
+  }, [])
 
   const changeOverride = async (symbol: string, value: string) => {
     setSaving(symbol)
@@ -243,12 +275,12 @@ export const HoldingsTable = observer(function HoldingsTable({
   const subtotalRow = (group: AssetClassSubtotal) => {
     const gain = group.unrealizedGain.toNumber()
     return (
-      <tr className={styles.subtotal}>
+      <tr className={`${styles.subtotal} ${docking.header ? styles.dockedGroup : ''}`}>
         {/* The label spans the two pinned columns, so it stays in view too. */}
         <td colSpan={2} className={pin('pinnedGroup')}>
-          {ASSET_CLASS_LABELS[group.assetClass]}{' '}
+          <span className={styles.groupLabel}>{ASSET_CLASS_LABELS[group.assetClass]}</span>{' '}
           <span className={styles.muted}>
-            ({group.count} {group.count === 1 ? 'Holding' : 'Holdings'})
+            · {group.count} {group.count === 1 ? 'Holding' : 'Holdings'}
           </span>
         </td>
         <td colSpan={2} />
@@ -269,14 +301,30 @@ export const HoldingsTable = observer(function HoldingsTable({
     <>
     <TableToolbar label="Holdings table options">
       <SortBar sort={sort} labels={SORT_LABELS} />
+      <ToolbarToggle
+        label="Group by Asset Class"
+        checked={grouped}
+        onChange={changeGrouping}
+        title="Group the Holdings by Asset Class under subtotal rows; off, they form one list and Class sorts"
+      />
       <DockToggles docking={docking} />
     </TableToolbar>
-    <div className={`${styles.tableWrap} ${docking.boxClassName}`}>
+    <div ref={boxRef} className={`${styles.tableWrap} ${docking.boxClassName}`}>
       <table className={styles.table}>
-        <thead>
+        <thead ref={headRef}>
           <tr>
             <SortableTh label="Ticker" sortKey="ticker" sort={sort} className={pin('pinnedTicker')} />
-            <th className={pin('pinnedClass')}>Class</th>
+            {grouped ? (
+              <th className={pin('pinnedClass')}>Class</th>
+            ) : (
+              <SortableTh
+                label="Class"
+                sortKey="assetClass"
+                sort={sort}
+                className={pin('pinnedClass')}
+                title="Sorts by Asset Class"
+              />
+            )}
             <th className={styles.num}>Units</th>
             <th className={styles.num}>Last close</th>
             <th className={styles.num} title="Invested: cost of the remaining Lots">Cost</th>
@@ -293,12 +341,16 @@ export const HoldingsTable = observer(function HoldingsTable({
             <th title="Baskets you can see that contain this instrument">Baskets</th>
           </tr>
         </thead>
-        {assetClasses.map((group) => (
-          <tbody key={group.assetClass}>
-            {subtotalRow(group)}
-            {sorted.filter((row) => row.holding.assetClass === group.assetClass).map(holdingRow)}
-          </tbody>
-        ))}
+        {grouped ? (
+          assetClasses.map((group) => (
+            <tbody key={group.assetClass}>
+              {subtotalRow(group)}
+              {sorted.filter((row) => row.holding.assetClass === group.assetClass).map(holdingRow)}
+            </tbody>
+          ))
+        ) : (
+          <tbody>{sorted.map(holdingRow)}</tbody>
+        )}
       </table>
     </div>
     </>
