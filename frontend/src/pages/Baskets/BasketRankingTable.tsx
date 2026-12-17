@@ -3,6 +3,8 @@ import type { BasketKind, RankingRow } from '../../domain/basket/types'
 import { useMultiSort, useSortedRows } from '../../hooks/useMultiSort'
 import { SortableTh } from '../../components/table/SortableTh'
 import { ShowMore } from '../../components/table/ShowMore'
+import { DockToggles, TableToolbar } from '../../components/table/TableToolbar'
+import { useTableDocking } from '../../components/table/useTableDocking'
 import { MeasureCells, MeasureHeaders } from '../../components/table/MeasureCells'
 import { isMeasureKey, measureValue, type MeasureKey } from '../../components/table/measureColumns'
 import { useTopN } from '../../hooks/useTopN'
@@ -50,17 +52,24 @@ export function BasketRankingTable({ rows, onOpen, renderActions }: BasketRankin
   const getValue = useCallback(value, [])
   const sorted = useSortedRows(rows, sort.terms, getValue)
   const top = useTopN(sorted, RANKING_ROW_LIMIT)
+  const docking = useTableDocking('basketRanking')
+  /** The Basket column stays in view while Dock columns is on. */
+  const pinned = docking.columns ? styles.pinned : undefined
 
-  const th = (label: string, key: RankingKey, title?: string, numeric = true) => (
-    <SortableTh label={label} sortKey={key} numeric={numeric} sort={sort} title={title} />
+  const th = (label: string, key: RankingKey, title?: string, numeric = true, className?: string) => (
+    <SortableTh label={label} sortKey={key} numeric={numeric} sort={sort} title={title} className={className} />
   )
 
   return (
-    <div className={styles.tableWrap}>
+    <>
+    <TableToolbar label="Basket ranking options">
+      <DockToggles docking={docking} />
+    </TableToolbar>
+    <div className={`${styles.tableWrap} ${docking.boxClassName}`}>
       <table className={styles.table}>
         <thead>
           <tr>
-            {th('Basket', 'name', undefined, false)}
+            {th('Basket', 'name', undefined, false, pinned)}
             {th('Kind', 'kind', undefined, false)}
             {th('Members', 'members')}
             <MeasureHeaders sort={sort} />
@@ -72,7 +81,7 @@ export function BasketRankingTable({ rows, onOpen, renderActions }: BasketRankin
             const isBasket = row.kind !== 'benchmark'
             return (
               <tr key={`${row.kind}:${row.id}`}>
-                <td className={isBasket ? undefined : styles.referenceName}>
+                <td className={[pinned, isBasket ? undefined : styles.referenceName].filter(Boolean).join(' ')}>
                   {isBasket ? (
                     <button type="button" className={styles.linkButton} onClick={() => onOpen(row.id)}>
                       {row.name}
@@ -94,7 +103,8 @@ export function BasketRankingTable({ rows, onOpen, renderActions }: BasketRankin
           })}
         </tbody>
       </table>
-      {top.canExpand && <ShowMore expanded={top.expanded} total={top.total} onToggle={top.toggle} />}
     </div>
+    {top.canExpand && <ShowMore expanded={top.expanded} total={top.total} onToggle={top.toggle} />}
+    </>
   )
 }

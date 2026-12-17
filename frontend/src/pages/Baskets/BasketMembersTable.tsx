@@ -6,6 +6,8 @@ import type { TickerIndicators } from '../../domain/radar/types'
 import { useMultiSort, useSortedRows, type Sortable } from '../../hooks/useMultiSort'
 import { SortableTh } from '../../components/table/SortableTh'
 import { ShowMore } from '../../components/table/ShowMore'
+import { DockToggles, TableToolbar } from '../../components/table/TableToolbar'
+import { useTableDocking } from '../../components/table/useTableDocking'
 import { useTopN } from '../../hooks/useTopN'
 import { MeasureCells, MeasureHeaders } from '../../components/table/MeasureCells'
 import { isMeasureKey, measureValue, type MeasureKey } from '../../components/table/measureColumns'
@@ -66,19 +68,26 @@ export const BasketMembersTable = observer(function BasketMembersTable({
   const sort = useMultiSort<MemberKey>([{ key: 'momentum', dir: 'desc' }])
   const sorted = useSortedRows(rows, sort.terms, rowValue)
   const top = useTopN(sorted, MEMBER_ROW_LIMIT)
+  const docking = useTableDocking('basketMembers')
+  /** The Ticker column stays in view while Dock columns is on. */
+  const pinned = docking.columns ? styles.pinned : undefined
 
-  const th = (label: string, key: MemberKey, title?: string, numeric = true) => (
-    <SortableTh label={label} sortKey={key} numeric={numeric} sort={sort} title={title} />
+  const th = (label: string, key: MemberKey, title?: string, numeric = true, className?: string) => (
+    <SortableTh label={label} sortKey={key} numeric={numeric} sort={sort} title={title} className={className} />
   )
 
   if (members.length === 0) return <p className={styles.hint}>This Basket has no members.</p>
 
   return (
-    <div className={styles.tableWrap}>
+    <>
+    <TableToolbar label="Basket members options">
+      <DockToggles docking={docking} />
+    </TableToolbar>
+    <div className={`${styles.tableWrap} ${docking.boxClassName}`}>
       <table className={styles.table}>
         <thead>
           <tr>
-            {th('Ticker', 'symbol', undefined, false)}
+            {th('Ticker', 'symbol', undefined, false, pinned)}
             {th('Held in', 'held', 'Your Portfolios that currently hold it; sorts by how many', false)}
             <MeasureHeaders sort={sort} />
           </tr>
@@ -88,7 +97,7 @@ export const BasketMembersTable = observer(function BasketMembersTable({
             const { member } = row
             return (
               <tr key={member.symbol}>
-                <td>
+                <td className={pinned}>
                   <span className={styles.strong}>{member.symbol}</span>
                   {member.name && <div className={detail.muted}>{member.name}</div>}
                 </td>
@@ -121,7 +130,8 @@ export const BasketMembersTable = observer(function BasketMembersTable({
           })}
         </tbody>
       </table>
-      {top.canExpand && <ShowMore expanded={top.expanded} total={top.total} onToggle={top.toggle} />}
     </div>
+    {top.canExpand && <ShowMore expanded={top.expanded} total={top.total} onToggle={top.toggle} />}
+    </>
   )
 })

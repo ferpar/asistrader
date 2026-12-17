@@ -1,4 +1,4 @@
-import { describe, it, expect, vi } from 'vitest'
+import { beforeEach, describe, it, expect, vi } from 'vitest'
 import { fireEvent, render, screen, within } from '@testing-library/react'
 import { observable } from '@legendapp/state'
 import { HoldingsTable } from '../HoldingsTable'
@@ -99,6 +99,9 @@ const columns = (row: HTMLElement) =>
 const rowOf = (text: string) => screen.getByText(text).closest('tr') as HTMLElement
 
 describe('HoldingsTable Lot breakdown', () => {
+  // The dock toggles are saved in localStorage; start each test from the defaults.
+  beforeEach(() => localStorage.clear())
+
   it('only offers to expand a Holding with two or more Lots', () => {
     renderTable()
 

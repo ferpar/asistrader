@@ -16,6 +16,29 @@ th.stickyCol {
   background-color: var(--color-table-header);
 }
 
+/* "Dock header": the table's box (already scrolling sideways) also scrolls
+ * vertically, about a viewport tall below the app's sticky navbar, and the
+ * header row sticks to its top. The header cells of docked columns stick both
+ * ways, above the rest of the header, which sits above the docked body cells.
+ * Header cells need an opaque background (the table's own stylesheet) so rows
+ * don't show through. `isolation` keeps these layers inside the box. */
+.dockHeader {
+  overflow: auto;
+  max-height: calc(100vh - 5rem);
+  max-height: calc(100dvh - 5rem);
+  isolation: isolate;
+}
+
+.dockHeader thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+}
+
+.dockHeader thead th.stickyCol {
+  z-index: 3;
+}
+
 .controls {
   display: flex;
   justify-content: flex-end;
@@ -38,6 +61,14 @@ th.stickyCol {
   }
 
   .stickyCol {
+    position: static;
+  }
+
+  .dockHeader {
+    max-height: none;
+  }
+
+  .dockHeader thead th {
     position: static;
   }
 }

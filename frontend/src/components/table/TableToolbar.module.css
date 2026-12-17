@@ -1,0 +1,30 @@
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px 16px;
+  margin-bottom: 8px;
+}
+
+.toggle {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.8125rem;
+  color: var(--color-text-muted);
+  cursor: pointer;
+}
+
+.dockToggles {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+/* On phones nothing docks (see StickyColumns.module.css). */
+@media (max-width: 600px) {
+  .dockToggles {
+    display: none;
+  }
+}

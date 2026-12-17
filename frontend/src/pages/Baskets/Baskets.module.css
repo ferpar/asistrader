@@ -24,9 +24,12 @@
   overflow-x: auto;
 }
 
+/* `separate` with no spacing looks the same as `collapse`, and keeps the
+ * borders of docked columns in place while the table scrolls under them. */
 .table {
   width: 100%;
-  border-collapse: collapse;
+  border-collapse: separate;
+  border-spacing: 0;
   font-size: 0.8125rem;
 }
 
@@ -43,9 +46,27 @@
   text-transform: uppercase;
   letter-spacing: 0.04em;
   color: var(--color-text-muted);
+  /* Opaque, so rows don't show through a docked header. */
+  background-color: var(--color-bg);
 }
 
 .table tbody tr:hover {
+  background-color: var(--color-table-row-hover);
+}
+
+/* "Dock columns": the name/ticker column stays in view while the measures
+ * scroll sideways. */
+.pinned {
+  composes: stickyCol from '../../components/table/StickyColumns.module.css';
+  left: 0;
+  border-right: 2px solid var(--color-border);
+}
+
+.table th.pinned {
+  background-color: var(--color-bg);
+}
+
+.table tbody tr:hover td.pinned {
   background-color: var(--color-table-row-hover);
 }
 
