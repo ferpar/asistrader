@@ -1,38 +1,25 @@
 import type { Benchmark } from '../../domain/benchmark/types'
 import type { Basket } from '../../domain/basket/types'
 import { swatchBackground } from './RebasedLineChart'
+import {
+  OVERLAY_COLOR_COUNT,
+  basketKey,
+  basketOverlayColor,
+  indexKey,
+  indexOverlayColor,
+  isFull,
+  isPicked,
+  type OverlaySelection,
+} from './overlayColors'
 import styles from './BenchmarkOverlayToggles.module.css'
 
-/**
- * Overlay colours follow the benchmark (its place in the benchmark list), not
- * the order it was picked in, so toggling one never repaints the others. The
- * charted index takes series 1; past the palette, benchmarks fall back to the
- * muted ink rather than a generated hue.
- */
-export function benchmarkColor(colorIndex: number): string {
-  return colorIndex < 7 ? `var(--series-${colorIndex + 2})` : 'var(--color-text-muted)'
-}
-
-/**
- * Basket overlays also take their colour from their place in the Basket list,
- * cycling through the same palette as benchmarks; charts draw them dashed so
- * a Basket never reads as the benchmark sharing its hue.
- */
-export function basketColor(colorIndex: number): string {
-  return `var(--series-${(colorIndex % 7) + 2})`
-}
-
-/** The optional second group of chips: which Baskets to overlay (by id). */
-export interface BasketOverlayChoice {
-  baskets: Basket[]
-  selected: number[]
-  onToggle: (id: number) => void
-}
+const FULL_TITLE = `Up to ${OVERLAY_COLOR_COUNT} overlays at once when colouring by pick order: unpick one to choose another`
 
 function Chip({
   label,
   title,
   on,
+  disabled,
   color,
   dashed = false,
   onClick,
@@ -40,6 +27,7 @@ function Chip({
   label: string
   title: string
   on: boolean
+  disabled: boolean
   color: string
   dashed?: boolean
   onClick: () => void
@@ -48,9 +36,10 @@ function Chip({
     <button
       type="button"
       aria-pressed={on}
-      className={`${styles.chip} ${on ? styles.chipOn : ''}`}
+      disabled={disabled}
+      className={`${styles.chip} ${on ? styles.chipOn : ''} ${dashed ? styles.chipDashed : ''}`}
       onClick={onClick}
-      title={title}
+      title={disabled ? FULL_TITLE : title}
     >
       {on && <span className={styles.chipSwatch} style={{ background: swatchBackground(color, dashed) }} />}
       {label}
@@ -59,55 +48,85 @@ function Chip({
 }
 
 /**
- * Chips above a rebased chart: which benchmarks to overlay and, when
- * `baskets` is given, which Basket Indexes too (a second row).
+ * Chips above a rebased chart: which indices to overlay and, when `baskets` is
+ * given, which Basket Indexes too (a second, dashed block), plus the "Colour by
+ * pick order" toggle. Chip swatches use the same colours as the chart's lines
+ * (see `overlayColors`).
  */
 export function BenchmarkOverlayToggles({
   benchmarks,
-  selected,
-  onToggle,
   baskets,
+  selection,
+  onToggle,
+  onByPickOrderChange,
 }: {
   benchmarks: Benchmark[]
-  selected: string[]
-  onToggle: (symbol: string) => void
-  baskets?: BasketOverlayChoice
+  baskets?: Basket[]
+  selection: OverlaySelection
+  onToggle: (key: string) => void
+  onByPickOrderChange: (on: boolean) => void
 }) {
-  const basketList = baskets?.baskets ?? []
+  const basketList = baskets ?? []
   if (benchmarks.length === 0 && basketList.length === 0) return null
+  const full = isFull(selection)
   return (
-    <>
-      {benchmarks.length > 0 && (
-        <div className={styles.overlays} role="group" aria-label="Benchmark overlays">
-          <span className={styles.overlayLabel}>Compare with</span>
-          {benchmarks.map((b, colorIndex) => (
-            <Chip
-              key={b.symbol}
-              label={b.name ?? b.symbol}
-              title={b.symbol}
-              on={selected.includes(b.symbol)}
-              color={benchmarkColor(colorIndex)}
-              onClick={() => onToggle(b.symbol)}
-            />
-          ))}
-        </div>
-      )}
-      {baskets && basketList.length > 0 && (
-        <div className={styles.overlays} role="group" aria-label="Basket overlays">
-          <span className={styles.overlayLabel}>Baskets</span>
-          {basketList.map((b, colorIndex) => (
-            <Chip
-              key={b.id}
-              label={b.name}
-              title={`${b.kind === 'curated' ? 'Curated' : 'Personal'} Basket Index`}
-              on={baskets.selected.includes(b.id)}
-              color={basketColor(colorIndex)}
-              dashed
-              onClick={() => baskets.onToggle(b.id)}
-            />
-          ))}
-        </div>
-      )}
-    </>
+    <div className={styles.bar}>
+      <div className={styles.groups}>
+        {benchmarks.length > 0 && (
+          <div className={styles.overlays} role="group" aria-label="Indices">
+            <span className={styles.overlayLabel}>Indices</span>
+            {benchmarks.map((b, listIndex) => {
+              const on = isPicked(selection, indexKey(b.symbol))
+              return (
+                <Chip
+                  key={b.symbol}
+                  label={b.name ?? b.symbol}
+                  title={b.symbol}
+                  on={on}
+                  disabled={full && !on}
+                  color={indexOverlayColor(selection, b.symbol, listIndex)}
+                  onClick={() => onToggle(indexKey(b.symbol))}
+                />
+              )
+            })}
+          </div>
+        )}
+        {basketList.length > 0 && (
+          <div
+            className={`${styles.overlays} ${benchmarks.length > 0 ? styles.divided : ''}`}
+            role="group"
+            aria-label="Baskets"
+          >
+            <span className={styles.overlayLabel}>Baskets</span>
+            {basketList.map((b, listIndex) => {
+              const on = isPicked(selection, basketKey(b.id))
+              return (
+                <Chip
+                  key={b.id}
+                  label={b.name}
+                  title={`${b.kind === 'curated' ? 'Curated' : 'Personal'} Basket Index`}
+                  on={on}
+                  disabled={full && !on}
+                  color={basketOverlayColor(selection, b.id, listIndex)}
+                  dashed
+                  onClick={() => onToggle(basketKey(b.id))}
+                />
+              )
+            })}
+          </div>
+        )}
+      </div>
+      <label
+        className={styles.pickOrder}
+        title={`On: overlays take colours in the order you pick them, each its own, up to ${OVERLAY_COLOR_COUNT} at once. Off: each keeps a fixed colour by its place in its list.`}
+      >
+        <input
+          type="checkbox"
+          checked={selection.byPickOrder}
+          onChange={(e) => onByPickOrderChange(e.target.checked)}
+        />
+        Colour by pick order
+      </label>
+    </div>
   )
 }
