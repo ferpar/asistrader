@@ -46,17 +46,20 @@ interface YAxisProps {
   format?: (value: NumberValue) => string
   /** Override d3's default tick-label padding (3px). */
   tickPadding?: number
+  /** Exact tick values (e.g. whole ranks), instead of d3's `ticks` count. */
+  tickValues?: number[]
 }
 
 /** Vertical axis — left- or right-hand side, for single- or dual-axis charts. */
-export function YAxis({ scale, left, orient = 'left', ticks = 5, format, tickPadding }: YAxisProps) {
+export function YAxis({ scale, left, orient = 'left', ticks = 5, format, tickPadding, tickValues }: YAxisProps) {
   const ref = useRef<SVGGElement | null>(null)
   useEffect(() => {
     if (!ref.current) return
     const axis = (orient === 'right' ? axisRight(scale) : axisLeft(scale)).ticks(ticks)
+    if (tickValues) axis.tickValues(tickValues)
     if (format) axis.tickFormat((d) => format(d))
     if (tickPadding !== undefined) axis.tickPadding(tickPadding)
     select(ref.current).call(axis)
-  }, [scale, orient, ticks, format, tickPadding])
+  }, [scale, orient, ticks, format, tickPadding, tickValues])
   return <g ref={ref} className={styles.axis} transform={`translate(${left}, 0)`} />
 }

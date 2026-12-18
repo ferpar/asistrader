@@ -1,4 +1,4 @@
-import type { Vigor, VigorMetricKey } from './types'
+import type { Vigor, VigorHistory, VigorMetricKey, VigorSeriesKind } from './types'
 
 export interface VigorMetricDTO {
   key: 'trend_rate' | 'bullish' | 'divergence' | 'rsi_band' | 'change'
@@ -36,6 +36,39 @@ export function mapVigor(dto: VigorDTO): Vigor {
       normalized: m.normalized,
       weight: m.weight,
       contribution: m.contribution,
+    })),
+  }
+}
+
+export interface VigorHistorySeriesDTO {
+  kind: VigorSeriesKind
+  key: string
+  name: string | null
+  vigor: (number | null)[]
+  rank: (number | null)[]
+  through: string | null
+}
+
+export interface VigorHistoryDTO {
+  start: string
+  end: string
+  dates: string[]
+  series: VigorHistorySeriesDTO[]
+}
+
+/** A series without a name (an instrument the tickers table doesn't name) goes by its key. */
+export function mapVigorHistory(dto: VigorHistoryDTO): VigorHistory {
+  return {
+    start: dto.start,
+    end: dto.end,
+    dates: dto.dates,
+    series: dto.series.map((s) => ({
+      kind: s.kind,
+      key: s.key,
+      name: s.name ?? s.key,
+      vigor: s.vigor,
+      rank: s.rank,
+      through: s.through,
     })),
   }
 }

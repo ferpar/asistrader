@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { VigorStore } from '../VigorStore'
 import type { IVigorRepository } from '../IVigorRepository'
-import type { Vigor } from '../types'
+import type { Vigor, VigorHistory } from '../types'
 import { mapVigor } from '../mappers'
-import { vigorOf } from '../testing/fixtures'
+import { historyOf, vigorOf } from '../testing/fixtures'
 
 class FakeRepo implements IVigorRepository {
   calls: string[][] = []
@@ -17,6 +17,12 @@ class FakeRepo implements IVigorRepository {
   }
   async fetchPortfolioVigor(): Promise<Vigor> {
     return vigorOf(50)
+  }
+  async fetchBasketHistory(): Promise<VigorHistory> {
+    return historyOf([])
+  }
+  async fetchHoldingsHistory(): Promise<VigorHistory> {
+    return historyOf([])
   }
 }
 

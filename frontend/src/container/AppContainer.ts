@@ -32,6 +32,7 @@ import { HttpConvictionRepository } from '../domain/conviction/HttpConvictionRep
 import { ConvictionStore } from '../domain/conviction/ConvictionStore'
 import { HttpVigorRepository } from '../domain/vigor/HttpVigorRepository'
 import { VigorStore } from '../domain/vigor/VigorStore'
+import { VigorRankingStore } from '../domain/vigor/VigorRankingStore'
 import { AppContainer } from './types'
 
 export function createAppContainer(): AppContainer {
@@ -75,6 +76,7 @@ export function createAppContainer(): AppContainer {
   const convictionRepo = new HttpConvictionRepository(baseUrl, getAccessToken)
   const convictionStore = new ConvictionStore(convictionRepo)
   const vigorStore = new VigorStore(vigorRepo)
+  const vigorRankingStore = new VigorRankingStore(vigorRepo)
   return {
     authStore,
     routerStore,
@@ -98,5 +100,6 @@ export function createAppContainer(): AppContainer {
     portfolioStore,
     convictionStore,
     vigorStore,
+    vigorRankingStore,
   }
 }

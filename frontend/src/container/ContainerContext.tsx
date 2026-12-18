@@ -87,6 +87,10 @@ export function useVigorStore() {
   return useContainer().vigorStore
 }
 
+export function useVigorRankingStore() {
+  return useContainer().vigorRankingStore
+}
+
 export function useBenchmarkStore() {
   return useContainer().benchmarkStore
 }

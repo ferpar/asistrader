@@ -5,6 +5,7 @@ import { BasketRankingTable } from './BasketRankingTable'
 import { BasketDetailPage } from './BasketDetailPage'
 import { BasketNameDialog } from './BasketNameDialog'
 import { BasketMembersDialog } from './BasketMembersDialog'
+import { BcrChart } from './BcrChart'
 import styles from './Baskets.module.css'
 
 interface BasketsPageProps {
@@ -43,6 +44,9 @@ const BasketRanking = observer(function BasketRanking() {
   const error = basketStore.error$.get()
   const [dialog, setDialog] = useState<Dialog | null>(null)
   const [actionError, setActionError] = useState<string | null>(null)
+  // Bumped whenever the set of Baskets or their members changes, to re-rank BCR.
+  const [bcrVersion, setBcrVersion] = useState(0)
+  const rerankBcr = () => setBcrVersion((v) => v + 1)
 
   useEffect(() => {
     basketStore.loadRanking()
@@ -53,6 +57,7 @@ const BasketRanking = observer(function BasketRanking() {
   const closeAndReload = () => {
     setDialog(null)
     basketStore.loadRanking()
+    rerankBcr()
   }
 
   const handleDelete = async (id: number, name: string) => {
@@ -60,6 +65,7 @@ const BasketRanking = observer(function BasketRanking() {
     setActionError(null)
     try {
       await basketStore.deleteBasket(id)
+      rerankBcr()
     } catch (err) {
       setActionError(err instanceof Error ? err.message : 'Failed to delete Basket')
     }
@@ -103,6 +109,7 @@ const BasketRanking = observer(function BasketRanking() {
           )
         }
       />
+      <BcrChart version={bcrVersion} />
 
       {dialog?.type === 'create' && (
         <BasketNameDialog
@@ -125,6 +132,7 @@ const BasketRanking = observer(function BasketRanking() {
           onSubmit={async (name) => {
             await basketStore.renameBasket(dialog.id, name)
             closeDialog()
+            rerankBcr()
           }}
         />
       )}
