@@ -132,6 +132,7 @@ class TestTradingViewCode:
             ("SAN.MC", "MCE", "BME:SAN"),
             ("RHM.DE", "GER", "XETR:RHM"),
             ("ASML.AS", "AMS", "EURONEXT:ASML"),
+            ("RYA.IR", "ISE", "EURONEXT:RYA"),
             ("CSPX.L", "LSE", "LSE:CSPX"),
             ("AAPL", "NMS", "NASDAQ:AAPL"),
             ("KO", "NYQ", "NYSE:KO"),

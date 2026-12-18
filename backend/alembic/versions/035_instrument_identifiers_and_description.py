@@ -6,8 +6,8 @@ ISIN of the security and a description of the business. All nullable: they
 fill in as the facts are next read from the market (a sync in service mode,
 a facts lookup in Yahoo mode).
 
-Revision ID: 034
-Revises: 033
+Revision ID: 035
+Revises: 034
 """
 
 from typing import Sequence, Union
@@ -15,8 +15,8 @@ from typing import Sequence, Union
 import sqlalchemy as sa
 from alembic import op
 
-revision: str = "034"
-down_revision: Union[str, None] = "033"
+revision: str = "035"
+down_revision: Union[str, None] = "034"
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 
