@@ -6,7 +6,9 @@ Usage:
 For every ticker (or only the given symbols) missing its instrument type or
 listing country, reads its Instrument facts through the market-data port and
 fills what is missing; those two fields decide a Holding's Asset Class.
-Complete tickers are skipped. Then stores every ticker's (or the given
+Complete tickers are skipped. Likewise fills the Market (listing country) of
+Benchmarks that don't have it yet (a Benchmark the market can't place is
+reported but doesn't fail the run). Then stores every ticker's (or the given
 symbols') split events from Yahoo, which Portfolios apply automatically; sync
 only records the splits in the bars it fetches, so history loaded before
 splits were recorded needs this pass. Events are upserted, so it is safe to
@@ -29,6 +31,7 @@ from sqlalchemy.orm import Session
 
 from asistrader.db.database import SessionLocal
 from asistrader.market_data.yahoo_sync.tickers import backfill_splits
+from asistrader.services import benchmark_service
 from asistrader.services.ticker_service import backfill_instrument_metadata
 
 
@@ -45,6 +48,7 @@ def main(argv: list[str] | None = None, session: Session | None = None) -> int:
         session = SessionLocal()
     try:
         result = backfill_instrument_metadata(session, args.symbols or None)
+        markets = benchmark_service.backfill_markets(session, args.symbols or None)
         splits = backfill_splits(session, args.symbols or None)
     finally:
         if owns_session:
@@ -55,6 +59,11 @@ def main(argv: list[str] | None = None, session: Session | None = None) -> int:
     for symbol, message in result["errors"].items():
         print(f"{symbol}: error: {message}", file=sys.stderr)
     print(f"total: {len(result['results'])} tickers, {len(result['errors'])} errors")
+    for symbol, market in markets["results"].items():
+        print(f"{symbol}: market {market}")
+    for symbol, message in markets["errors"].items():
+        print(f"{symbol}: market error: {message}", file=sys.stderr)
+    print(f"benchmarks: {len(markets['results'])} markets, {len(markets['errors'])} errors")
     for symbol, count in splits["results"].items():
         if count:
             print(f"{symbol}: {count} split{'s' if count != 1 else ''}")

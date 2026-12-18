@@ -3,6 +3,7 @@ import type { IBasketRepository } from './IBasketRepository'
 import type { BenchmarkOverlayStore } from '../benchmark/BenchmarkOverlayStore'
 import type { Basket, RankingRow } from './types'
 import { buildIndexIndicators } from '../radar/indicatorBuild'
+import { marketsOf } from './market'
 import { startDate } from '../shared/marketDataWindow'
 
 /**
@@ -46,6 +47,7 @@ export class BasketStore {
         id: b.id,
         name: b.name,
         memberCount: b.members.length,
+        markets: marketsOf(b.members.map((m) => b.memberMarkets[m])),
         indicators: buildIndexIndicators(`basket:${b.id}`, indexes.data[b.id] ?? [], indexes.errors[b.id] ?? null),
       }))
       this.baskets$.set(baskets)
@@ -67,6 +69,7 @@ export class BasketStore {
       id: b.symbol,
       name: b.name ?? b.symbol,
       memberCount: null,
+      markets: marketsOf([b.listingCountry]),
       indicators: buildIndexIndicators(b.symbol, series[b.symbol] ?? [], errors[b.symbol] ?? null),
     }))
   }

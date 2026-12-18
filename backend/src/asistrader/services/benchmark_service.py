@@ -3,6 +3,11 @@
 Their bars are read through the market-data port (`market_data.bars`) and
 kept fresh by tracking them (`track_benchmarks`); Yahoo mode's sync lives in
 `market_data.yahoo_sync.benchmarks`.
+
+A Benchmark keeps a copy of some of its Instrument facts: name, currency and
+its Market (`listing_country`, the country of its listing). Benchmarks
+created before the Market was kept get it back-filled (`backfill_markets`)
+when they are tracked.
 """
 
 import logging
@@ -11,6 +16,7 @@ from datetime import date
 from sqlalchemy.orm import Session
 
 from asistrader import market_data
+from asistrader.market_data.instruments import InstrumentsUnavailableError
 from asistrader.models.db import Benchmark
 from asistrader.services import coverage_service
 from asistrader.services.ticker_service import lookup_instrument, read_instrument
@@ -57,7 +63,12 @@ def create_benchmark(db: Session, symbol: str) -> Benchmark:
     if facts is None:
         raise BenchmarkValidationError(f"Invalid benchmark symbol: {symbol}")
 
-    benchmark = Benchmark(symbol=symbol, name=facts.name, currency=facts.currency)
+    benchmark = Benchmark(
+        symbol=symbol,
+        name=facts.name,
+        currency=facts.currency,
+        listing_country=facts.listing_country,
+    )
     db.add(benchmark)
     db.commit()
     db.refresh(benchmark)
@@ -74,11 +85,43 @@ def ensure_benchmark_exists(db: Session, symbol: str) -> Benchmark:
         symbol=symbol,
         name=facts.name if facts else None,
         currency=facts.currency if facts else None,
+        listing_country=facts.listing_country if facts else None,
     )
     db.add(benchmark)
     db.commit()
     db.refresh(benchmark)
     return benchmark
+
+
+def backfill_markets(db: Session, symbols: list[str] | None = None) -> dict:
+    """Fill the Market (`listing_country`) of Benchmarks (all of them, or only
+    `symbols`) that don't have it yet, from their Instrument facts. Benchmarks
+    that already have one aren't looked up, so rerunning is cheap.
+
+    Returns `{"results": {symbol: market}, "errors": {symbol: message}}`; a
+    Symbol the market doesn't place, or can't be asked about right now, is an
+    error and keeps an unknown Market.
+    """
+    query = db.query(Benchmark).filter(Benchmark.listing_country.is_(None))
+    if symbols is not None:
+        query = query.filter(Benchmark.symbol.in_([s.upper().strip() for s in symbols]))
+
+    results: dict[str, str] = {}
+    errors: dict[str, str] = {}
+    for benchmark in query.order_by(Benchmark.symbol).all():
+        try:
+            facts = read_instrument(db, benchmark.symbol)
+        except InstrumentsUnavailableError as e:
+            errors[benchmark.symbol] = str(e)
+            continue
+        if facts is None or not facts.listing_country:
+            errors[benchmark.symbol] = "the market returned no metadata"
+            continue
+        benchmark.listing_country = facts.listing_country
+        results[benchmark.symbol] = facts.listing_country
+    if results:
+        db.commit()
+    return {"results": results, "errors": errors}
 
 
 def delete_benchmark(db: Session, symbol: str) -> bool:
@@ -95,7 +138,9 @@ def track_benchmarks(db: Session, start_date: date, symbols: list[str] | None = 
     """Track benchmarks (all of them by default) from start_date onwards,
     through the market-data port's Coverage capability.
 
-    A symbol that isn't a benchmark yet is registered as one first. Returns
+    A symbol that isn't a benchmark yet is registered as one first, and one
+    whose Market is still unknown gets it back-filled (best effort: a failed
+    lookup leaves it unknown and doesn't stop the tracking). Returns
     `{"results", "total_rows", "skipped", "errors"}` keyed by symbol.
     """
     if symbols is None:
@@ -110,6 +155,7 @@ def track_benchmarks(db: Session, start_date: date, symbols: list[str] | None = 
         except Exception as e:
             errors[symbol] = str(e)
 
+    backfill_markets(db, registered)
     report = market_data.coverage(db).track(registered, [], start_date)
     result = coverage_service.symbols_result(report, registered)
     result["errors"].update(errors)

@@ -11,6 +11,7 @@ export function mapBasket(dto: BasketDTO): Basket {
     description: dto.description,
     slug: dto.slug,
     members: dto.members,
+    memberMarkets: dto.member_markets ?? {},
   }
 }
 

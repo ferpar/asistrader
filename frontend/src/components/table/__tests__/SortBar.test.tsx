@@ -60,6 +60,7 @@ const curated = (id: number, name: string, memberCount: number): RankingRow => (
   id,
   name,
   memberCount,
+  markets: { known: [], unknown: memberCount },
   indicators: buildTickerIndicators(`B${id}`, [], null),
 })
 

@@ -4,6 +4,8 @@ export interface BenchmarkDTO {
   symbol: string
   name: string | null
   currency: string | null
+  /** Its Market: ISO-2 country of the listing, null while unknown. */
+  listing_country: string | null
 }
 
 export interface BenchmarkListResponse {

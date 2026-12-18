@@ -70,6 +70,42 @@
   background-color: var(--color-table-row-hover);
 }
 
+/* A Basket row opens its detail view from anywhere on it. */
+.openableRow {
+  cursor: pointer;
+}
+
+/* A benchmark row has no detail view: no highlight on hover. */
+.table tbody tr.inertRow:hover,
+.table tbody tr.inertRow:hover td.pinned {
+  background-color: var(--color-bg);
+}
+
+.chevron {
+  width: 1em;
+  padding-left: 0;
+  color: var(--color-text-muted);
+  font-size: 1rem;
+  line-height: 1;
+}
+
+.openableRow:hover .chevron {
+  color: var(--color-text);
+}
+
+.flags {
+  display: inline-flex;
+  gap: 4px;
+}
+
+.mixed {
+  font-style: italic;
+}
+
+.muted {
+  color: var(--color-text-muted);
+}
+
 .num {
   text-align: right;
   font-variant-numeric: tabular-nums;
