@@ -4,6 +4,33 @@ AsisTrader is deployed with Coolify from `docker-compose.yml`. The backend
 container runs the migrations and seeds on every start (see its `command`),
 so a deploy needs nothing more, except for the scheduled tasks below.
 
+## Market data
+
+Production reads all market data from Tickbase (ADR 0004, ADR 0005). Every
+capability uses its `service` adapter; the `yahoo` defaults in
+`docker-compose.yml` apply only when a variable is unset. Set on the
+AsisTrader resource in Coolify:
+
+| Variable | Value |
+|---|---|
+| `MARKET_DATA_QUOTES_ADAPTER` | `service` |
+| `MARKET_DATA_INSTRUMENTS_ADAPTER` | `service` |
+| `MARKET_DATA_FX_ADAPTER` | `service` |
+| `MARKET_DATA_BARS_ADAPTER` | `service` |
+| `MARKET_DATA_SPLITS_ADAPTER` | `service` |
+| `MARKET_DATA_COVERAGE_ADAPTER` | `service` |
+| `MARKET_DATA_URL` | Tickbase's public HTTPS domain |
+| `MARKET_DATA_APP_KEY` | AsisTrader's app key on Tickbase (a Coolify secret) |
+
+Bars, Splits and Coverage must switch together, or the app refuses to
+start. The cutover (#38) switched Quotes and Instruments, then FX, then
+Bars, Splits and Coverage, checking each in the app.
+
+**Rollback.** Set the six adapters back to `yahoo` and redeploy. The first
+start in Yahoo mode runs the catch-up sync (`GET /api/market-data/catch-up`
+reports its progress) to fill AsisTrader's own market-data tables. The
+rollback path is covered by tests but was not rehearsed in production.
+
 ## Scheduled tasks
 
 AsisTrader has no scheduler of its own. Jobs that must run on a clock are
