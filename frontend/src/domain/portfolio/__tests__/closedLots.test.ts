@@ -27,6 +27,17 @@ describe('closedLotTotals', () => {
     expect(totals.realizedGain.toNumber()).toBe(0)
     expect(totals.realizedGainPct).toBeNull()
   })
+
+  it('sums in Decimal, without float drift', () => {
+    // As floats, 0.1 + 0.2 is 0.30000000000000004.
+    const totals = closedLotTotals([
+      closedLot(1, 'SPY', '2024-01-02', '2024-01-04', 1, 1, 1.1),
+      closedLot(1, 'SPY', '2024-01-03', '2024-01-04', 1, 1, 1.2),
+    ])
+
+    expect(totals.realizedGain.toString()).toBe('0.3')
+    expect(totals.proceeds.toString()).toBe('2.3')
+  })
 })
 
 describe('closedLotsBySell', () => {

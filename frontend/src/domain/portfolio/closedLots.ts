@@ -2,9 +2,10 @@ import { Decimal } from '../shared/Decimal'
 import type { ClosedLot } from './types'
 
 /**
- * Totals of Closed Lots. Realized Gain is only ever summed from the Closed
- * Lots the backend reports, so a Sell's total is the sum of its parts and the
- * grand total is the Portfolio's Realized Gain.
+ * Totals of Closed Lots, summed in Decimal (big.js). Realized Gain is only
+ * ever summed from the Closed Lots the backend reports, so a Sell's total is
+ * the sum of its parts and the grand total is the Portfolio's Realized Gain.
+ * Numbers are taken out (`toNumber`) only to format, sort or filter.
  */
 export interface ClosedLotTotals {
   count: number
