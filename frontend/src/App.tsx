@@ -5,7 +5,13 @@ import { AuthForm } from './components/AuthForm'
 import { ResetPasswordForm } from './components/ResetPasswordForm'
 import { IndicatorBootstrap } from './components/IndicatorBootstrap'
 import { TradeDashboard, FundDashboard, RadarDashboard, DriversDashboard, ScreeningDashboard, DetectionSandbox, StrategyAdmin, PortfoliosPage, BasketsPage } from './pages'
-import { useAuthStore, useFundStore, useRouterStore, useRadarStore } from './container/ContainerContext'
+import {
+  useAuthStore,
+  useConvictionStore,
+  useFundStore,
+  useRouterStore,
+  useRadarStore,
+} from './container/ContainerContext'
 import {
   DEFAULT_ROUTE,
   LOGIN_ROUTE,
@@ -44,6 +50,7 @@ const App = observer(function App() {
   const routerStore = useRouterStore()
   const fundStore = useFundStore()
   const radarStore = useRadarStore()
+  const convictionStore = useConvictionStore()
 
   const bootstrapping = authStore.bootstrapping$.get()
   const bootstrapError = authStore.bootstrapError$.get()
@@ -61,6 +68,11 @@ const App = observer(function App() {
   useEffect(() => {
     radarStore.scopeToUser(userId)
   }, [userId, radarStore])
+
+  // Convictions are the signed-in user's own: load theirs, and drop them on logout.
+  useEffect(() => {
+    convictionStore.scopeToUser(userId)
+  }, [userId, convictionStore])
 
   useEffect(() => {
     if (isAuthenticated) {

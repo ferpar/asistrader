@@ -28,6 +28,8 @@ import { BasketDetailStore } from '../domain/basket/BasketDetailStore'
 import { BasketOverlayStore } from '../domain/basket/BasketOverlayStore'
 import { HttpPortfolioRepository } from '../domain/portfolio/HttpPortfolioRepository'
 import { PortfolioStore } from '../domain/portfolio/PortfolioStore'
+import { HttpConvictionRepository } from '../domain/conviction/HttpConvictionRepository'
+import { ConvictionStore } from '../domain/conviction/ConvictionStore'
 import { AppContainer } from './types'
 
 export function createAppContainer(): AppContainer {
@@ -67,6 +69,8 @@ export function createAppContainer(): AppContainer {
   const basketOverlayStore = new BasketOverlayStore(basketRepo)
   const portfolioRepo = new HttpPortfolioRepository(baseUrl, getAccessToken)
   const portfolioStore = new PortfolioStore(portfolioRepo)
+  const convictionRepo = new HttpConvictionRepository(baseUrl, getAccessToken)
+  const convictionStore = new ConvictionStore(convictionRepo)
   return {
     authStore,
     routerStore,
@@ -88,5 +92,6 @@ export function createAppContainer(): AppContainer {
     basketDetailStore,
     basketOverlayStore,
     portfolioStore,
+    convictionStore,
   }
 }

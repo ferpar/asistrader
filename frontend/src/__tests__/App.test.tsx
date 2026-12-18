@@ -16,6 +16,7 @@ vi.mock('../container/ContainerContext', async (importOriginal) => ({
   useRouterStore: () => stores.router,
   useFundStore: () => ({ loadSettings: vi.fn().mockResolvedValue(undefined), loadEvents: vi.fn() }),
   useRadarStore: () => ({ scopeToUser: vi.fn() }),
+  useConvictionStore: () => ({ scopeToUser: vi.fn() }),
 }))
 
 // The authenticated tree is stubbed down to the shell: these tests are about

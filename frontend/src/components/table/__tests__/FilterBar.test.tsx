@@ -3,6 +3,7 @@ import { fireEvent, render, screen, within } from '@testing-library/react'
 import { observable } from '@legendapp/state'
 import { ContainerProvider } from '../../../container/ContainerContext'
 import type { AppContainer } from '../../../container/types'
+import { emptyConvictionStore } from '../../../domain/conviction/testing/InMemoryConvictionRepository'
 import { buildTickerIndicators } from '../../../domain/radar/indicatorBuild'
 import type { TickerIndicators } from '../../../domain/radar/types'
 import type { BasketMember, RankingRow } from '../../../domain/basket/types'
@@ -204,6 +205,7 @@ describe('Filter bar on the Basket members', () => {
         ]),
         loading$: observable(false),
       },
+      convictionStore: emptyConvictionStore(),
     } as unknown as AppContainer
     return render(
       <ContainerProvider container={container}>

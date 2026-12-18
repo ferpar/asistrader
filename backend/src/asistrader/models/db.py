@@ -3,7 +3,7 @@
 from datetime import date, datetime, timezone
 from enum import Enum as PyEnum
 
-from sqlalchemy import JSON, Boolean, Column, Date, DateTime, Enum, Float, ForeignKey, Index, Integer, Numeric, String, Text, UniqueConstraint
+from sqlalchemy import JSON, Boolean, CheckConstraint, Column, Date, DateTime, Enum, Float, ForeignKey, Index, Integer, Numeric, SmallInteger, String, Text, UniqueConstraint
 from sqlalchemy.orm import DeclarativeBase, relationship
 
 
@@ -635,6 +635,34 @@ class RadarPreset(Base):
     )
 
     user_rel = relationship("User", back_populates="radar_presets")
+
+
+class Conviction(Base):
+    """One dated entry of a user's Conviction about an instrument (see GLOSSARY.md).
+
+    Conviction belongs to the user and the instrument, not to a Portfolio or
+    a Holding. Every change appends a row; the latest row (by `set_at`, then
+    `id`) is the current Conviction. Clearing it appends a row with no
+    `value`, so the history keeps when it went back to none.
+    """
+
+    __tablename__ = "convictions"
+
+    id = Column(Integer, primary_key=True)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    symbol = Column(String, ForeignKey("tickers.symbol"), nullable=False)
+    # -2..+2, or None for a cleared Conviction.
+    value = Column(SmallInteger, nullable=True)
+    set_at = Column(
+        DateTime(timezone=True),
+        nullable=False,
+        default=lambda: datetime.now(timezone.utc),
+    )
+
+    __table_args__ = (
+        CheckConstraint("value IS NULL OR (value >= -2 AND value <= 2)", name="ck_convictions_value_range"),
+        Index("ix_convictions_user_symbol", "user_id", "symbol"),
+    )
 
 
 class SweepResultCache(Base):
