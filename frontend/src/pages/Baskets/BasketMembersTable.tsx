@@ -1,6 +1,14 @@
 import { useMemo } from 'react'
 import { observer } from '@legendapp/state/react'
-import { useConvictionStore, useIndicatorStore, useVigorStore } from '../../container/ContainerContext'
+import {
+  useConvictionStore,
+  useIndicatorStore,
+  useTickerStore,
+  useVigorStore,
+} from '../../container/ContainerContext'
+import { INSTRUMENT_SEARCH_LABEL, InstrumentInfo } from '../../components/InstrumentInfo'
+import type { Ticker } from '../../domain/ticker/types'
+import { detailsOf, identifiersOf } from '../../domain/ticker/instrumentDetails'
 import type { BasketMember } from '../../domain/basket/types'
 import type { TickerIndicators } from '../../domain/radar/types'
 import type { ConvictionValue } from '../../domain/conviction/types'
@@ -53,15 +61,20 @@ interface Row {
   status: MeasureStatus
   /** The user's Conviction about the member; null when none. */
   conviction: ConvictionValue | null
+  /** The member's facts (ISIN, TradingView Code, ...); undefined while not loaded. */
+  ticker: Ticker | undefined
 }
 
-/** Filterable on Conviction, Vigor and the shared measures; the search reads the ticker and name. */
+/**
+ * Filterable on Conviction, Vigor and the shared measures; the search reads
+ * the ticker, name, ISIN and TradingView Code.
+ */
 const FILTER_FIELDS = [
   convictionField((row: Row) => row.conviction),
   vigorField((row: Row) => row.vigor),
   ...measureFields((row: Row) => row.indicators),
 ]
-const filterText = (row: Row) => [row.member.symbol, row.member.name]
+const filterText = (row: Row) => [row.member.symbol, row.member.name, ...identifiersOf(row.ticker)]
 
 function rowValue(row: Row, key: MemberKey): Sortable {
   if (isMeasureKey(key)) return measureValue(row.indicators, key)
@@ -84,8 +97,9 @@ function emptyTitle(row: Row): string {
  * they match the radar card; "Held in" lists the user's Portfolios holding it,
  * and Conviction is the user's own rating, edited inline (shared with Holdings).
  * Every column sorts (Momentum Score by default); shift-click adds a tie-breaker.
- * The filter bar narrows the rows (measure thresholds, ticker/name search)
- * before they are sorted and capped.
+ * The filter bar narrows the rows (measure thresholds, a search on ticker,
+ * name, ISIN or TradingView Code) before they are sorted and capped. The ⓘ
+ * after a ticker tells what it is.
  */
 export const BasketMembersTable = observer(function BasketMembersTable({
   members,
@@ -101,9 +115,11 @@ export const BasketMembersTable = observer(function BasketMembersTable({
   const vigorStore = useVigorStore()
   const vigor = vigorStore.vigor$.get()
   const vigorLoading = vigorStore.loading$.get()
+  const tickers = useTickerStore().tickers$.get()
 
   const rows = useMemo<Row[]>(() => {
     const bySymbol = new Map(indicators.map((ind) => [ind.symbol.toUpperCase(), ind]))
+    const tickerBySymbol = new Map(tickers.map((t) => [t.symbol.toUpperCase(), t]))
     return members.map((member) => {
       const ind = bySymbol.get(member.symbol.toUpperCase())
       return {
@@ -112,9 +128,10 @@ export const BasketMembersTable = observer(function BasketMembersTable({
         vigor: vigor[member.symbol.toUpperCase()],
         status: ind ? 'ready' : loading ? 'loading' : 'missing',
         conviction: convictions[member.symbol.toUpperCase()]?.value ?? null,
+        ticker: tickerBySymbol.get(member.symbol.toUpperCase()),
       }
     })
-  }, [members, indicators, loading, convictions, vigor])
+  }, [members, indicators, loading, convictions, vigor, tickers])
 
   const sort = useMultiSort<MemberKey>([{ key: 'momentum', dir: 'desc' }], SORT_PERSIST)
   const filter = useRowFilters('basketMembers', rows, FILTER_FIELDS, filterText)
@@ -133,7 +150,7 @@ export const BasketMembersTable = observer(function BasketMembersTable({
   return (
     <>
     <TableToolbar label="Basket members options">
-      <FilterBar state={filter} total={rows.length} />
+      <FilterBar state={filter} total={rows.length} searchLabel={INSTRUMENT_SEARCH_LABEL} />
       <SortBar sort={sort} labels={SORT_LABELS} />
       <DockToggles docking={docking} />
     </TableToolbar>
@@ -155,6 +172,7 @@ export const BasketMembersTable = observer(function BasketMembersTable({
               <tr key={member.symbol}>
                 <td className={pinned}>
                   <span className={styles.strong}>{member.symbol}</span>
+                  <InstrumentInfo symbol={member.symbol} name={member.name} details={detailsOf(row.ticker)} />
                   {member.name && <div className={detail.muted}>{member.name}</div>}
                 </td>
                 <td>

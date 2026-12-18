@@ -11,6 +11,9 @@ const benchmarks: Benchmark[] = ['A', 'B', 'C', 'D', 'E'].map((s) => ({
   name: `Index ${s}`,
   currency: 'USD',
   listingCountry: 'US',
+  tradingViewCode: null,
+  isin: null,
+  description: null,
 }))
 const baskets: Basket[] = [1, 2, 3, 4].map((id) => ({
   id,

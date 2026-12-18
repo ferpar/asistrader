@@ -223,6 +223,10 @@ class TickbaseStub:
                     "type": f.instrument_type,
                     "listing_country": f.listing_country,
                     "price_hint": f.price_hint,
+                    "exchange": self.exchanges.get(sym),
+                    "tradingview_code": f.tradingview_code,
+                    "description": f.description,
+                    "isin": f.isin,
                 }
             else:
                 errors[sym] = {"error": "not_found"}

@@ -22,6 +22,9 @@ export function createStubTickerRepository(overrides?: Partial<ITickerRepository
       instrumentType: null,
       listingCountry: null,
       assetClassOverride: null,
+      tradingViewCode: null,
+      isin: null,
+      description: null,
     }),
     setAssetClassOverride: async (symbol: string, assetClass): Promise<Ticker> => ({
       symbol,
@@ -38,6 +41,9 @@ export function createStubTickerRepository(overrides?: Partial<ITickerRepository
       instrumentType: null,
       listingCountry: null,
       assetClassOverride: assetClass,
+      tradingViewCode: null,
+      isin: null,
+      description: null,
     }),
     fetchTickerPrice: async (symbol: string): Promise<TickerPriceResponse> => ({
       symbol,

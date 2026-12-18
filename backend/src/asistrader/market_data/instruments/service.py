@@ -84,4 +84,7 @@ def facts_from_answer(symbol: str, facts: Mapping[str, Any]) -> InstrumentFacts:
         instrument_type=facts.get("type"),
         listing_country=facts.get("listing_country"),
         price_hint=facts.get("price_hint"),
+        tradingview_code=facts.get("tradingview_code"),
+        isin=facts.get("isin"),
+        description=facts.get("description"),
     )

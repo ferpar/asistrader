@@ -15,7 +15,8 @@
   background: var(--color-bg);
   color: var(--color-text);
   font: inherit;
-  min-width: 160px;
+  /* Wide enough for the longest label ("Search name, market or ISIN"). */
+  min-width: min(15em, 100%);
 }
 
 .search:focus,

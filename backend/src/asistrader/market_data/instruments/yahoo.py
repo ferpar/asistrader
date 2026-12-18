@@ -18,6 +18,7 @@ from asistrader.market_data.instruments.port import (
     Instruments,
     InstrumentsUnavailableError,
 )
+from asistrader.market_data.instruments.tradingview import tradingview_code
 
 logger = logging.getLogger(__name__)
 
@@ -55,7 +56,11 @@ def to_listing_country(market: str | None) -> str | None:
 def facts_from_info(symbol: str, info: dict) -> InstrumentFacts | None:
     """InstrumentFacts from a yfinance `.info` dict, or None when it describes
     no instrument (yfinance answers unknown symbols with an empty dict or one
-    without a `quoteType`)."""
+    without a `quoteType`).
+
+    The TradingView Code is derived from the Symbol and Yahoo's `exchange`
+    (`tradingview.py`); the description is Yahoo's `longBusinessSummary`.
+    Yahoo gives no ISIN."""
     if not info or info.get("quoteType") is None:
         return None
     return InstrumentFacts(
@@ -65,6 +70,8 @@ def facts_from_info(symbol: str, info: dict) -> InstrumentFacts | None:
         instrument_type=to_instrument_type(info.get("quoteType")),
         listing_country=to_listing_country(info.get("market")),
         price_hint=info.get("priceHint"),
+        tradingview_code=tradingview_code(symbol, info.get("exchange")),
+        description=info.get("longBusinessSummary") or None,
     )
 
 

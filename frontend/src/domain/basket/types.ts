@@ -1,5 +1,6 @@
 import type { TickerIndicators } from '../radar/types'
 import type { Markets } from './market'
+import type { InstrumentDetails } from '../ticker/instrumentDetails'
 
 /** Curated: ours, visible to everyone, read-only. Personal: one user's own. */
 export type BasketKind = 'curated' | 'personal'
@@ -16,12 +17,29 @@ export interface Basket {
 }
 
 /**
- * A row of the Baskets ranking: a Basket, or a benchmark shown for reference.
- * `markets` is a Basket's Market (the set of its members') or a benchmark's own.
+ * A row of the Baskets ranking: a Basket (with its description), or a
+ * benchmark shown for reference (with its instrument facts). `markets` is a
+ * Basket's Market (the set of its members') or a benchmark's own.
  */
 export type RankingRow =
-  | { kind: BasketKind; id: number; name: string; memberCount: number; markets: Markets; indicators: TickerIndicators }
-  | { kind: 'benchmark'; id: string; name: string; memberCount: null; markets: Markets; indicators: TickerIndicators }
+  | {
+      kind: BasketKind
+      id: number
+      name: string
+      memberCount: number
+      markets: Markets
+      indicators: TickerIndicators
+      description: string | null
+    }
+  | {
+      kind: 'benchmark'
+      id: string
+      name: string
+      memberCount: null
+      markets: Markets
+      indicators: TickerIndicators
+      details: InstrumentDetails
+    }
 
 /** A Basket member, with the user's Portfolios whose current Holdings include it. */
 export interface BasketMember {

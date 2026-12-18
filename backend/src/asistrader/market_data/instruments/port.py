@@ -22,7 +22,10 @@ class InstrumentFacts:
     `instrument_type` is "stock", "etf", "index" or another lower-cased kind.
     `listing_country` is the ISO-2 country of the venue the Symbol is listed
     on, not the company's domicile. `price_hint` is how many decimals its
-    prices are shown with. Any fact is None when the source doesn't say.
+    prices are shown with. `tradingview_code` is the listing's TradingView
+    Code (`EXCHANGE:SYMBOL`, e.g. `BME:SAN`), `isin` the security's ISIN and
+    `description` what the business does, in the source's words (GLOSSARY.md).
+    Any fact is None when the source doesn't say.
     """
 
     symbol: str
@@ -31,6 +34,9 @@ class InstrumentFacts:
     instrument_type: str | None = None
     listing_country: str | None = None
     price_hint: int | None = None
+    tradingview_code: str | None = None
+    isin: str | None = None
+    description: str | None = None
 
 
 @dataclass(frozen=True)

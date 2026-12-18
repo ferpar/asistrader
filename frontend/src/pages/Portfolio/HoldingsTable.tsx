@@ -1,6 +1,12 @@
 import { Fragment, useMemo, useState } from 'react'
 import { observer } from '@legendapp/state/react'
-import { useConvictionStore, useIndicatorStore, useVigorStore } from '../../container/ContainerContext'
+import {
+  useConvictionStore,
+  useIndicatorStore,
+  useTickerStore,
+  useVigorStore,
+} from '../../container/ContainerContext'
+import { INSTRUMENT_SEARCH_LABEL, InstrumentInfo } from '../../components/InstrumentInfo'
 import { fmtMoney, fmtPct, fmtXirr } from '../../components/portfolio/format'
 import { signClass } from '../../components/portfolio/signClass'
 import { SortableTh } from '../../components/table/SortableTh'
@@ -39,6 +45,8 @@ import {
 import type { TickerIndicators } from '../../domain/radar/types'
 import type { ConvictionValue } from '../../domain/conviction/types'
 import type { Vigor } from '../../domain/vigor/types'
+import type { Ticker } from '../../domain/ticker/types'
+import { detailsOf, identifiersOf } from '../../domain/ticker/instrumentDetails'
 import { fmtDate, fmtOptionalPct, fmtPrice, fmtUnits } from './format'
 import { HoldingBasketLinks } from './HoldingBasketLinks'
 import styles from './Portfolio.module.css'
@@ -82,6 +90,8 @@ interface Row {
   status: MeasureStatus
   /** The user's Conviction about the ticker; null when none. */
   conviction: ConvictionValue | null
+  /** The ticker's facts (ISIN, TradingView Code, ...); undefined while not loaded. */
+  ticker: Ticker | undefined
 }
 
 const OVERRIDE_CHOICES: AssetClassChoice[] = ['domestic_stock', 'international_stock', 'etf']
@@ -119,7 +129,8 @@ const FILTER_FIELDS: FilterField<Row>[] = [
   ...measureFields((row: Row) => row.indicators),
 ]
 
-const filterText = (row: Row) => [row.holding.ticker, row.holding.name]
+/** The search reads the ticker, name, ISIN and TradingView Code. */
+const filterText = (row: Row) => [row.holding.ticker, row.holding.name, ...identifiersOf(row.ticker)]
 
 function rowValue(row: Row, key: SortKey): Sortable {
   if (isMeasureKey(key)) return measureValue(row.indicators, key)
@@ -188,6 +199,7 @@ export const HoldingsTable = observer(function HoldingsTable({
   const vigorStore = useVigorStore()
   const vigor = vigorStore.vigor$.get()
   const vigorLoading = vigorStore.loading$.get()
+  const tickers = useTickerStore().tickers$.get()
   const [saving, setSaving] = useState<string | null>(null)
   const docking = useTableDocking('holdings')
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set())
@@ -204,6 +216,7 @@ export const HoldingsTable = observer(function HoldingsTable({
 
   const rows = useMemo<Row[]>(() => {
     const bySymbol = new Map(indicators.map((ind) => [ind.symbol.toUpperCase(), ind]))
+    const tickerBySymbol = new Map(tickers.map((t) => [t.symbol.toUpperCase(), t]))
     return holdings.map((holding) => {
       const ind = bySymbol.get(holding.ticker.toUpperCase())
       return {
@@ -212,9 +225,10 @@ export const HoldingsTable = observer(function HoldingsTable({
         vigor: vigor[holding.ticker.toUpperCase()],
         status: ind ? 'ready' : loading ? 'loading' : 'missing',
         conviction: convictions[holding.ticker.toUpperCase()]?.value ?? null,
+        ticker: tickerBySymbol.get(holding.ticker.toUpperCase()),
       }
     })
-  }, [holdings, indicators, loading, convictions, vigor])
+  }, [holdings, indicators, loading, convictions, vigor, tickers])
 
   const filter = useRowFilters('holdings', rows, FILTER_FIELDS, filterText)
   const sort = useMultiSort<SortKey>([], SORT_PERSIST)
@@ -265,6 +279,7 @@ export const HoldingsTable = observer(function HoldingsTable({
             </button>
           )}
           <strong>{h.ticker}</strong>
+          <InstrumentInfo symbol={h.ticker} name={h.name} details={detailsOf(row.ticker)} />
           {h.name && (
             <div className={`${styles.muted} ${styles.holdingName}`} title={h.name}>
               {h.name}
@@ -378,7 +393,7 @@ export const HoldingsTable = observer(function HoldingsTable({
   return (
     <>
     <TableToolbar label="Holdings table options">
-      <FilterBar state={filter} total={rows.length} />
+      <FilterBar state={filter} total={rows.length} searchLabel={INSTRUMENT_SEARCH_LABEL} />
       <SortBar sort={sort} labels={SORT_LABELS} />
       <ToolbarToggle
         label="Group by Asset Class"

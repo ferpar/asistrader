@@ -13,6 +13,9 @@ export interface TickerDTO {
   instrument_type: string | null
   listing_country: string | null
   asset_class_override: 'domestic_stock' | 'international_stock' | 'etf' | null
+  tradingview_code: string | null
+  isin: string | null
+  description: string | null
 }
 
 export interface TickerListResponse {

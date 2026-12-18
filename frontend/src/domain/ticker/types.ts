@@ -18,4 +18,10 @@ export interface Ticker {
   listingCountry: string | null
   /** Global Asset Class override; null means detection applies. */
   assetClassOverride: 'domestic_stock' | 'international_stock' | 'etf' | null
+  /** The listing's TradingView Code (`EXCHANGE:SYMBOL`, e.g. `BME:SAN`). */
+  tradingViewCode: string | null
+  /** The security's ISIN. */
+  isin: string | null
+  /** What the business does, in the market's words. */
+  description: string | null
 }

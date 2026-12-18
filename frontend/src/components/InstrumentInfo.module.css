@@ -1,0 +1,61 @@
+/* The ⓘ after a name: a little larger than the help icon, as a table's
+   touch target, and set off from the name. */
+.icon {
+  width: 14px;
+  height: 14px;
+  margin-left: 0.35em;
+  font-size: 0.625rem;
+  font-style: italic;
+  font-family: Georgia, 'Times New Roman', serif;
+  vertical-align: text-bottom;
+}
+
+.icon::before {
+  content: 'i';
+}
+
+/* A fixed width (within a phone's) so a long description wraps rather than
+   widening the popover. */
+.card {
+  width: min(20rem, calc(100vw - 32px));
+  white-space: normal;
+  font-weight: normal;
+  text-align: left;
+}
+
+.title {
+  margin-bottom: 4px;
+  overflow-wrap: anywhere;
+}
+
+.muted {
+  color: var(--color-text-muted);
+}
+
+.description {
+  margin: 0 0 8px;
+  max-height: 9.5em;
+  overflow-y: auto;
+  color: var(--color-text);
+}
+
+.facts {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 2px 10px;
+  margin: 0;
+}
+
+.facts dt {
+  color: var(--color-text-muted);
+}
+
+.facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+
+.facts a {
+  color: var(--color-primary);
+}

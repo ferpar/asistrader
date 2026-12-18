@@ -18,6 +18,7 @@ const container = {
   routerStore: { navigate: vi.fn() },
   convictionStore: emptyConvictionStore(),
   vigorStore: { vigor$: observable({}), loading$: observable(false) },
+  tickerStore: { tickers$: observable([]) },
 } as unknown as AppContainer
 
 function holding(ticker: string, value: number, assetClass: Holding['assetClass']): Holding {
@@ -63,6 +64,7 @@ const curated = (id: number, name: string, memberCount: number): RankingRow => (
   memberCount,
   markets: { known: [], unknown: memberCount },
   indicators: buildTickerIndicators(`B${id}`, [], null),
+  description: null,
 })
 
 /** Each table, its storage key, its default sort as the bar shows it, and a column to sort by. */

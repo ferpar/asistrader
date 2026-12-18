@@ -10,6 +10,7 @@ import pytest
 
 from asistrader.market_data.instruments import InstrumentFacts
 from asistrader.market_data.instruments import yahoo
+from asistrader.market_data.instruments.tradingview import tradingview_code
 from asistrader.market_data.instruments.yahoo import YahooInstruments
 
 
@@ -86,6 +87,23 @@ class TestFacts:
             instrument_type="stock",
             listing_country="DE",
             price_hint=2,
+            tradingview_code="XETR:RHM",
+        )
+
+    def test_description_is_the_long_business_summary_and_there_is_no_isin(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        _with_info(
+            monkeypatch,
+            {"quoteType": "EQUITY", "exchange": "NMS", "longBusinessSummary": "Apple designs phones."},
+        )
+
+        facts = YahooInstruments().get_facts("AAPL")
+
+        assert (facts.description, facts.isin, facts.tradingview_code) == (
+            "Apple designs phones.",
+            None,
+            "NASDAQ:AAPL",
         )
 
     def test_falls_back_to_the_long_name(self, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -105,6 +123,42 @@ class TestFacts:
         _with_info(monkeypatch, {"shortName": "Ghost", "currency": "USD"})
 
         assert YahooInstruments().get_facts("GHOST") is None
+
+
+class TestTradingViewCode:
+    @pytest.mark.parametrize(
+        ("symbol", "exchange", "code"),
+        [
+            ("SAN.MC", "MCE", "BME:SAN"),
+            ("RHM.DE", "GER", "XETR:RHM"),
+            ("ASML.AS", "AMS", "EURONEXT:ASML"),
+            ("RYA.IR", "ISE", "EURONEXT:RYA"),
+            ("CSPX.L", "LSE", "LSE:CSPX"),
+            ("AAPL", "NMS", "NASDAQ:AAPL"),
+            ("KO", "NYQ", "NYSE:KO"),
+            ("SPY", "PCX", "AMEX:SPY"),
+            ("BRK-B", "NYQ", "NYSE:BRK.B"),
+            ("VOLV-B.ST", "STO", "OMXSTO:VOLV_B"),
+            ("^GSPC", "SNP", "SP:SPX"),
+            ("^IBEX", "MCE", "BME:IBC"),
+        ],
+    )
+    def test_is_derived_from_the_symbol_and_exchange(self, symbol: str, exchange: str, code: str) -> None:
+        assert tradingview_code(symbol, exchange) == code
+
+    @pytest.mark.parametrize(
+        ("symbol", "exchange"),
+        [
+            ("AAPL", None),  # a US listing on an unknown exchange
+            ("XYZ.TO", "TOR"),  # a suffix not in the table
+            ("ABC-A.MC", "MCE"),  # a share class on a venue not in the table
+            ("^UNKNOWN", None),  # an index not in the table
+            ("EURUSD=X", "CCY"),
+            ("ES=F", "CME"),
+        ],
+    )
+    def test_is_none_when_the_tables_do_not_cover_it(self, symbol: str, exchange: str | None) -> None:
+        assert tradingview_code(symbol, exchange) is None
 
 
 class TestSearch:

@@ -8,10 +8,28 @@ from sqlalchemy.orm import Session
 
 from asistrader import market_data
 from asistrader.market_data.instruments import InstrumentFacts, InstrumentsUnavailableError
-from asistrader.models.db import Ticker
+from asistrader.models.db import Benchmark, Ticker
 
 # The Instrument facts AsisTrader keeps a copy of in `tickers` (ADR 0004).
-_FACTS = ("name", "currency", "price_hint", "instrument_type", "listing_country")
+_FACTS = (
+    "name",
+    "currency",
+    "price_hint",
+    "instrument_type",
+    "listing_country",
+    "tradingview_code",
+    "isin",
+    "description",
+)
+# The ones it keeps in `benchmarks`.
+_BENCHMARK_FACTS = (
+    "name",
+    "currency",
+    "listing_country",
+    "tradingview_code",
+    "isin",
+    "description",
+)
 
 logger = logging.getLogger(__name__)
 
@@ -57,17 +75,16 @@ def read_instrument(db: Session, symbol: str) -> InstrumentFacts | None:
     """The market's facts about `symbol`, or None when it doesn't know the
     Symbol.
 
-    Every read refreshes AsisTrader's copy of the facts in the `tickers`
-    table when the Symbol is there (ADR 0004), whichever adapter answered.
+    Every read refreshes AsisTrader's copy of the facts in the `tickers` and
+    `benchmarks` tables when the Symbol is there (ADR 0004), whichever
+    adapter answered.
 
     Raises `InstrumentsUnavailableError` when the market can't be asked right
     now, so callers can tell an outage from an unknown Symbol.
     """
     facts = market_data.instruments(db).get_facts(symbol)
     if facts is not None:
-        ticker = get_ticker_by_symbol(db, facts.symbol)
-        if ticker is not None and refresh_facts(ticker, facts):
-            db.commit()
+        refresh_instruments(db, [facts])
     return facts
 
 
@@ -83,54 +100,64 @@ def lookup_instrument(db: Session, symbol: str) -> InstrumentFacts | None:
 
 def refresh_instruments(db: Session, facts: Iterable[InstrumentFacts]) -> list[str]:
     """Refresh AsisTrader's copy of each of these Instruments' facts in the
-    `tickers` table (ADR 0004), like `read_instrument` does for one, for
-    callers that already hold facts from the market (the service Coverage
-    adapter, after tracking). Symbols without a `tickers` row are left
-    alone. One query and at most one commit.
+    `tickers` and `benchmarks` tables (ADR 0004), like `read_instrument`
+    does for one, for callers that already hold facts from the market (the
+    service Coverage adapter, after tracking). Symbols without a row are left
+    alone. One query per table and at most one commit.
 
     Returns the Symbols whose copy changed.
     """
     by_symbol = {f.symbol.upper(): f for f in facts}
     if not by_symbol:
         return []
-    changed = [
+    symbols = list(by_symbol)
+    changed = {
         ticker.symbol
-        for ticker in db.query(Ticker).filter(Ticker.symbol.in_(list(by_symbol)))
+        for ticker in db.query(Ticker).filter(Ticker.symbol.in_(symbols))
         if refresh_facts(ticker, by_symbol[ticker.symbol])
-    ]
+    } | {
+        benchmark.symbol
+        for benchmark in db.query(Benchmark).filter(Benchmark.symbol.in_(symbols))
+        if refresh_facts(benchmark, by_symbol[benchmark.symbol], _BENCHMARK_FACTS)
+    }
     if changed:
         db.commit()
     return sorted(changed)
 
 
-def refresh_facts(ticker: Ticker, facts: InstrumentFacts) -> bool:
-    """Update `ticker`'s copy of its Instrument facts from `facts`. A fact the
-    market doesn't give (None, or a blank string) leaves the copy as it is.
-    App-specific attributes (bias, strategy, Asset Class override...) are not
-    facts and are never touched. Not committed.
+def refresh_facts(
+    row: Ticker | Benchmark, facts: InstrumentFacts, fields: tuple[str, ...] = _FACTS
+) -> bool:
+    """Update a ticker's (or, with `_BENCHMARK_FACTS`, a benchmark's) copy of
+    its Instrument facts from `facts`. A fact the market doesn't give (None,
+    or a blank string) leaves the copy as it is. App-specific attributes
+    (bias, strategy, Asset Class override...) are not facts and are never
+    touched. Not committed.
 
     Returns True if any fact changed.
     """
     updated = False
-    for field in _FACTS:
+    for field in fields:
         value = getattr(facts, field)
         if value is None or value == "":
             continue
-        if getattr(ticker, field) != value:
-            setattr(ticker, field, value)
+        if getattr(row, field) != value:
+            setattr(row, field, value)
             updated = True
     return updated
 
 
 def ticker_from_facts(facts: InstrumentFacts) -> Ticker:
     """A new Ticker row holding a copy of an Instrument's facts."""
-    return Ticker(
-        symbol=facts.symbol,
-        name=facts.name,
-        currency=facts.currency,
-        price_hint=facts.price_hint,
-        instrument_type=facts.instrument_type,
-        listing_country=facts.listing_country,
+    return Ticker(symbol=facts.symbol, **{field: getattr(facts, field) for field in _FACTS})
+
+
+def benchmark_from_facts(symbol: str, facts: InstrumentFacts | None) -> Benchmark:
+    """A new Benchmark row holding a copy of an Instrument's facts (none when
+    they couldn't be read)."""
+    return Benchmark(
+        symbol=symbol,
+        **{field: getattr(facts, field) if facts else None for field in _BENCHMARK_FACTS},
     )
 
 
