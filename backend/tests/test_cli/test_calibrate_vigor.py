@@ -53,7 +53,13 @@ def test_a_zero_neutral_metric_is_symmetric_from_its_non_zero_magnitudes() -> No
 
 
 def test_a_zero_neutral_metric_always_zero_falls_back_to_its_natural_range() -> None:
-    assert calibrate_metric("divergence", [0.0] * 10).proposed == Bounds(-3.0, 3.0)
+    assert calibrate_metric("rsi_band", [0.0] * 10).proposed == Bounds(-30.0, 30.0)
+
+
+def test_divergence_always_spans_its_full_range() -> None:
+    # Strong divergences are rare: p95 of the magnitudes alone would be 2.
+    values = [0.0] * 50 + [1.0] * 30 + [-2.0] * 15 + [3.0] * 2
+    assert calibrate_metric("divergence", values).proposed == Bounds(-3.0, 3.0)
 
 
 def test_no_values_proposes_nothing() -> None:

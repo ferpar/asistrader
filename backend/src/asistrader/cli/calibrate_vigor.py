@@ -25,6 +25,10 @@ neutral reading scores 0.5 and the scale spans how strong a reading gets
 when there is one; with no non-zero value at all, the metric's natural
 range.
 
+Divergence is the exception to both: it only takes whole values from -3 to
+3 (bullish strong to bearish strong), and its p95 magnitude (2) would score a
+strong divergence like a moderate one. It always spans that full range.
+
 The bounds in `score.py` came from:
 
     python -m asistrader.cli.calibrate_vigor --as-of 2026-11-24 --samples 12
@@ -59,6 +63,10 @@ NATURAL_RANGE: Mapping[MetricKey, Bounds] = {
     "rsi_band": Bounds(-30.0, 30.0),
 }
 
+#: Small whole-valued metrics that always span their full range, so every
+#: strength scores apart.
+FULL_RANGE: Mapping[MetricKey, Bounds] = {"divergence": Bounds(-3.0, 3.0)}
+
 #: Days between pooled samples.
 DEFAULT_STEP_DAYS = 30
 
@@ -86,6 +94,8 @@ def calibrate_metric(key: MetricKey, values: Sequence[float]) -> MetricCalibrati
     if not values:
         return MetricCalibration(key, 0, None, None, None, "no values")
     p5, p95 = percentiles(values)
+    if key in FULL_RANGE:
+        return MetricCalibration(key, len(values), p5, p95, FULL_RANGE[key], "full range")
     low, high, note = p5, p95, "p5–p95"
     if key in ZERO_NEUTRAL:
         nonzero = [abs(v) for v in values if v != 0]

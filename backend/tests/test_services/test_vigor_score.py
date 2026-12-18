@@ -74,6 +74,11 @@ def test_no_metric_means_no_vigor() -> None:
     assert len(vigor.metrics) == len(WEIGHTS)
 
 
+@pytest.mark.parametrize(("divergence", "expected"), [(-3, 0.0), (-2, 1 / 6), (0, 0.5), (2, 5 / 6), (3, 1.0)])
+def test_every_divergence_strength_scores_apart(divergence: int, expected: float) -> None:
+    assert normalize(divergence, BOUNDS["divergence"]) == pytest.approx(expected)
+
+
 def test_divergence_counts_only_with_an_rsi() -> None:
     no_rsi = TechnicalMetrics(None, None, 0, None, None, 0.01)
     with_rsi = TechnicalMetrics(None, None, 0, 0.0, 50.0, 0.01)

@@ -44,15 +44,16 @@ class Bounds:
 #: the 5th–95th percentile of the metrics of the 87 instruments in the
 #: `tickers` table of the dev database (Yahoo-mode bars, 2024-01-02 to
 #: 2026-11-24), pooled over 12 days 30 days apart (2025-12-29 to 2026-11-24)
-#: so one regime doesn't set the scale. Divergence and RSI band, 0 for most
-#: instruments, are symmetric at ±the 95th percentile of their non-zero
-#: magnitudes (the script's docstring says why). Recalibrate only
+#: so one regime doesn't set the scale. RSI band, 0 for most instruments, is
+#: symmetric at ±the 95th percentile of its non-zero magnitudes; divergence
+#: spans its full -3..3 range, so a strong divergence scores apart from a
+#: moderate one (the script's docstring says why). Recalibrate only
 #: deliberately, on the production universe: a new bound changes the meaning
 #: of every Vigor shown or stored (ADR 0006).
 BOUNDS: Mapping[MetricKey, Bounds] = {
     "trend_rate": Bounds(-1.8597939175680451, 2.6795509497928367),
     "bullish": Bounds(0.0, 10.0),
-    "divergence": Bounds(-2.0, 2.0),
+    "divergence": Bounds(-3.0, 3.0),
     "rsi_band": Bounds(-11.757311689741691, 11.757311689741691),
     "change": Bounds(-0.009155565186347843, 0.009630795223962917),
 }
