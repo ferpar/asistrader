@@ -90,6 +90,7 @@ function renderTable(
     indicatorStore: { indicators$: observable([]), loading$: observable(false) },
     routerStore: { navigate: vi.fn() },
     convictionStore: emptyConvictionStore(),
+    tickerStore: { tickers$: observable([]) },
   } as unknown as AppContainer
   return render(
     <ContainerProvider container={container}>
@@ -389,6 +390,7 @@ describe('HoldingsTable filters', () => {
       routerStore: { navigate: vi.fn() },
       convictionStore: emptyConvictionStore(),
       vigorStore: { vigor$: observable({}), loading$: observable(false) },
+      tickerStore: { tickers$: observable([]) },
     } as unknown as AppContainer
     render(
       <ContainerProvider container={container}>
@@ -439,7 +441,7 @@ describe('HoldingsTable filters', () => {
 
   it('searches ticker or name, and offers the Holding columns as well as the measures', () => {
     renderGrouped()
-    const search = screen.getByLabelText('Search ticker or name')
+    const search = screen.getByLabelText('Search ticker, name or ISIN')
     fireEvent.change(search, { target: { value: 'apple' } })
     expect(tickers()).toEqual(['AAPL'])
     expect(screen.getByText('· 1 of 1 Holding')).toBeTruthy()

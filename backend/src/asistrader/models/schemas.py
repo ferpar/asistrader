@@ -420,6 +420,10 @@ class TickerSchema(BaseModel):
     instrument_type: str | None = None
     listing_country: str | None = None
     asset_class_override: str | None = None
+    # Identifying and descriptive facts (GLOSSARY.md), null when unknown.
+    tradingview_code: str | None = None
+    isin: str | None = None
+    description: str | None = None
 
     model_config = {"from_attributes": True}
 
@@ -791,6 +795,10 @@ class BenchmarkSchema(BaseModel):
     name: str | None = None
     currency: str | None = None
     listing_country: str | None = None
+    # Identifying and descriptive facts (GLOSSARY.md), null when unknown.
+    tradingview_code: str | None = None
+    isin: str | None = None
+    description: str | None = None
 
     model_config = {"from_attributes": True}
 

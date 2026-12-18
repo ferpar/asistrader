@@ -13,6 +13,7 @@ import { useTopN } from '../../hooks/useTopN'
 import { FilterBar } from '../../components/table/FilterBar'
 import { measureFields } from '../../components/table/rowFilters'
 import { useRowFilters } from '../../components/table/useRowFilters'
+import { BasketInfo, InstrumentInfo } from '../../components/InstrumentInfo'
 import styles from './Baskets.module.css'
 
 type RankingKey = 'name' | 'kind' | 'market' | 'members' | MeasureKey
@@ -51,12 +52,13 @@ type BasketRow = Extract<RankingRow, { kind: BasketKind }>
 
 /**
  * Filterable on the shared measures; the search reads the name (and a
- * benchmark's symbol) and the Market, by code or country name.
+ * benchmark's symbol, ISIN and TradingView Code) and the Market, by code or
+ * country name.
  */
 const FILTER_FIELDS = measureFields((row: RankingRow) => row.indicators)
 const filterText = (row: RankingRow) => [
   row.name,
-  row.kind === 'benchmark' ? row.id : null,
+  ...(row.kind === 'benchmark' ? [row.id, row.details.isin, row.details.tradingViewCode] : []),
   ...row.markets.known.flatMap((m) => [m.code, countryName(m.code)]),
 ]
 
@@ -113,9 +115,11 @@ const keepClick = (e: MouseEvent) => e.stopPropagation()
  * tie-breaker. The Kind column marks Curated, Personal and benchmark rows;
  * the Market column shows where each is listed. A Basket's whole row opens
  * its detail view (its name stays a button for keyboard users); benchmark
- * rows don't react, as there is no benchmark detail view. The filter bar
- * narrows the rows (measure thresholds, name or Market search) before they
- * are sorted and capped.
+ * rows don't react, as there is no benchmark detail view. The ⓘ after a name
+ * tells what a Basket or benchmark is (clicking it, or in its popover, never
+ * opens the row). The filter bar narrows the rows (measure thresholds, a
+ * search on name, Market, or a benchmark's ISIN or TradingView Code) before
+ * they are sorted and capped.
  */
 export function BasketRankingTable({ rows, onOpen, renderActions }: BasketRankingTableProps) {
   const sort = useMultiSort<RankingKey>([{ key: 'momentum', dir: 'desc' }], SORT_PERSIST)
@@ -134,7 +138,7 @@ export function BasketRankingTable({ rows, onOpen, renderActions }: BasketRankin
   return (
     <>
     <TableToolbar label="Basket ranking options">
-      <FilterBar state={filter} total={rows.length} searchLabel="Search name or market" />
+      <FilterBar state={filter} total={rows.length} searchLabel="Search name, market or ISIN" />
       <SortBar sort={sort} labels={SORT_LABELS} />
       <DockToggles docking={docking} />
     </TableToolbar>
@@ -166,7 +170,10 @@ export function BasketRankingTable({ rows, onOpen, renderActions }: BasketRankin
             if (row.kind === 'benchmark') {
               return (
                 <tr key={`${row.kind}:${row.id}`} className={styles.inertRow}>
-                  <td className={[pinned, styles.referenceName].filter(Boolean).join(' ')}>{row.name}</td>
+                  <td className={[pinned, styles.referenceName].filter(Boolean).join(' ')}>
+                    {row.name}
+                    <InstrumentInfo symbol={row.id} name={row.name} details={row.details} />
+                  </td>
                   {kind}
                   {market}
                   <td className={styles.num}>—</td>
@@ -189,6 +196,10 @@ export function BasketRankingTable({ rows, onOpen, renderActions }: BasketRankin
                   >
                     {row.name}
                   </button>
+                  {/* The popover is portaled, but its clicks still bubble here in React. */}
+                  <span onClick={keepClick}>
+                    <BasketInfo name={row.name} description={row.description} memberCount={row.memberCount} />
+                  </span>
                 </td>
                 {kind}
                 {market}

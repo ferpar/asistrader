@@ -14,6 +14,7 @@ const container = {
   routerStore: { navigate: vi.fn() },
   convictionStore: emptyConvictionStore(),
   vigorStore: { vigor$: observable({}), loading$: observable(false) },
+  tickerStore: { tickers$: observable([]) },
 } as unknown as AppContainer
 
 /** Each table with its toolbar label and the storage key its toggles are saved under. */
@@ -42,6 +43,7 @@ const TABLES = [
             memberCount: 3,
             markets: { known: [], unknown: 3 },
             indicators: buildTickerIndicators('B1', [], null),
+            description: null,
           },
         ]}
         onOpen={() => {}}

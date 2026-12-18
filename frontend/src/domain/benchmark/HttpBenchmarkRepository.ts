@@ -19,6 +19,9 @@ function mapBenchmark(dto: BenchmarkDTO): Benchmark {
     name: dto.name,
     currency: dto.currency,
     listingCountry: dto.listing_country ?? null,
+    tradingViewCode: dto.tradingview_code ?? null,
+    isin: dto.isin ?? null,
+    description: dto.description ?? null,
   }
 }
 

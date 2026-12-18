@@ -131,6 +131,22 @@ class TestCreation:
             "EUR",
         )
 
+    def test_tickers_and_benchmarks_are_listed_with_their_isin_tradingview_code_and_description(
+        self, client: TestClient, fake_instruments: FakeInstruments
+    ) -> None:
+        fake_instruments.add(
+            "SAN.MC", currency="EUR", tradingview_code="BME:SAN", isin="ES0113900J37", description="A bank."
+        )
+        fake_instruments.add("^IBEX", currency="EUR", instrument_type="index", tradingview_code="BME:IBC")
+        assert client.post("/api/tickers", json={"symbol": "SAN.MC"}).status_code == 201
+        assert client.post("/api/benchmarks", json={"symbol": "^IBEX"}).status_code == 201
+
+        facts = ("tradingview_code", "isin", "description")
+        [ticker] = client.get("/api/tickers").json()["tickers"]
+        [benchmark] = client.get("/api/benchmarks").json()["benchmarks"]
+        assert [ticker[f] for f in facts] == ["BME:SAN", "ES0113900J37", "A bank."]
+        assert [benchmark[f] for f in facts] == ["BME:IBC", None, None]
+
     def test_an_unknown_benchmark_symbol_is_rejected(self, client: TestClient) -> None:
         response = client.post("/api/benchmarks", json={"symbol": "^NOPE"})
 

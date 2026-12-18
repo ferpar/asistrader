@@ -13,6 +13,8 @@ interface HelpTooltipProps {
   glyph?: string
   /** Preferred side to open toward; flips automatically when room is tight. */
   placement?: 'top' | 'bottom'
+  /** Extra class for the icon (e.g. a larger tap target). */
+  iconClassName?: string
 }
 
 /** Margin kept between the popover and the viewport edges. */
@@ -39,7 +41,13 @@ interface Pos {
  * room, clamps both axes inside the edges, and caps its height (scrolling the
  * overflow) when content is taller than the available space.
  */
-export function HelpTooltip({ ariaLabel, children, glyph = '?', placement = 'top' }: HelpTooltipProps) {
+export function HelpTooltip({
+  ariaLabel,
+  children,
+  glyph = '?',
+  placement = 'top',
+  iconClassName,
+}: HelpTooltipProps) {
   const [pinned, setPinned] = useState(false)
   const [hovered, setHovered] = useState(false)
   const [pos, setPos] = useState<Pos | null>(null)
@@ -153,7 +161,7 @@ export function HelpTooltip({ ariaLabel, children, glyph = '?', placement = 'top
       <button
         ref={iconRef}
         type="button"
-        className={styles.helpIcon}
+        className={iconClassName ? `${styles.helpIcon} ${iconClassName}` : styles.helpIcon}
         aria-label={ariaLabel}
         aria-expanded={pinned}
         onClick={() => setPinned((v) => !v)}

@@ -12,6 +12,7 @@ const basket = (id: number, name: string, members: (string | null)[]): RankingRo
   memberCount: members.length,
   markets: marketsOf(members),
   indicators: buildTickerIndicators(`B${id}`, [], null),
+  description: null,
 })
 
 const benchmark = (symbol: string, name: string, market: string | null): RankingRow => ({
@@ -21,6 +22,7 @@ const benchmark = (symbol: string, name: string, market: string | null): Ranking
   memberCount: null,
   markets: marketsOf([market]),
   indicators: buildTickerIndicators(symbol, [], null),
+  details: { description: null, market, isin: null, tradingViewCode: null },
 })
 
 const ROWS: RankingRow[] = [
@@ -103,7 +105,10 @@ describe('Opening a Basket from the ranking', () => {
 
     expect(rowOf('Europe').textContent).toContain('›')
     expect(rowOf('S&P 500').textContent).not.toContain('›')
-    expect(within(rowOf('S&P 500')).queryByRole('button')).toBeNull()
+    // Its only button is the ⓘ, which tells what it is rather than opening anything.
+    expect(within(rowOf('S&P 500')).getAllByRole('button').map((b) => b.getAttribute('aria-label'))).toEqual([
+      'About ^GSPC',
+    ])
 
     fireEvent.click(rowOf('S&P 500'))
     fireEvent.click(screen.getByText('S&P 500'))

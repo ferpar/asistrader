@@ -1,16 +1,29 @@
-"""AsisTrader's copy of Instrument facts in its `tickers` table (ADR 0004):
-every read of an Instrument's facts refreshes it, whichever adapter answers."""
+"""AsisTrader's copy of Instrument facts in its `tickers` and `benchmarks`
+tables (ADR 0004): every read of an Instrument's facts refreshes it,
+whichever adapter answers."""
 
 from datetime import date
 
 import pytest
 from sqlalchemy.orm import Session
 
-from asistrader.market_data.instruments import ETF, STOCK, InstrumentsUnavailableError
+from asistrader.market_data.instruments import (
+    ETF,
+    INDEX,
+    STOCK,
+    InstrumentFacts,
+    InstrumentsUnavailableError,
+)
 from asistrader.market_data.instruments.fake import FakeInstruments
-from asistrader.models.db import Bias, Ticker
-from asistrader.services.ticker_service import ensure_ticker_with_history
-from asistrader.services.ticker_service import lookup_instrument, read_instrument
+from asistrader.models.db import Benchmark, Bias, Ticker
+from asistrader.services.benchmark_service import create_benchmark
+from asistrader.services.ticker_service import (
+    create_ticker,
+    ensure_ticker_with_history,
+    lookup_instrument,
+    read_instrument,
+    refresh_instruments,
+)
 
 
 def _seed_stale_ticker(db: Session) -> Ticker:
@@ -119,3 +132,62 @@ def test_a_new_ticker_during_an_outage_is_an_outage_not_an_unknown_symbol(
     with pytest.raises(InstrumentsUnavailableError):
         ensure_ticker_with_history(db_session, "SAN.MC", date(2024, 1, 2))
     assert db_session.get(Ticker, "SAN.MC") is None
+
+
+# ── TradingView Code, ISIN and description ──
+
+_IDENTIFIERS = dict(tradingview_code="BME:SAN", isin="ES0113900J37", description="A Spanish bank.")
+
+
+def _identifiers(row: Ticker | Benchmark) -> tuple:
+    return (row.tradingview_code, row.isin, row.description)
+
+
+def test_reading_facts_refreshes_the_tickers_tradingview_code_isin_and_description(
+    db_session: Session, fake_instruments: FakeInstruments
+) -> None:
+    _seed_stale_ticker(db_session)
+    fake_instruments.add("SAN.MC", **_IDENTIFIERS)
+
+    read_instrument(db_session, "SAN.MC")
+
+    db_session.expire_all()
+    assert _identifiers(db_session.get(Ticker, "SAN.MC")) == ("BME:SAN", "ES0113900J37", "A Spanish bank.")
+
+
+def test_a_new_ticker_keeps_its_tradingview_code_isin_and_description(
+    db_session: Session, fake_instruments: FakeInstruments
+) -> None:
+    fake_instruments.add("SAN.MC", name="Banco Santander", currency="EUR", **_IDENTIFIERS)
+
+    create_ticker(db_session, "SAN.MC")
+
+    db_session.expire_all()
+    assert _identifiers(db_session.get(Ticker, "SAN.MC")) == ("BME:SAN", "ES0113900J37", "A Spanish bank.")
+
+
+def test_a_new_benchmark_keeps_its_tradingview_code_isin_and_description(
+    db_session: Session, fake_instruments: FakeInstruments
+) -> None:
+    fake_instruments.add("^IBEX", name="IBEX 35", currency="EUR", instrument_type=INDEX, tradingview_code="BME:IBC")
+
+    create_benchmark(db_session, "^IBEX")
+
+    db_session.expire_all()
+    assert _identifiers(db_session.get(Benchmark, "^IBEX")) == ("BME:IBC", None, None)
+
+
+def test_refreshing_facts_refreshes_the_benchmarks_copy_too(db_session: Session) -> None:
+    db_session.add(Benchmark(symbol="^IBEX", name="IBEX 35", currency="EUR"))
+    db_session.commit()
+
+    changed = refresh_instruments(
+        db_session,
+        [InstrumentFacts(symbol="^IBEX", tradingview_code="BME:IBC", description="Spain's main index.")],
+    )
+
+    db_session.expire_all()
+    benchmark = db_session.get(Benchmark, "^IBEX")
+    assert changed == ["^IBEX"]
+    assert (benchmark.name, benchmark.currency) == ("IBEX 35", "EUR")
+    assert _identifiers(benchmark) == ("BME:IBC", None, "Spain's main index.")

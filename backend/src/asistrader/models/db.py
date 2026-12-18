@@ -240,6 +240,13 @@ class Ticker(Base):
     # Global (tickers are shared): an `AssetClass` value except UNCLASSIFIED
     # that wins over detection when set.
     asset_class_override = Column(String(32), nullable=True)
+    # Instrument facts that identify and describe it (GLOSSARY.md), copied
+    # like the others: the listing's TradingView Code (`EXCHANGE:SYMBOL`),
+    # the security's ISIN and a description of the business. NULL when the
+    # market doesn't say.
+    tradingview_code = Column(String(64), nullable=True)
+    isin = Column(String(12), nullable=True)
+    description = Column(Text, nullable=True)
     # When tracking last completed this ticker's history repair: its
     # adjusted closes, instrument metadata and split events loaded from Yahoo
     # (tickers stored before those were recorded lack them). NULL = not yet,
@@ -431,6 +438,11 @@ class Benchmark(Base):
     currency = Column(String, nullable=True)
     # Its Market: ISO-2 country of the listing, copied from its Instrument facts.
     listing_country = Column(String(2), nullable=True)
+    # Its TradingView Code, ISIN and description, copied from its Instrument
+    # facts like a ticker's. NULL when the market doesn't say.
+    tradingview_code = Column(String(64), nullable=True)
+    isin = Column(String(12), nullable=True)
+    description = Column(Text, nullable=True)
 
     market_data = relationship(
         "BenchmarkMarketData",

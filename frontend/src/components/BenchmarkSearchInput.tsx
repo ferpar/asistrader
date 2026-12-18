@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef, useCallback } from 'react'
 import { useBenchmarkStore } from '../container/ContainerContext'
 import type { Benchmark } from '../domain/benchmark/types'
+import { matchesInstrument } from '../domain/ticker/instrumentDetails'
 import type { TickerSuggestion } from '../types/ticker'
 import styles from './TickerSearchInput.module.css'
 
@@ -25,11 +26,8 @@ export function BenchmarkSearchInput({
   const containerRef = useRef<HTMLDivElement>(null)
   const debounceRef = useRef<ReturnType<typeof setTimeout>>()
 
-  const filteredExisting = existingBenchmarks.filter(
-    (b) =>
-      b.symbol.toLowerCase().includes(inputValue.toLowerCase()) ||
-      (b.name && b.name.toLowerCase().includes(inputValue.toLowerCase()))
-  )
+  // Existing benchmarks match by symbol, name, ISIN or TradingView Code.
+  const filteredExisting = existingBenchmarks.filter((b) => matchesInstrument(inputValue, b))
 
   const searchYahoo = useCallback(async (query: string) => {
     if (query.length < 1) {

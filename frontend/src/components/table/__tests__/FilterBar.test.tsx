@@ -31,6 +31,7 @@ const RANKING: RankingRow[] = [
       memberCount: 3,
       markets: { known: [], unknown: 3 },
       indicators: measured(`B${i}`, i / 100, 40 + i),
+      description: null,
     }
   }),
   {
@@ -40,6 +41,7 @@ const RANKING: RankingRow[] = [
     memberCount: 3,
     markets: { known: [], unknown: 3 },
     indicators: measured('B31', null, null),
+    description: null,
   },
 ]
 
@@ -125,7 +127,7 @@ describe('Filter bar on the Basket ranking', () => {
 
   it('narrows by name with the text search', () => {
     renderRanking()
-    fireEvent.change(screen.getByLabelText('Search name or market'), { target: { value: 'basket 2' } })
+    fireEvent.change(screen.getByLabelText('Search name, market or ISIN'), { target: { value: 'basket 2' } })
     expect(within(filterBar()).getByText('11 of 31')).toBeTruthy() // 2, 20–29
     expect(bodyNames()[0]).toBe('Basket 29')
   })
@@ -149,7 +151,7 @@ describe('Filter bar on the Basket ranking', () => {
   it('keeps the filters across a reload, per table', () => {
     const { unmount } = renderRanking()
     addFilter('RSI', '<', '65')
-    fireEvent.change(screen.getByLabelText('Search name or market'), { target: { value: 'basket 1' } })
+    fireEvent.change(screen.getByLabelText('Search name, market or ISIN'), { target: { value: 'basket 1' } })
     unmount()
 
     expect(JSON.parse(localStorage.getItem(rowFiltersStorageKey('basketRanking'))!)).toEqual({
@@ -158,7 +160,7 @@ describe('Filter bar on the Basket ranking', () => {
     })
     renderRanking()
     expect(screen.getByRole('button', { name: 'Edit filter RSI < 65' })).toBeTruthy()
-    expect((screen.getByLabelText('Search name or market') as HTMLInputElement).value).toBe('basket 1')
+    expect((screen.getByLabelText('Search name, market or ISIN') as HTMLInputElement).value).toBe('basket 1')
     expect(within(filterBar()).getByText('11 of 31')).toBeTruthy() // 1, 10–19
     expect(localStorage.getItem(rowFiltersStorageKey('basketMembers'))).toBeNull()
   })
@@ -214,6 +216,7 @@ describe('Filter bar on the Basket members', () => {
         vigor$: observable({ AAPL: vigorOf(72), MSFT: vigorOf(31) }),
         loading$: observable(false),
       },
+      tickerStore: { tickers$: observable([]) },
     } as unknown as AppContainer
     return render(
       <ContainerProvider container={container}>
@@ -229,7 +232,7 @@ describe('Filter bar on the Basket members', () => {
 
   it('searches ticker or name and filters on the measures', () => {
     renderMembers()
-    const search = screen.getByLabelText('Search ticker or name')
+    const search = screen.getByLabelText('Search ticker, name or ISIN')
     fireEvent.change(search, { target: { value: 'micro' } })
     expect(tickers()).toEqual(['MSFT'])
     fireEvent.change(search, { target: { value: 'nv' } })

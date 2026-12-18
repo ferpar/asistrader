@@ -5,6 +5,7 @@ import type { Basket, RankingRow } from './types'
 import { buildIndexIndicators } from '../radar/indicatorBuild'
 import { marketsOf } from './market'
 import { startDate } from '../shared/marketDataWindow'
+import { detailsOf } from '../ticker/instrumentDetails'
 
 /**
  * The Baskets ranking: every visible Basket measured on its Basket Index, plus
@@ -49,6 +50,7 @@ export class BasketStore {
         memberCount: b.members.length,
         markets: marketsOf(b.members.map((m) => b.memberMarkets[m])),
         indicators: buildIndexIndicators(`basket:${b.id}`, indexes.data[b.id] ?? [], indexes.errors[b.id] ?? null),
+        description: b.description,
       }))
       this.baskets$.set(baskets)
       this.rows$.set([...basketRows, ...benchmarkRows])
@@ -71,6 +73,7 @@ export class BasketStore {
       memberCount: null,
       markets: marketsOf([b.listingCountry]),
       indicators: buildIndexIndicators(b.symbol, series[b.symbol] ?? [], errors[b.symbol] ?? null),
+      details: detailsOf(b),
     }))
   }
 

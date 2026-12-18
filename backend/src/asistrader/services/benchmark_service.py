@@ -19,7 +19,7 @@ from asistrader import market_data
 from asistrader.market_data.instruments import InstrumentsUnavailableError
 from asistrader.models.db import Benchmark
 from asistrader.services import coverage_service
-from asistrader.services.ticker_service import lookup_instrument, read_instrument
+from asistrader.services.ticker_service import benchmark_from_facts, lookup_instrument, read_instrument
 
 logger = logging.getLogger(__name__)
 
@@ -63,12 +63,7 @@ def create_benchmark(db: Session, symbol: str) -> Benchmark:
     if facts is None:
         raise BenchmarkValidationError(f"Invalid benchmark symbol: {symbol}")
 
-    benchmark = Benchmark(
-        symbol=symbol,
-        name=facts.name,
-        currency=facts.currency,
-        listing_country=facts.listing_country,
-    )
+    benchmark = benchmark_from_facts(symbol, facts)
     db.add(benchmark)
     db.commit()
     db.refresh(benchmark)
@@ -81,12 +76,7 @@ def ensure_benchmark_exists(db: Session, symbol: str) -> Benchmark:
     if benchmark:
         return benchmark
     facts = lookup_instrument(db, symbol)
-    benchmark = Benchmark(
-        symbol=symbol,
-        name=facts.name if facts else None,
-        currency=facts.currency if facts else None,
-        listing_country=facts.listing_country if facts else None,
-    )
+    benchmark = benchmark_from_facts(symbol, facts)
     db.add(benchmark)
     db.commit()
     db.refresh(benchmark)

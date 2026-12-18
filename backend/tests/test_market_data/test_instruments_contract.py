@@ -46,6 +46,9 @@ class FakeHarness:
             listing_country=facts.listing_country,
             price_hint=facts.price_hint,
             exchange=exchange,
+            tradingview_code=facts.tradingview_code,
+            isin=facts.isin,
+            description=facts.description,
         )
 
     def given_outage(self) -> None:
@@ -97,6 +100,10 @@ class _StubYahoo:
 
 
 class YahooHarness:
+    """Yahoo gives no ISIN, and the adapter derives the TradingView Code from
+    the Symbol (and the exchange, for a US listing), so the facts given here
+    carry no ISIN and the code that derivation gives."""
+
     def __init__(self, monkeypatch: pytest.MonkeyPatch) -> None:
         self._yahoo = _StubYahoo()
         monkeypatch.setattr(yahoo, "yf", self._yahoo)
@@ -116,6 +123,7 @@ class YahooHarness:
             "priceHint": facts.price_hint,
             "market": f"{country.lower()}_market" if country else None,
             "exchange": exchange,
+            "longBusinessSummary": facts.description,
         }
 
     def given_outage(self) -> None:
@@ -155,6 +163,8 @@ SAN = InstrumentFacts(
     instrument_type=STOCK,
     listing_country="ES",
     price_hint=3,
+    tradingview_code="BME:SAN",
+    description="Banco Santander, S.A. provides various retail and commercial banking products.",
 )
 CSPX = InstrumentFacts(
     symbol="CSPX.L",
@@ -163,6 +173,7 @@ CSPX = InstrumentFacts(
     instrument_type=ETF,
     listing_country="GB",
     price_hint=2,
+    tradingview_code="LSE:CSPX",
 )
 GSPC = InstrumentFacts(
     symbol="^GSPC",
@@ -171,6 +182,7 @@ GSPC = InstrumentFacts(
     instrument_type=INDEX,
     listing_country="US",
     price_hint=2,
+    tradingview_code="SP:SPX",
 )
 
 
@@ -188,6 +200,13 @@ def test_facts_of_each_instrument_type(harness) -> None:
         harness.given_instrument(facts)
 
     assert [harness.adapter.get_facts(f.symbol) for f in (SAN, CSPX, GSPC)] == [SAN, CSPX, GSPC]
+
+
+def test_facts_include_the_tradingview_code_of_a_us_listing_from_its_exchange(harness) -> None:
+    aapl = InstrumentFacts(symbol="AAPL", name="Apple Inc.", instrument_type=STOCK, tradingview_code="NASDAQ:AAPL")
+    harness.given_instrument(aapl, exchange="NMS")
+
+    assert harness.adapter.get_facts("AAPL") == aapl
 
 
 def test_facts_the_source_does_not_give_are_none(harness) -> None:

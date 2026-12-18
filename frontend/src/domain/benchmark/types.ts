@@ -13,6 +13,10 @@ export interface Benchmark {
   currency: string | null
   /** Its Market: ISO-2 country of the listing, null while unknown. */
   listingCountry: string | null
+  /** The index's TradingView Code (`EXCHANGE:SYMBOL`, e.g. `BME:IBC`). */
+  tradingViewCode: string | null
+  isin: string | null
+  description: string | null
 }
 
 export interface BenchmarkIndicators {

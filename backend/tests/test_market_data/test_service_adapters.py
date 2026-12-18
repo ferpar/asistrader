@@ -255,6 +255,37 @@ def test_every_failure_follows_each_ports_error_semantics(
         ServiceFx(client).rate_table(["EUR"], FRI, MON)
 
 
+def test_facts_carry_the_isin_tradingview_code_and_description_the_service_gives() -> None:
+    stub = TickbaseStub()
+    stub.given_instrument(
+        InstrumentFacts(
+            symbol="SAN.MC",
+            instrument_type=STOCK,
+            tradingview_code="BME:SAN",
+            isin="ES0113900J37",
+            description="A bank.",
+        ),
+        exchange="MCE",
+    )
+
+    facts = ServiceInstruments(stub.client()).get_facts("SAN.MC")
+
+    assert (facts.isin, facts.tradingview_code, facts.description) == ("ES0113900J37", "BME:SAN", "A bank.")
+
+
+def test_facts_without_the_newer_keys_leave_them_unknown() -> None:
+    # A Tickbase from before it reported ISIN, TradingView Code and description.
+    body = {
+        "instruments": {"AAA": {"name": "A", "currency": "USD", "type": "stock", "listing_country": "US", "price_hint": 2}},
+        "errors": {},
+    }
+    client = _answering(httpx.Response(200, json=body))
+
+    facts = ServiceInstruments(client).get_facts("AAA")
+
+    assert (facts.isin, facts.tradingview_code, facts.description) == (None, None, None)
+
+
 def test_facts_the_service_failed_to_fetch_are_an_outage_not_an_unknown_symbol(
     tickbase: TickbaseStub,
 ) -> None:

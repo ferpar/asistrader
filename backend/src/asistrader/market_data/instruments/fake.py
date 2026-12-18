@@ -36,6 +36,9 @@ class FakeInstruments(Instruments):
         listing_country: str | None = None,
         price_hint: int | None = 2,
         exchange: str | None = None,
+        tradingview_code: str | None = None,
+        isin: str | None = None,
+        description: str | None = None,
     ) -> InstrumentFacts:
         facts = InstrumentFacts(
             symbol=symbol.upper(),
@@ -44,6 +47,9 @@ class FakeInstruments(Instruments):
             instrument_type=instrument_type,
             listing_country=listing_country,
             price_hint=price_hint,
+            tradingview_code=tradingview_code,
+            isin=isin,
+            description=description,
         )
         self._instruments[facts.symbol] = (facts, exchange)
         return facts

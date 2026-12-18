@@ -18,5 +18,8 @@ export function mapTicker(dto: TickerDTO): Ticker {
     instrumentType: dto.instrument_type,
     listingCountry: dto.listing_country,
     assetClassOverride: dto.asset_class_override,
+    tradingViewCode: dto.tradingview_code ?? null,
+    isin: dto.isin ?? null,
+    description: dto.description ?? null,
   }
 }

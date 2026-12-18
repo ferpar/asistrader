@@ -6,6 +6,9 @@ export interface BenchmarkDTO {
   currency: string | null
   /** Its Market: ISO-2 country of the listing, null while unknown. */
   listing_country: string | null
+  tradingview_code: string | null
+  isin: string | null
+  description: string | null
 }
 
 export interface BenchmarkListResponse {

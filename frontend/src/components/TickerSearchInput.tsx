@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef, useCallback } from 'react'
 import { useTickerStore } from '../container/ContainerContext'
 import type { Ticker } from '../domain/ticker/types'
+import { matchesInstrument } from '../domain/ticker/instrumentDetails'
 import type { TickerSuggestion } from '../types/ticker'
 import styles from './TickerSearchInput.module.css'
 
@@ -32,12 +33,8 @@ export function TickerSearchInput({
     setInputValue(selectedTicker)
   }, [selectedTicker])
 
-  // Filter existing tickers based on input
-  const filteredExisting = existingTickers.filter(
-    (t) =>
-      t.symbol.toLowerCase().includes(inputValue.toLowerCase()) ||
-      (t.name && t.name.toLowerCase().includes(inputValue.toLowerCase()))
-  )
+  // Existing tickers match by symbol, name, ISIN or TradingView Code.
+  const filteredExisting = existingTickers.filter((t) => matchesInstrument(inputValue, t))
 
   // Debounced search
   const searchYahoo = useCallback(async (query: string) => {
