@@ -149,6 +149,16 @@
   font-size: 0.8rem;
 }
 
+/* A derived figure (Implicit Funding), set apart from money actually moved. */
+.kpiDerived {
+  border-style: dashed;
+  background: transparent;
+}
+
+.kpiDerived .kpiValue {
+  color: var(--color-text-muted);
+}
+
 .kpiValue {
   font-size: 1.3rem;
   font-weight: 600;

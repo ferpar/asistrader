@@ -25,6 +25,11 @@ business day and is chained from there; a day whose previous value is 0
 (before anything is held, or after selling everything and re-buying later)
 has no base to earn on, so the index carries flat. It is always chained from
 the first Transaction, so narrowing the range with `start` doesn't rebase it.
+Cash (ADR 0007) never enters the index: it measures the Holdings only, like
+the Baskets and benchmarks it is compared with.
+
+Each row also carries the day's Cash, as the replay leaves it at the close,
+and Total Value (Portfolio Value + Cash).
 """
 
 from dataclasses import dataclass, field
@@ -53,6 +58,8 @@ class HistoryFigures:
     dates: list[date] = field(default_factory=list)
     invested: list[float] = field(default_factory=list)
     portfolio_value: list[float] = field(default_factory=list)
+    cash: list[float] = field(default_factory=list)
+    total_value: list[float] = field(default_factory=list)
     unrealized_gain: list[float] = field(default_factory=list)
     unrealized_gain_pct: list[float | None] = field(default_factory=list)
     realized_gain: list[float] = field(default_factory=list)
@@ -116,6 +123,7 @@ class _HistoryBuilder:
         }
         invested = sum(lot.cost for s in symbols for lot in ledger.lots[s])
         realized = ledger.realized_gain
+        cash = ledger.cash.balance
         lots = [lot for s in symbols for lot in ledger.lots[s]]
 
         for day in business_days(self.next_day, stop):
@@ -132,6 +140,8 @@ class _HistoryBuilder:
             self.history.dates.append(day)
             self.history.invested.append(invested)
             self.history.portfolio_value.append(value)
+            self.history.cash.append(cash)
+            self.history.total_value.append(value + cash)
             self.history.unrealized_gain.append(g.unrealized)
             self.history.unrealized_gain_pct.append(g.unrealized_pct)
             self.history.realized_gain.append(realized)

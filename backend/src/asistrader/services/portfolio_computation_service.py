@@ -25,6 +25,16 @@ them: Portfolio Value is continuous across a split and the Performance Index
 doesn't see it. Portfolio Value uses each instrument's latest stored close
 (never the adjusted close) converted at the valuation day's FX rate.
 
+The replay also derives the Portfolio's Cash (ADR 0007), in Portfolio
+currency: a Sell's net proceeds go into it and a Buy's cost (fees included)
+draws it down. A Buy that needs more than the Cash available at that point
+of the replay gets Implicit Funding for the shortfall, treated as deposited
+on its date, so a Portfolio works without any Deposits. Implicit Funding is
+derived, never stored: editing a Buy reshapes it. Cash is reported beside
+the other figures but never enters them: Portfolio Value, Invested, the
+Gains, XIRR and the Performance Index measure the Holdings only, and Total
+Value (Portfolio Value + Cash) is the money in the Portfolio.
+
 Each Holding has an Asset Class: its ticker's override if set; else ETF when
 the instrument type is ETF; else Domestic Stock when the listing country is
 the owner's Home Market, International Stock when it is another country.
@@ -103,10 +113,35 @@ class Lot:
 
 
 @dataclass
+class Cash:
+    """A Portfolio's Cash as the replay leaves it, in Portfolio currency
+    (ADR 0007). Money in (`receive`: Sell proceeds) adds to `balance`; a Buy
+    `spend`s it, and what it needs beyond `balance` is Implicit Funding,
+    accumulated in `implicit_funding`. A Deposit would `receive` too; a
+    Withdrawal beyond `balance` is to be rejected, like an oversell."""
+
+    balance: float = 0.0
+    implicit_funding: float = 0.0
+
+    def receive(self, amount: float) -> None:
+        self.balance += amount
+
+    def spend(self, amount: float) -> None:
+        """Draw `amount` from the balance; fund any shortfall implicitly."""
+        shortfall = amount - self.balance
+        if shortfall > 0:
+            self.implicit_funding += shortfall
+            self.balance = 0.0
+        else:
+            self.balance -= amount
+
+
+@dataclass
 class Ledger:
     """The state a Transaction list leaves a Portfolio in: open Lots per ticker,
     the Realized Gain accumulated by Sells, and the dated cash flows in
-    Portfolio currency (Buys negative incl. fees, Sells positive net of fees)."""
+    Portfolio currency (Buys negative incl. fees, Sells positive net of fees).
+    `cash` is the Cash those flows leave, with its Implicit Funding."""
 
     currency: str
     realized_gain: float = 0.0
@@ -120,6 +155,7 @@ class Ledger:
     ticker_cash_flows: dict[str, list[tuple[date, float]]] = field(
         default_factory=lambda: defaultdict(list)
     )
+    cash: Cash = field(default_factory=Cash)
 
     def add_cash_flow(self, ticker: str, day: date, amount: float) -> None:
         self.cash_flows.append((day, amount))
@@ -201,6 +237,11 @@ class SummaryFigures:
     simple_tir: float | None = None
     xirr: float | None = None
     asset_classes: list[AssetClassFigures] = field(default_factory=list)
+    # ADR 0007: Cash and Implicit Funding to date; Total Value is
+    # Portfolio Value + Cash.
+    cash: float = 0.0
+    implicit_funding: float = 0.0
+    total_value: float = 0.0
 
 
 def _to_portfolio_currency(
@@ -307,12 +348,14 @@ def _apply(
             )
         )
         ledger.add_cash_flow(tx.ticker, tx.date, -cost)
+        ledger.cash.spend(cost)
     elif tx.kind == TransactionKind.SELL.value:
         consumed_cost = _consume_fifo(ledger.lots[tx.ticker], units, factor, tx)
         native_proceeds = float(Decimal(tx.units) * Decimal(tx.price) - Decimal(tx.fees or 0))
         proceeds = _transaction_amount(rates, tx, native_proceeds, ccy, ledger.currency)
         ledger.realized_gain += proceeds - consumed_cost
         ledger.add_cash_flow(tx.ticker, tx.date, proceeds)
+        ledger.cash.receive(proceeds)
     else:
         raise PortfolioReplayError(f"Unsupported Transaction kind: {tx.kind}")
     ledger.last_price[tx.ticker] = (tx.date, float(Decimal(tx.price) / factor))
@@ -586,8 +629,9 @@ def compute_summary(
     db: Session, portfolio: Portfolio, as_of: date | None = None
 ) -> SummaryFigures:
     """Invested, Portfolio Value, Unrealized / Realized / Total Gain,
-    Weighted Days Open, Simple TIR, XIRR and Holdings (each with its XIRR
-    and its Lots') as of `as_of` (today by default).
+    Weighted Days Open, Simple TIR, XIRR, Cash, Implicit Funding, Total Value
+    and Holdings (each with its XIRR and its Lots') as of `as_of` (today by
+    default).
 
     Holdings are valued by `Valuation` on `as_of`, exactly like the history
     rows, so the money figures equal the history's last row. An instrument
@@ -666,4 +710,7 @@ def compute_summary(
         simple_tir=simple_tir(total.unrealized_pct, wdo),
         xirr=portfolio_xirr(ledger.cash_flows, as_of, portfolio_value),
         asset_classes=_asset_class_subtotals(holdings, ledger, as_of, portfolio_value),
+        cash=ledger.cash.balance,
+        implicit_funding=ledger.cash.implicit_funding,
+        total_value=portfolio_value + ledger.cash.balance,
     )

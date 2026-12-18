@@ -64,6 +64,8 @@ export interface PortfolioHistoryDTO {
   dates: string[]
   invested: number[]
   portfolio_value: number[]
+  cash: number[]
+  total_value: number[]
   unrealized_gain: number[]
   unrealized_gain_pct: (number | null)[]
   realized_gain: number[]
@@ -153,4 +155,7 @@ export interface PortfolioSummaryDTO {
   simple_tir: number | null
   xirr: number | null
   asset_classes: PortfolioAssetClassDTO[]
+  cash: number
+  implicit_funding: number
+  total_value: number
 }

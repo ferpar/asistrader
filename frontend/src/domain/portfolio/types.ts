@@ -62,7 +62,12 @@ export interface PortfolioHistoryRow {
   /** ISO date (YYYY-MM-DD). */
   date: string
   invested: number
+  /** Holdings only: excludes Cash. */
   portfolioValue: number
+  /** At the close of this day (ADR 0007). */
+  cash: number
+  /** Portfolio Value plus Cash. */
+  totalValue: number
   unrealizedGain: number
   unrealizedGainPct: number | null
   /** Cumulative up to and including this day. */
@@ -191,4 +196,12 @@ export interface PortfolioSummary {
   /** Holdings grouped by Asset Class: one subtotal per non-empty class, in
    *  the order Domestic Stock, International Stock, ETF, Unclassified. */
   assetClasses: AssetClassSubtotal[]
+  /** Sell proceeds not yet spent on later Buys (ADR 0007). Never part of
+   *  Portfolio Value, the Gains or XIRR. */
+  cash: Decimal
+  /** What Buys needed beyond the Cash available on their date, treated as
+   *  deposited then. Derived from the Transactions, never entered. */
+  implicitFunding: Decimal
+  /** Portfolio Value plus Cash. */
+  totalValue: Decimal
 }

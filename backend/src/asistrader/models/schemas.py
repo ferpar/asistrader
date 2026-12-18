@@ -1437,6 +1437,13 @@ class PortfolioSummarySchema(BaseModel):
     # Holdings grouped by Asset Class, one entry per non-empty class in the
     # order domestic_stock, international_stock, etf, unclassified.
     asset_classes: list[PortfolioAssetClassSchema] = []
+    # Cash: Sell proceeds not yet spent on later Buys (ADR 0007). Implicit
+    # Funding: what Buys needed beyond the Cash available on their date,
+    # derived, never entered. Total Value: Portfolio Value + Cash. Cash never
+    # enters Portfolio Value, the Gains or XIRR.
+    cash: float = 0.0
+    implicit_funding: float = 0.0
+    total_value: float = 0.0
 
     model_config = {"from_attributes": True}
 
@@ -1449,12 +1456,16 @@ class PortfolioHistorySchema(BaseModel):
     when no Lots remain. `performance_index` is the time-weighted Performance
     Index, 100 on the first Transaction's day: each day's return is
     (Value_t − net flow_t) / Value_{t−1} − 1, net flow being that day's Buy
-    cost minus Sell proceeds; it carries flat when Value_{t−1} is 0."""
+    cost minus Sell proceeds; it carries flat when Value_{t−1} is 0. It
+    measures the Holdings only: `cash` (at the close, ADR 0007) never enters
+    it, and `total_value` is `portfolio_value` + `cash`."""
 
     currency: str
     dates: list[date]
     invested: list[float]
     portfolio_value: list[float]
+    cash: list[float]
+    total_value: list[float]
     unrealized_gain: list[float]
     unrealized_gain_pct: list[float | None]
     realized_gain: list[float]

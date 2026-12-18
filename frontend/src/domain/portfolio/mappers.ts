@@ -69,6 +69,8 @@ export function mapHistory(dto: PortfolioHistoryDTO): PortfolioHistory {
       date,
       invested: dto.invested[i],
       portfolioValue: dto.portfolio_value[i],
+      cash: dto.cash[i],
+      totalValue: dto.total_value[i],
       unrealizedGain: dto.unrealized_gain[i],
       unrealizedGainPct: dto.unrealized_gain_pct[i],
       realizedGain: dto.realized_gain[i],
@@ -144,5 +146,8 @@ export function mapSummary(dto: PortfolioSummaryDTO): PortfolioSummary {
     simpleTir: dto.simple_tir,
     xirr: dto.xirr,
     assetClasses: dto.asset_classes.map(mapAssetClass),
+    cash: Decimal.from(dto.cash),
+    implicitFunding: Decimal.from(dto.implicit_funding),
+    totalValue: Decimal.from(dto.total_value),
   }
 }
