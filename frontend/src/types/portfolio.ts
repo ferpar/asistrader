@@ -158,4 +158,23 @@ export interface PortfolioSummaryDTO {
   cash: number
   implicit_funding: number
   total_value: number
+  /** Every Closed Lot, Sell by Sell in date order, oldest Lot first. */
+  closed_lots: PortfolioClosedLotDTO[]
+}
+
+/** A Lot, or part of one, consumed by a Sell; units and prices split-adjusted. */
+export interface PortfolioClosedLotDTO {
+  sell_transaction_id: number
+  ticker: string
+  currency: string
+  buy_date: string
+  sell_date: string
+  units: number
+  buy_price: number
+  sell_price: number
+  cost: number
+  proceeds: number
+  realized_gain: number
+  realized_gain_pct: number | null
+  days_held: number
 }

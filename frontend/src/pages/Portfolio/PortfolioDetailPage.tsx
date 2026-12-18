@@ -3,7 +3,8 @@ import { observer } from '@legendapp/state/react'
 import { usePortfolioStore, useRouterStore, useTickerStore } from '../../container/ContainerContext'
 import { fmtMoney, fmtXirr } from '../../components/portfolio/format'
 import { signClass } from '../../components/portfolio/signClass'
-import type { PortfolioSummary, PortfolioTransaction } from '../../domain/portfolio/types'
+import type { ClosedLot, PortfolioSummary, PortfolioTransaction } from '../../domain/portfolio/types'
+import { ClosedLotsTable } from './ClosedLotsTable'
 import { CsvImport } from './CsvImport'
 import { HoldingsTable } from './HoldingsTable'
 import { HomeMarketSelect } from './HomeMarketSelect'
@@ -14,8 +15,9 @@ import { TransactionsTable } from './TransactionsTable'
 import { fmtDate, fmtOptionalPct } from './format'
 import styles from './Portfolio.module.css'
 
-/** Portfolio detail: KPI header, Holdings table and the Transactions list
- *  (add, edit and delete Buys and Sells). */
+/** Portfolio detail: KPI header, Holdings table, Closed Lots and the
+ *  Transactions list (add, edit and delete Buys and Sells; a Sell expands
+ *  into the Lots it consumed). */
 export const PortfolioDetailPage = observer(function PortfolioDetailPage({
   portfolioId,
 }: {
@@ -137,6 +139,13 @@ export const PortfolioDetailPage = observer(function PortfolioDetailPage({
         <p className={styles.empty}>No Holdings. Record a Buy below.</p>
       )}
 
+      <h3>Closed Lots</h3>
+      {summary && summary.closedLots.length > 0 ? (
+        <ClosedLotsTable closedLots={summary.closedLots} currency={summary.currency} />
+      ) : (
+        <p className={styles.empty}>No Closed Lots. A Sell closes the Lots it consumes.</p>
+      )}
+
       <h3>Transactions</h3>
       <TransactionForm
         portfolio={portfolio}
@@ -147,6 +156,7 @@ export const PortfolioDetailPage = observer(function PortfolioDetailPage({
       <TransactionsTable
         portfolio={portfolio}
         transactions={transactions}
+        closedLots={summary?.closedLots ?? NO_CLOSED_LOTS}
         heldTickers={heldTickers}
         onUpdate={(transactionId, input) => store.updateTransaction(portfolio.id, transactionId, input)}
         onDelete={handleDeleteTransaction}
@@ -154,6 +164,8 @@ export const PortfolioDetailPage = observer(function PortfolioDetailPage({
     </section>
   )
 })
+
+const NO_CLOSED_LOTS: ClosedLot[] = []
 
 export function SummaryKpis({ summary }: { summary: PortfolioSummary }) {
   const ccy = summary.currency

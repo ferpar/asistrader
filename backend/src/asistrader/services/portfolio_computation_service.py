@@ -13,7 +13,10 @@ Transaction's date. A Sell consumes the oldest Lots first (FIFO) and is
 rejected if it exceeds the units held at that point of the replay; its
 proceeds net of fees, converted the same way, minus the consumed Lots' cost
 accumulate into Realized Gain. Both are recorded as dated cash flows for XIRR,
-for the Portfolio and per ticker.
+for the Portfolio and per ticker. Each Lot, or part of one, a Sell consumes is
+recorded as a Closed Lot: its units and cost, its share of the Sell's proceeds
+(by units) and the difference, its Realized Gain. A Sell's Closed Lots add up
+to its result, so all of them add up to the Realized Gain.
 
 Splits are applied automatically. Stored closes are split-adjusted (but not
 dividend-adjusted, ADR 0002), so Lot units are expressed in that same
@@ -137,6 +140,41 @@ class Cash:
 
 
 @dataclass
+class ClosedLot:
+    """A Lot, or the part of one, consumed by a Sell (GLOSSARY: Closed Lot).
+
+    `units` is in the split-adjusted basis, as is each price (in the
+    instrument's currency). `cost` is the consumed part of the Lot's cost and
+    `proceeds` the Sell's proceeds net of fees shared by units, both in
+    Portfolio currency.
+    """
+
+    sell_transaction_id: int
+    ticker: str
+    # The instrument's currency, which the prices are in.
+    currency: str
+    buy_date: date
+    sell_date: date
+    units: Decimal
+    buy_price: float
+    sell_price: float
+    cost: float
+    proceeds: float
+
+    @property
+    def realized_gain(self) -> float:
+        return self.proceeds - self.cost
+
+    @property
+    def realized_gain_pct(self) -> float | None:
+        return self.realized_gain / self.cost if self.cost else None
+
+    @property
+    def days_held(self) -> int:
+        return (self.sell_date - self.buy_date).days
+
+
+@dataclass
 class Ledger:
     """The state a Transaction list leaves a Portfolio in: open Lots per ticker,
     the Realized Gain accumulated by Sells, and the dated cash flows in
@@ -156,6 +194,8 @@ class Ledger:
         default_factory=lambda: defaultdict(list)
     )
     cash: Cash = field(default_factory=Cash)
+    # What each Sell consumed, in replay order (oldest Lot first per Sell).
+    closed_lots: list[ClosedLot] = field(default_factory=list)
 
     def add_cash_flow(self, ticker: str, day: date, amount: float) -> None:
         self.cash_flows.append((day, amount))
@@ -242,6 +282,9 @@ class SummaryFigures:
     cash: float = 0.0
     implicit_funding: float = 0.0
     total_value: float = 0.0
+    # Every Closed Lot, in replay order; their Realized Gains add up to
+    # `realized_gain`.
+    closed_lots: list[ClosedLot] = field(default_factory=list)
 
 
 def _to_portfolio_currency(
@@ -273,11 +316,23 @@ def _transaction_amount(
     )
 
 
+@dataclass(frozen=True)
+class _Consumed:
+    """The part of one Lot a Sell consumed: its units and cost, and the Lot's
+    date and price (as they were, since a Lot shrinks as it is consumed)."""
+
+    date: date
+    price: float
+    units: Decimal
+    cost: float
+
+
 def _consume_fifo(
     lots: list[Lot], units: Decimal, factor: Decimal, tx: PortfolioTransaction
-) -> float:
+) -> list[_Consumed]:
     """Remove `units` (split-adjusted) from the oldest Lots first; return the
-    cost consumed. `factor` converts the Sell's entered units into that basis.
+    part of each Lot consumed, oldest first. `factor` converts the Sell's
+    entered units into that basis.
 
     Raises `OversellError` (leaving `lots` untouched) when fewer units are held.
     """
@@ -288,21 +343,54 @@ def _consume_fifo(
             f"Sell of {Decimal(tx.units).normalize():f} {tx.ticker} on "
             f"{tx.date.isoformat()} exceeds the {held_then.normalize():f} units held then"
         )
-    consumed = 0.0
+    consumed: list[_Consumed] = []
     remaining = units
     while remaining > 0:
         lot = lots[0]
         if lot.units <= remaining:
-            consumed += lot.cost
+            consumed.append(_Consumed(lot.date, lot.price, lot.units, lot.cost))
             remaining -= lot.units
             lots.pop(0)
         else:
             part = lot.cost * float(remaining / lot.units)
-            consumed += part
+            consumed.append(_Consumed(lot.date, lot.price, remaining, part))
             lot.cost -= part
             lot.units -= remaining
             remaining = Decimal(0)
     return consumed
+
+
+def _close_lots(
+    ledger: Ledger,
+    tx: PortfolioTransaction,
+    consumed: list[_Consumed],
+    units: Decimal,
+    proceeds: float,
+    sell_price: float,
+) -> None:
+    """Record a Sell's Closed Lots, sharing its `proceeds` by units. The last
+    part takes what the others leave, so the shares add up to `proceeds`."""
+    shared = 0.0
+    for i, part in enumerate(consumed):
+        if i == len(consumed) - 1:
+            share = proceeds - shared
+        else:
+            share = proceeds * float(part.units / units)
+            shared += share
+        ledger.closed_lots.append(
+            ClosedLot(
+                sell_transaction_id=tx.id,
+                ticker=tx.ticker,
+                currency=ledger.instrument_currency[tx.ticker],
+                buy_date=part.date,
+                sell_date=tx.date,
+                units=part.units,
+                buy_price=part.price,
+                sell_price=sell_price,
+                cost=part.cost,
+                proceeds=share,
+            )
+        )
 
 
 class _SplitFactors:
@@ -350,10 +438,17 @@ def _apply(
         ledger.add_cash_flow(tx.ticker, tx.date, -cost)
         ledger.cash.spend(cost)
     elif tx.kind == TransactionKind.SELL.value:
-        consumed_cost = _consume_fifo(ledger.lots[tx.ticker], units, factor, tx)
+        consumed = _consume_fifo(ledger.lots[tx.ticker], units, factor, tx)
+        # Summed part by part in FIFO order, as always: Realized Gain unchanged.
+        consumed_cost = 0.0
+        for part in consumed:
+            consumed_cost += part.cost
         native_proceeds = float(Decimal(tx.units) * Decimal(tx.price) - Decimal(tx.fees or 0))
         proceeds = _transaction_amount(rates, tx, native_proceeds, ccy, ledger.currency)
         ledger.realized_gain += proceeds - consumed_cost
+        _close_lots(
+            ledger, tx, consumed, units, proceeds, float(Decimal(tx.price) / factor)
+        )
         ledger.add_cash_flow(tx.ticker, tx.date, proceeds)
         ledger.cash.receive(proceeds)
     else:
@@ -713,4 +808,5 @@ def compute_summary(
         cash=ledger.cash.balance,
         implicit_funding=ledger.cash.implicit_funding,
         total_value=portfolio_value + ledger.cash.balance,
+        closed_lots=ledger.closed_lots,
     )

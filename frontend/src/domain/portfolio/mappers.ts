@@ -2,6 +2,7 @@ import { Decimal } from '../shared/Decimal'
 import { parseDateOnly } from '../../utils/dateOnly'
 import type {
   PortfolioAssetClassDTO,
+  PortfolioClosedLotDTO,
   PortfolioDTO,
   PortfolioHistoryDTO,
   PortfolioHoldingDTO,
@@ -13,6 +14,7 @@ import type {
 } from '../../types/portfolio'
 import type {
   AssetClassSubtotal,
+  ClosedLot,
   Holding,
   ImportResult,
   ImportRowResult,
@@ -131,6 +133,24 @@ function mapAssetClass(dto: PortfolioAssetClassDTO): AssetClassSubtotal {
   }
 }
 
+function mapClosedLot(dto: PortfolioClosedLotDTO): ClosedLot {
+  return {
+    sellTransactionId: dto.sell_transaction_id,
+    ticker: dto.ticker,
+    currency: dto.currency,
+    buyDate: parseDateOnly(dto.buy_date),
+    sellDate: parseDateOnly(dto.sell_date),
+    units: Decimal.from(dto.units),
+    buyPrice: Decimal.from(dto.buy_price),
+    sellPrice: Decimal.from(dto.sell_price),
+    cost: Decimal.from(dto.cost),
+    proceeds: Decimal.from(dto.proceeds),
+    realizedGain: Decimal.from(dto.realized_gain),
+    realizedGainPct: dto.realized_gain_pct,
+    daysHeld: dto.days_held,
+  }
+}
+
 export function mapSummary(dto: PortfolioSummaryDTO): PortfolioSummary {
   return {
     currency: dto.currency,
@@ -149,5 +169,6 @@ export function mapSummary(dto: PortfolioSummaryDTO): PortfolioSummary {
     cash: Decimal.from(dto.cash),
     implicitFunding: Decimal.from(dto.implicit_funding),
     totalValue: Decimal.from(dto.total_value),
+    closedLots: dto.closed_lots.map(mapClosedLot),
   }
 }
