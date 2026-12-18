@@ -27,7 +27,8 @@ from asistrader.models.db import (
     User,
 )
 from asistrader.services.daily_series import business_days
-from asistrader.services.vigor import VIGOR_WINDOW_DAYS, series_vigor
+from asistrader import market_data
+from asistrader.services.vigor import VIGOR_WINDOW_DAYS, instrument_vigor, portfolio_vigor, series_vigor
 
 pytestmark = pytest.mark.usefixtures("signed_in")
 
@@ -184,6 +185,41 @@ def test_a_one_holding_portfolio_scores_as_its_holding(
     assert portfolio["as_of"] == DAYS[-1].isoformat()
 
 
+def test_a_flat_last_session_is_kept(client: TestClient, db_session: Session, sample_user: User) -> None:
+    # The last real session closes exactly where the one before did.
+    flat_end = UP[:-1] + [UP[-2]]
+    seed(db_session, "FLT", flat_end)
+    pid = buy(db_session, sample_user.id, "FLT", DAYS[0], flat_end[0])
+
+    portfolio = client.get(f"/api/vigor/portfolios/{pid}").json()
+    instrument = client.post("/api/vigor", json={"symbols": ["FLT"]}).json()["data"]["FLT"]
+    assert portfolio["as_of"] == DAYS[-1].isoformat()
+    assert portfolio["score"] == pytest.approx(instrument["score"])
+
+
+def test_a_portfolio_on_a_past_day_ends_on_that_days_last_session(
+    db_session: Session, sample_user: User
+) -> None:
+    seed(db_session, "UPP", UP)
+    pid = buy(db_session, sample_user.id, "UPP", DAYS[0], UP[0])
+    friday = next(d for d in reversed(DAYS[:-30]) if d.weekday() == 4)
+    saturday = friday + timedelta(days=1)
+
+    past = portfolio_vigor(db_session, sample_user.id, pid, as_of=saturday)
+    instrument = instrument_vigor(market_data.bars(db_session), ["UPP"], as_of=saturday)["UPP"]
+    assert past.as_of == friday
+    assert past.vigor.score == pytest.approx(instrument.vigor.score)
+
+
+def test_a_portfolio_without_bars_has_no_vigor(client: TestClient, db_session: Session, sample_user: User) -> None:
+    db_session.add(Ticker(symbol="NEW", currency="USD"))
+    db_session.commit()
+    pid = buy(db_session, sample_user.id, "NEW", DAYS[-5], 10.0)
+    data = client.get(f"/api/vigor/portfolios/{pid}").json()
+    assert data["score"] is None
+    assert data["as_of"] is None
+
+
 def test_a_portfolio_scores_on_its_performance_index(
     client: TestClient, db_session: Session, sample_user: User
 ) -> None:
@@ -193,7 +229,7 @@ def test_a_portfolio_scores_on_its_performance_index(
     down = buy(db_session, sample_user.id, "DWN", DAYS[0], DOWN[0])
 
     history = client.get(f"/api/portfolios/{up}/history").json()
-    # The index runs to today at the last close; days after it aren't sessions.
+    # The index runs to today at the last close; Vigor's ends on the last session.
     expected = series_vigor(
         [
             (date.fromisoformat(d), v)

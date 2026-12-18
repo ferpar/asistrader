@@ -6,14 +6,16 @@ Every function takes `as_of` (default today) and only reads the series up to
 it, so the daily history (ADR 0006) is the same call once per day.
 """
 
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from datetime import date, timedelta
 
 from sqlalchemy.orm import Session
 
+from asistrader import market_data
 from asistrader.market_data import Bars
 from asistrader.services import basket_service, portfolio_service
+from asistrader.services.portfolio_computation_service import instruments_of
 from asistrader.services.vigor.score import Vigor, vigor_of_closes
 
 #: Calendar days of a series behind a Vigor, ending on its day: the radar's
@@ -84,22 +86,28 @@ def portfolio_vigor(
 ) -> SeriesVigor:
     """A Portfolio's Vigor on `as_of`, on its Performance Index (Holdings
     only, time-weighted). Raises `PortfolioNotFoundError` for a Portfolio the
-    user can't see."""
-    day = as_of or date.today()
-    history = portfolio_service.get_history(db, user_id, portfolio_id, window_start(day), day)
-    return series_vigor(_without_trailing_carry(list(zip(history.dates, history.performance_index))), day)
+    user can't see.
 
-
-def _without_trailing_carry(points: list[tuple[date, float]]) -> list[tuple[date, float]]:
-    """The series without its trailing flat days.
-
-    The Performance Index runs to `as_of`, valuing the days after the last
-    stored close at that close (today, before its session is finished). Those
-    days aren't sessions: kept, they would read as 0% days in the change and
-    the RSI. A Basket Index already ends on its last close. Holidays inside
-    the series stay flat in both, as they do in the index itself.
+    The Performance Index runs to any day asked for, valuing days after the
+    last stored bar at that bar's close (today, before its session is
+    finished). Those days aren't sessions, and would read as 0% days in the
+    change and the RSI, so the series ends on the last day on or before
+    `as_of` with a stored bar for any of the Portfolio's instruments: the
+    last finished session, as an instrument's own closes end. A genuinely
+    flat last session is kept. Holidays inside the series stay flat, as in a
+    Basket Index.
     """
-    end = len(points)
-    while end > 1 and points[end - 1][1] == points[end - 2][1]:
-        end -= 1
-    return points[:end]
+    day = as_of or date.today()
+    portfolio = portfolio_service.get_portfolio(db, user_id, portfolio_id)
+    last = last_session(market_data.bars(db), instruments_of(db, portfolio.id), day)
+    if last is None:
+        return series_vigor([], day)
+    history = portfolio_service.get_history(db, user_id, portfolio_id, window_start(day), last)
+    return series_vigor(list(zip(history.dates, history.performance_index)), day)
+
+
+def last_session(bars: Bars, symbols: Iterable[str], as_of: date) -> date | None:
+    """The last day on or before `as_of` with a stored bar for any of
+    `symbols`, or None when none has one."""
+    found = bars.get_bars_before(sorted(symbols), as_of + timedelta(days=1)).values()
+    return max((bar.date for bar in found if bar is not None), default=None)
