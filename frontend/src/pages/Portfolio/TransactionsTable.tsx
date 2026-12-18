@@ -4,11 +4,12 @@ import { ShowMore } from '../../components/table/ShowMore'
 import { fmtMoney } from '../../components/portfolio/format'
 import { signClass } from '../../components/portfolio/signClass'
 import { closedLotsBySell, closedLotTotals } from '../../domain/portfolio/closedLots'
-import type {
-  ClosedLot,
-  Portfolio,
-  PortfolioTransaction,
-  TransactionInput,
+import {
+  TRANSACTION_KIND_LABELS,
+  type ClosedLot,
+  type Portfolio,
+  type PortfolioTransaction,
+  type TransactionInput,
 } from '../../domain/portfolio/types'
 import { TransactionForm } from './TransactionForm'
 import { fmtDate, fmtOptionalPct, fmtPrice, fmtUnits } from './format'
@@ -29,14 +30,16 @@ interface TransactionsTableProps {
 }
 
 /** Columns of a Transaction row. */
-const COLUMNS = 9
+const COLUMNS = 10
 
 const sellLabel = (tx: PortfolioTransaction) => `the Sell of ${tx.ticker} on ${fmtDate(tx.date)}`
 
 /** The Portfolio's Transactions, newest first, editable in place. Only the
  *  newest {@link TRANSACTION_ROW_LIMIT} are shown until the user asks for all.
  *  A Sell shows its Realized Gain, and expands into the Lots it consumed
- *  (its Closed Lots), which add up to it. */
+ *  (its Closed Lots), which add up to it. Each kind has its own badge; a
+ *  Deposit or Withdrawal shows its amount (in Portfolio currency) and note
+ *  where a Buy or Sell shows its instrument, and has no Closed Lots. */
 export function TransactionsTable({
   portfolio,
   transactions,
@@ -69,11 +72,12 @@ export function TransactionsTable({
           <tr>
             <th>Date</th>
             <th>Kind</th>
-            <th>Ticker</th>
+            <th>Ticker / Note</th>
             <th className={styles.num}>Units</th>
             <th className={styles.num}>Price</th>
             <th className={styles.num}>Fees</th>
             <th className={styles.num}>FX rate</th>
+            <th className={styles.num}>Amount ({ccy})</th>
             <th className={styles.num} title="A Sell's proceeds net of fees minus the cost of the Lots it consumed">
               Realized Gain
             </th>
@@ -114,12 +118,30 @@ export function TransactionsTable({
                   )}
                   {fmtDate(tx.date)}
                 </td>
-                <td>{tx.kind}</td>
-                <td>{tx.ticker}</td>
-                <td className={styles.num}>{fmtUnits(tx.units)}</td>
-                <td className={styles.num}>{fmtPrice(tx.price)}</td>
-                <td className={styles.num}>{fmtPrice(tx.fees)}</td>
-                <td className={styles.num}>{tx.fxRate === null ? 'stored' : fmtPrice(tx.fxRate)}</td>
+                <td>
+                  <span className={`${styles.kindBadge} ${styles[`kind_${tx.kind}`]}`}>
+                    {TRANSACTION_KIND_LABELS[tx.kind]}
+                  </span>
+                </td>
+                {tx.ticker === null ? (
+                  <>
+                    <td className={styles.note}>{tx.note ?? ''}</td>
+                    <td className={styles.num}>—</td>
+                    <td className={styles.num}>—</td>
+                    <td className={styles.num}>—</td>
+                    <td className={styles.num}>—</td>
+                    <td className={styles.num}>{fmtPrice(tx.amount)}</td>
+                  </>
+                ) : (
+                  <>
+                    <td>{tx.ticker}</td>
+                    <td className={styles.num}>{fmtUnits(tx.units)}</td>
+                    <td className={styles.num}>{fmtPrice(tx.price)}</td>
+                    <td className={styles.num}>{fmtPrice(tx.fees)}</td>
+                    <td className={styles.num}>{tx.fxRate === null ? 'stored' : fmtPrice(tx.fxRate)}</td>
+                    <td className={styles.num}>—</td>
+                  </>
+                )}
                 <RealizedGainCell tx={tx} parts={bySell.get(tx.id)} currency={ccy} />
                 <td className={styles.num}>
                   <button
@@ -158,7 +180,7 @@ export function TransactionsTable({
 }
 
 /** A Sell's Realized Gain: the sum of its Closed Lots ('—' until they are
- *  loaded). Blank for a Buy. */
+ *  loaded). Blank for any other kind. */
 function RealizedGainCell({
   tx,
   parts,

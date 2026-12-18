@@ -23,17 +23,21 @@ export interface PortfolioCreateRequest {
   currency?: string
 }
 
-export type TransactionKindDTO = 'buy' | 'sell'
+export type TransactionKindDTO = 'buy' | 'sell' | 'deposit' | 'withdrawal'
 
 export interface PortfolioTransactionDTO {
   id: number
   kind: TransactionKindDTO
   date: string
-  ticker: string
-  units: number
-  price: number
+  /** Null for a Deposit or Withdrawal, as are units and price. */
+  ticker: string | null
+  units: number | null
+  price: number | null
   fees: number
   fx_rate: number | null
+  /** A Deposit's or Withdrawal's amount, in Portfolio currency. */
+  amount: number | null
+  note: string | null
   created_at: string
 }
 
@@ -47,15 +51,18 @@ export interface PortfolioTransactionResponseDTO {
   message: string
 }
 
-/** Body of POST (create) and PUT (replace) of a Buy or Sell. */
+/** Body of POST (create) and PUT (replace) of a Transaction: a Buy or Sell
+ *  sends ticker, units, price and fees; a Deposit or Withdrawal sends amount. */
 export interface TransactionRequest {
   kind: TransactionKindDTO
   date: string
-  ticker: string
-  units: number
-  price: number
-  fees: number
+  ticker?: string
+  units?: number
+  price?: number
+  fees?: number
   fx_rate?: number
+  amount?: number
+  note?: string
 }
 
 /** Daily rows as parallel columns: `column[i]` is the figure at the close of `dates[i]`. */
@@ -66,6 +73,7 @@ export interface PortfolioHistoryDTO {
   portfolio_value: number[]
   cash: number[]
   total_value: number[]
+  implicit_funding: number[]
   unrealized_gain: number[]
   unrealized_gain_pct: (number | null)[]
   realized_gain: number[]
@@ -160,6 +168,8 @@ export interface PortfolioSummaryDTO {
   total_value: number
   /** Every Closed Lot, Sell by Sell in date order, oldest Lot first. */
   closed_lots: PortfolioClosedLotDTO[]
+  deposits: number
+  withdrawals: number
 }
 
 /** A Lot, or part of one, consumed by a Sell; units and prices split-adjusted. */

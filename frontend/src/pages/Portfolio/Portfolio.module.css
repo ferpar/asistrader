@@ -159,6 +159,36 @@
   color: var(--color-text-muted);
 }
 
+/* Transaction kinds: instrument trades plain, money movements tinted. */
+.kindBadge {
+  display: inline-block;
+  padding: 0.05rem 0.45rem;
+  border: 1px solid var(--color-border);
+  border-radius: 999px;
+  font-size: 0.75rem;
+  white-space: nowrap;
+}
+
+.kind_buy,
+.kind_sell {
+  color: var(--color-text-muted);
+}
+
+.kind_deposit {
+  border-color: var(--color-success-dark);
+  color: var(--color-success-dark);
+}
+
+.kind_withdrawal {
+  border-color: var(--color-error-dark);
+  color: var(--color-error-dark);
+}
+
+.note {
+  color: var(--color-text-muted);
+  font-style: italic;
+}
+
 .kpiValue {
   font-size: 1.3rem;
   font-weight: 600;

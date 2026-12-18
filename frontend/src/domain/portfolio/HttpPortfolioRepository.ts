@@ -27,6 +27,14 @@ import { fetchWithTimeout } from '../../api/http'
 const IMPORT_TIMEOUT_MS = 5 * 60_000
 
 function toRequest(input: TransactionInput): TransactionRequest {
+  if ('amount' in input) {
+    return {
+      kind: input.kind,
+      date: input.date,
+      amount: input.amount,
+      ...(input.note ? { note: input.note } : {}),
+    }
+  }
   return {
     kind: input.kind,
     date: input.date,

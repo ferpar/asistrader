@@ -12,6 +12,7 @@ function history(n: number, level: (i: number) => number): PortfolioHistory {
     portfolioValue: 1000 + i,
     cash: 0,
     totalValue: 1000 + i,
+    implicitFunding: 1000,
     unrealizedGain: i,
     unrealizedGainPct: i / 1000,
     realizedGain: 0,

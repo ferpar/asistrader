@@ -23,6 +23,8 @@ function tx(id: number, kind: TransactionKind, date: string, ticker: string, uni
     price: Decimal.from(price),
     fees: Decimal.from(0),
     fxRate: null,
+    amount: null,
+    note: null,
   }
 }
 
@@ -75,7 +77,7 @@ describe('TransactionsTable Sell breakdown', () => {
     const sell = screen.getByRole('button', { name: SELL_TOGGLE }).closest('tr') as HTMLElement
     // 385.33 + 97.67.
     expect(cellUnder(sell, 'Realized Gain')).toBe('$483')
-    const buy = screen.getAllByText('buy')[0].closest('tr') as HTMLElement
+    const buy = screen.getAllByText('Buy')[0].closest('tr') as HTMLElement
     expect(cellUnder(buy, 'Realized Gain')).toBe('')
     expect(screen.queryByRole('button', { name: /Show the Lots consumed by the Buy/ })).toBeNull()
   })
@@ -130,6 +132,42 @@ describe('TransactionsTable Sell breakdown', () => {
     renderTable([])
 
     expect(screen.queryByRole('button', { name: SELL_TOGGLE })).toBeNull()
-    expect(cellUnder(rowOf('sell'), 'Realized Gain')).toBe('—')
+    expect(cellUnder(rowOf('Sell'), 'Realized Gain')).toBe('—')
+  })
+})
+
+describe('TransactionsTable Deposits and Withdrawals', () => {
+  const deposit: PortfolioTransaction = {
+    id: 9,
+    kind: 'deposit',
+    date: new Date('2024-01-01T00:00:00'),
+    ticker: null,
+    units: null,
+    price: null,
+    fees: Decimal.from(0),
+    fxRate: null,
+    amount: Decimal.from(1500),
+    note: 'Opening',
+  }
+
+  it('shows a Deposit by its amount and note, styled apart from Buys, without a breakdown', () => {
+    render(
+      <TransactionsTable
+        portfolio={PORTFOLIO}
+        transactions={[deposit, ...TRANSACTIONS]}
+        closedLots={CLOSED}
+        heldTickers={['SPY']}
+        onUpdate={vi.fn(async () => {})}
+        onDelete={vi.fn()}
+      />,
+    )
+
+    const row = rowOf('Opening')
+    expect(cellUnder(row, 'Amount')).toBe('1,500')
+    expect(cellUnder(row, 'Realized Gain')).toBe('')
+    expect(within(row).queryByRole('button', { name: /Lots consumed/ })).toBeNull()
+    const depositKind = within(row).getByText('Deposit')
+    const buyKind = screen.getAllByText('Buy')[0]
+    expect(depositKind.className).not.toBe(buyKind.className)
   })
 })

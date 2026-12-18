@@ -11,33 +11,60 @@ export interface Portfolio {
   updatedAt: Date
 }
 
-export type TransactionKind = 'buy' | 'sell'
+export type TradeKind = 'buy' | 'sell'
+/** Money moved into or out of the Portfolio's Cash. */
+export type MoneyKind = 'deposit' | 'withdrawal'
+export type TransactionKind = TradeKind | MoneyKind
 
-/** A dated Buy or Sell, with the units and price as entered (splits are
- * applied automatically by the backend). Price and fees are in the
- * instrument's currency. */
+export const TRANSACTION_KIND_LABELS: Record<TransactionKind, string> = {
+  buy: 'Buy',
+  sell: 'Sell',
+  deposit: 'Deposit',
+  withdrawal: 'Withdrawal',
+}
+
+export const movesMoney = (kind: TransactionKind): kind is MoneyKind =>
+  kind === 'deposit' || kind === 'withdrawal'
+
+/**
+ * A dated Transaction. A Buy or Sell has the units and price as entered
+ * (splits are applied automatically by the backend); price and fees are in
+ * the instrument's currency. A Deposit or Withdrawal has only `amount`, in
+ * the Portfolio's currency (ticker, units and price are null).
+ */
 export interface PortfolioTransaction {
   id: number
   kind: TransactionKind
   date: Date
-  ticker: string
-  units: Decimal
-  price: Decimal
+  ticker: string | null
+  units: Decimal | null
+  price: Decimal | null
   fees: Decimal
   /** Instrument → Portfolio currency rate entered by the user, if any. */
   fxRate: Decimal | null
+  /** A Deposit's or Withdrawal's amount; null for a Buy or Sell. */
+  amount: Decimal | null
+  note: string | null
 }
 
-/** A Buy or Sell as entered by the user, to record or to replace one. */
-export interface TransactionInput {
-  kind: TransactionKind
-  date: string
-  ticker: string
-  units: number
-  price: number
-  fees: number
-  fxRate?: number
-}
+/** A Transaction as entered by the user, to record or to replace one. */
+export type TransactionInput =
+  | {
+      kind: TradeKind
+      date: string
+      ticker: string
+      units: number
+      price: number
+      fees: number
+      fxRate?: number
+    }
+  | {
+      kind: MoneyKind
+      date: string
+      /** In the Portfolio's currency. */
+      amount: number
+      note?: string
+    }
 
 /** What happened to one CSV data row; `row` is its line number (header = 1). */
 export type ImportRowResult =
@@ -68,6 +95,8 @@ export interface PortfolioHistoryRow {
   cash: number
   /** Portfolio Value plus Cash. */
   totalValue: number
+  /** Accumulated up to and including this day. */
+  implicitFunding: number
   unrealizedGain: number
   unrealizedGainPct: number | null
   /** Cumulative up to and including this day. */
@@ -207,6 +236,9 @@ export interface PortfolioSummary {
   /** Every Closed Lot, Sell by Sell in date order, oldest Lot first, fully
    *  sold instruments included. Their Realized Gains add up to `realizedGain`. */
   closedLots: ClosedLot[]
+  /** Real money moved in and out by Deposits and Withdrawals, to date. */
+  deposits: Decimal
+  withdrawals: Decimal
 }
 
 /**
