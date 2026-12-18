@@ -9,16 +9,35 @@ A named collection of the user's long-term Holdings, tracked and measured as one
 _Avoid_: Account, book
 
 **Transaction**:
-A dated Buy or Sell of an instrument within a Portfolio. The Portfolio's history is the replay of its Transactions.
+A dated financial event within a Portfolio: a Buy or Sell of an instrument, or a Deposit or Withdrawal of money. Transactions are the source of truth: they may be edited, and the Portfolio's whole history is the replay of them as they stand.
 _Avoid_: Trade, operation, order
+
+**Deposit**:
+A Transaction that moves money into a Portfolio's Cash.
+_Avoid_: Inflow, aportación
+
+**Withdrawal**:
+A Transaction that moves money out of a Portfolio's Cash.
+_Avoid_: Outflow, retirada
 
 **Holding**:
 The units of one instrument a Portfolio owns on a given day, as left by its Transactions.
 _Avoid_: Position (reserved for Trades), stake
 
 **Portfolio Value**:
-The market value of a Portfolio's Holdings on a given day, expressed in the Portfolio's currency. Excludes cash.
+The market value of a Portfolio's Holdings on a given day, expressed in the Portfolio's currency. Excludes Cash.
 _Avoid_: Saldo, balance, equity
+
+**Cash**:
+The money a Portfolio holds outside its Holdings: Deposits and Sell proceeds, less Withdrawals and the cost of Buys.
+
+**Implicit Funding**:
+The money a Buy needs beyond the Cash available on its date, treated as deposited that day. Derived from the Transactions, never entered, so a Portfolio works without any Deposits.
+_Avoid_: Auto-deposit
+
+**Total Value**:
+Portfolio Value plus Cash.
+_Avoid_: Equity, net worth
 
 **Invested**:
 The total cost of a Portfolio's Holdings on a given day.
@@ -27,6 +46,9 @@ _Avoid_: Inversión, capital
 **Lot**:
 The units bought in one Buy, with their date and cost (fees included). Sells consume the oldest Lots first.
 _Avoid_: Tranche, batch
+
+**Closed Lot**:
+A Lot, or the part of one, consumed by a Sell, with its proceeds and Realized Gain.
 
 **Split**:
 A split event of an instrument (e.g. 2-for-1), as reported by the market data. Not a Transaction: it is applied automatically, multiplying the units of every Lot bought before it without changing their cost.
@@ -80,5 +102,38 @@ A weighted blend of an instrument's 1-month, 3-month, 6-month and 1-year price r
 The slope of an instrument's or index's 50-day linear regression, annualised. A measure of price trend, not a return.
 _Avoid_: TIR (reserved for Simple TIR and XIRR)
 
+**Vigor**:
+An absolute 0–100 score of the technical picture of a price series (an instrument, a Basket Index, a Benchmark or a Performance Index), from its trend rates, SMA structure, RSI divergence, RSI band and short-term change. A given Vigor means the same in every table and on every day.
+_Avoid_: Health (reserved for Open Health), technical score
+
+**BCR (Basket Chronological Reappraisal)**:
+The day-by-day ranking of Baskets and Benchmarks by Vigor over time.
+
+**TTRR (Through Time Recorded Ranking)**:
+The day-by-day ranking of a Portfolio's Holdings by Vigor over time.
+
 **Rotation**:
 Moving capital from one Basket to another based on how they measure. The app measures and ranks; the user decides and acts.
+
+## Instruments
+
+**ISIN**:
+The identifier of a security. Shared by all its listings, so it does not pick one on its own.
+
+**TradingView Code**:
+The identifier of one listing on TradingView, as `EXCHANGE:SYMBOL` (e.g. `BME:SAN`). A listing identifier, like the Yahoo symbol.
+_Avoid_: TradingView ticker, TV symbol
+
+**Market**:
+The country of an instrument's listing. A Basket's Market is the set of its members' Markets.
+_Avoid_: Mercado, country (alone)
+
+**Conviction**:
+A user's own rating of an instrument, from -2 to +2, reached by manual analysis. Each change is dated; the latest counts.
+_Avoid_: Manual score, TradingView rating
+
+## Trading
+
+**Open Health**:
+Whether an open Trade's price is heading toward its take-profit or its stop-loss.
+_Avoid_: Health (alone)
