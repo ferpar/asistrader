@@ -7,8 +7,8 @@ import type { Basket } from '../../basket/types'
 import type { BenchmarkOverlayStore } from '../../benchmark/BenchmarkOverlayStore'
 import type { IPortfolioRepository } from '../../portfolio/IPortfolioRepository'
 import type { IVigorRepository } from '../IVigorRepository'
-import type { Vigor } from '../types'
-import { vigorOf } from '../testing/fixtures'
+import type { Vigor, VigorHistory } from '../types'
+import { historyOf, vigorOf } from '../testing/fixtures'
 
 /** Vigor reaching the Basket ranking rows and the Portfolio detail. */
 
@@ -32,6 +32,12 @@ class FakeVigor implements IVigorRepository {
   async fetchPortfolioVigor(): Promise<Vigor> {
     if (this.fail) throw new Error('down')
     return vigorOf(55)
+  }
+  async fetchBasketHistory(): Promise<VigorHistory> {
+    return historyOf([])
+  }
+  async fetchHoldingsHistory(): Promise<VigorHistory> {
+    return historyOf([])
   }
 }
 

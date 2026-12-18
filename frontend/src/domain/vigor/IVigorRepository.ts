@@ -1,4 +1,4 @@
-import type { Vigor } from './types'
+import type { Vigor, VigorHistory } from './types'
 
 /** Vigor of every kind of series, all by the backend's one formula. */
 export interface IVigorRepository {
@@ -8,4 +8,8 @@ export interface IVigorRepository {
   fetchBasketVigor(): Promise<Record<number, Vigor>>
   /** A Portfolio's Vigor today, on its Performance Index. */
   fetchPortfolioVigor(portfolioId: number): Promise<Vigor>
+  /** BCR: the year's daily Vigor and rank of every visible Basket and every Benchmark, ranked together. */
+  fetchBasketHistory(): Promise<VigorHistory>
+  /** TTRR: the year's daily Vigor and rank of a Portfolio's current Holdings, ranked among themselves. */
+  fetchHoldingsHistory(portfolioId: number): Promise<VigorHistory>
 }

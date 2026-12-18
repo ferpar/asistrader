@@ -14,6 +14,7 @@ import { MoneyChart } from './MoneyChart'
 import { PerformanceSection } from './PerformanceSection'
 import { TransactionForm } from './TransactionForm'
 import { TransactionsTable } from './TransactionsTable'
+import { TtrrChart } from './TtrrChart'
 import { fmtDate, fmtOptionalPct, fmtPrice } from './format'
 import styles from './Portfolio.module.css'
 
@@ -141,6 +142,9 @@ export const PortfolioDetailPage = observer(function PortfolioDetailPage({
         />
       ) : (
         <p className={styles.empty}>No Holdings. Record a Buy below.</p>
+      )}
+      {summary && summary.holdings.length > 0 && (
+        <TtrrChart portfolioId={portfolio.id} heldTickers={heldTickers} />
       )}
 
       <h3>Closed Lots</h3>

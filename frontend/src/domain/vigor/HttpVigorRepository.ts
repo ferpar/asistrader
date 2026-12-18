@@ -1,6 +1,6 @@
 import type { IVigorRepository } from './IVigorRepository'
-import type { Vigor } from './types'
-import { mapVigor, type VigorDTO, type VigorResponseDTO } from './mappers'
+import type { Vigor, VigorHistory } from './types'
+import { mapVigor, mapVigorHistory, type VigorDTO, type VigorHistoryDTO, type VigorResponseDTO } from './mappers'
 import { buildHeaders, failure } from '../shared/httpHelpers'
 import { fetchWithTimeout, MARKET_DATA_TIMEOUT_MS } from '../../api/http'
 
@@ -33,6 +33,20 @@ export class HttpVigorRepository implements IVigorRepository {
       headers: buildHeaders(this.getToken),
     })
     return mapVigor(dto)
+  }
+
+  async fetchBasketHistory(): Promise<VigorHistory> {
+    const dto: VigorHistoryDTO = await this.request('/api/vigor/history/baskets', {
+      headers: buildHeaders(this.getToken),
+    })
+    return mapVigorHistory(dto)
+  }
+
+  async fetchHoldingsHistory(portfolioId: number): Promise<VigorHistory> {
+    const dto: VigorHistoryDTO = await this.request(`/api/vigor/history/portfolios/${portfolioId}`, {
+      headers: buildHeaders(this.getToken),
+    })
+    return mapVigorHistory(dto)
   }
 
   private async request<T>(path: string, init: RequestInit): Promise<T> {

@@ -1,4 +1,23 @@
-import type { Vigor } from '../types'
+import type { Vigor, VigorHistory, VigorHistorySeries } from '../types'
+
+/** A ranked Vigor history over `dates`; each series' Vigor defaults to 100 − 10·rank. */
+export function historyOf(
+  dates: string[],
+  series: (Pick<VigorHistorySeries, 'key' | 'rank'> & Partial<VigorHistorySeries>)[] = [],
+): VigorHistory {
+  return {
+    start: dates[0] ?? '2026-01-01',
+    end: dates[dates.length - 1] ?? '2026-01-01',
+    dates,
+    series: series.map((s) => ({
+      kind: 'basket',
+      name: s.key,
+      vigor: s.rank.map((r) => (r === null ? null : 100 - 10 * r)),
+      through: dates[dates.length - 1] ?? null,
+      ...s,
+    })),
+  }
+}
 
 /**
  * A Vigor of `score` whose breakdown adds up to it: every metric present and

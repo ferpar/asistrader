@@ -28,3 +28,35 @@ export interface Vigor {
   /** The breakdown, in display order; the contributions sum to the score. */
   metrics: VigorMetric[]
 }
+
+/** What a ranked Vigor history series is: a Basket, a Benchmark or a Holding's instrument. */
+export type VigorSeriesKind = 'basket' | 'benchmark' | 'instrument'
+
+/**
+ * One series of a ranked Vigor history (BCR or TTRR). `vigor[i]` and `rank[i]`
+ * are its stored Vigor and rank on the history's `dates[i]`; null where it has
+ * no snapshot or no score that day.
+ */
+export interface VigorHistorySeries {
+  kind: VigorSeriesKind
+  /** Its Basket id or Symbol; unique within a kind. */
+  key: string
+  name: string
+  vigor: (number | null)[]
+  rank: (number | null)[]
+  /** ISO date its history is computed to; null when it couldn't be. */
+  through: string | null
+}
+
+/**
+ * The day-by-day ranking by Vigor of a scope: BCR (Baskets and Benchmarks) or
+ * TTRR (a Portfolio's Holdings). Rank 1 is the highest Vigor that day; equal
+ * scores share the best rank (1, 2, 2, 4).
+ */
+export interface VigorHistory {
+  start: string
+  end: string
+  /** ISO business days, ascending; the last one is today's ranking. */
+  dates: string[]
+  series: VigorHistorySeries[]
+}

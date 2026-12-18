@@ -1,0 +1,148 @@
+/* Window and ordering toggles above the bump chart. */
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 16px;
+  margin-bottom: 8px;
+  font-size: 0.75rem;
+}
+
+.segmented {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.segmentedLabel {
+  color: var(--color-text-muted);
+  margin-right: 2px;
+}
+
+.segment {
+  padding: 2px 9px;
+  border: 1px solid var(--color-border);
+  border-radius: 12px;
+  background: none;
+  font: inherit;
+  color: var(--color-text-muted);
+  cursor: pointer;
+}
+
+.segment:hover {
+  border-color: var(--color-text-muted);
+}
+
+.segmentOn {
+  color: var(--color-text);
+  border-color: var(--color-text-muted);
+  background-color: var(--color-bg);
+  font-weight: 600;
+}
+
+.linkButton {
+  padding: 2px 0;
+  border: none;
+  background: none;
+  font: inherit;
+  font-size: 0.75rem;
+  color: var(--color-info-dark, var(--color-text));
+  cursor: pointer;
+  text-decoration: underline;
+}
+
+.muted {
+  color: var(--color-text-muted);
+}
+
+.error {
+  color: var(--color-error-dark, var(--color-error));
+  font-size: 0.8rem;
+}
+
+/* The plot, then the names column at its right; both sized in pixels from
+   the measured width, so names stay readable at phone width. */
+.plot {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+}
+
+.svg {
+  display: block;
+  font-variant-numeric: tabular-nums;
+}
+
+.connector {
+  stroke-width: 1;
+  stroke-dasharray: 1 2;
+  fill: none;
+}
+
+.labels {
+  position: relative;
+  flex: none;
+}
+
+.label {
+  position: absolute;
+  left: 0;
+  right: 0;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 2px;
+  border: none;
+  border-radius: 3px;
+  background: none;
+  font: inherit;
+  font-size: 0.7rem;
+  line-height: 1;
+  color: var(--color-text);
+  text-align: left;
+  cursor: pointer;
+}
+
+.label:hover {
+  background-color: var(--color-surface-hover);
+}
+
+.label:focus-visible {
+  outline: 2px solid var(--color-info);
+  outline-offset: -1px;
+}
+
+.normal {
+  font-weight: 400;
+}
+
+.highlighted {
+  font-weight: 700;
+}
+
+.dimmed {
+  opacity: 0.45;
+}
+
+.swatch {
+  flex: none;
+  width: 10px;
+  height: 3px;
+  border-radius: 1px;
+}
+
+.rank {
+  flex: none;
+  min-width: 1.4em;
+  color: var(--color-text-muted);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+/* Long names truncate; the full name is in the button's title. */
+.name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
