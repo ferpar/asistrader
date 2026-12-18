@@ -1,5 +1,6 @@
-import { useCallback, type ReactNode } from 'react'
+import { useCallback, type MouseEvent, type ReactNode } from 'react'
 import type { BasketKind, RankingRow } from '../../domain/basket/types'
+import { countryName, flagOf, marketDisplay, marketLabel, marketTitle, type Markets } from '../../domain/basket/market'
 import { useMultiSort, useSortedRows } from '../../hooks/useMultiSort'
 import { SortableTh } from '../../components/table/SortableTh'
 import { SortBar } from '../../components/table/SortBar'
@@ -14,12 +15,13 @@ import { measureFields } from '../../components/table/rowFilters'
 import { useRowFilters } from '../../components/table/useRowFilters'
 import styles from './Baskets.module.css'
 
-type RankingKey = 'name' | 'kind' | 'members' | MeasureKey
+type RankingKey = 'name' | 'kind' | 'market' | 'members' | MeasureKey
 
 /** Every sortable column's header label, for the sort bar (and the saved order's check). */
 const SORT_LABELS: Record<RankingKey, string> = {
   name: 'Basket',
   kind: 'Kind',
+  market: 'Market',
   members: 'Members',
   ...MEASURE_LABELS,
 }
@@ -38,6 +40,8 @@ function value(row: RankingRow, key: RankingKey): string | number | null {
       return row.name
     case 'kind':
       return KIND_LABEL[row.kind]
+    case 'market':
+      return marketLabel(row.markets)
     case 'members':
       return row.memberCount
   }
@@ -45,12 +49,53 @@ function value(row: RankingRow, key: RankingKey): string | number | null {
 
 type BasketRow = Extract<RankingRow, { kind: BasketKind }>
 
-/** Filterable on the shared measures; the search reads the name (and a benchmark's symbol). */
+/**
+ * Filterable on the shared measures; the search reads the name (and a
+ * benchmark's symbol) and the Market, by code or country name.
+ */
 const FILTER_FIELDS = measureFields((row: RankingRow) => row.indicators)
-const filterText = (row: RankingRow) => [row.name, row.kind === 'benchmark' ? row.id : null]
+const filterText = (row: RankingRow) => [
+  row.name,
+  row.kind === 'benchmark' ? row.id : null,
+  ...row.markets.known.flatMap((m) => [m.code, countryName(m.code)]),
+]
 
 /** Rows shown before "Show all", as on the Trades table. */
 export const RANKING_ROW_LIMIT = 25
+
+/** A Market cell: one flag with its code, up to 3 flags, or "Mixed"; the full list on hover. */
+function MarketCell({ markets }: { markets: Markets }) {
+  const display = marketDisplay(markets)
+  const title = marketTitle(markets)
+  switch (display.kind) {
+    case 'none':
+      return (
+        <span title={title} className={styles.muted}>
+          —
+        </span>
+      )
+    case 'single':
+      return (
+        <span title={title}>
+          {flagOf(display.code)} {display.code}
+        </span>
+      )
+    case 'flags':
+      return (
+        <span title={title} className={styles.flags}>
+          {display.codes.map((code) => (
+            <span key={code}>{flagOf(code)}</span>
+          ))}
+        </span>
+      )
+    case 'mixed':
+      return (
+        <span title={title} className={styles.mixed}>
+          Mixed
+        </span>
+      )
+  }
+}
 
 interface BasketRankingTableProps {
   rows: RankingRow[]
@@ -59,12 +104,18 @@ interface BasketRankingTableProps {
   renderActions?: (row: BasketRow) => ReactNode
 }
 
+/** Clicks inside an element marked with this stay there instead of opening the row. */
+const keepClick = (e: MouseEvent) => e.stopPropagation()
+
 /**
  * Baskets and benchmark reference rows measured on their index series, sorted
  * by Momentum Score by default. Every column sorts; shift-click adds a
- * tie-breaker. The Kind column marks Curated, Personal and benchmark rows.
- * The filter bar narrows the rows (measure thresholds, name search) before
- * they are sorted and capped.
+ * tie-breaker. The Kind column marks Curated, Personal and benchmark rows;
+ * the Market column shows where each is listed. A Basket's whole row opens
+ * its detail view (its name stays a button for keyboard users); benchmark
+ * rows don't react, as there is no benchmark detail view. The filter bar
+ * narrows the rows (measure thresholds, name or Market search) before they
+ * are sorted and capped.
  */
 export function BasketRankingTable({ rows, onOpen, renderActions }: BasketRankingTableProps) {
   const sort = useMultiSort<RankingKey>([{ key: 'momentum', dir: 'desc' }], SORT_PERSIST)
@@ -83,7 +134,7 @@ export function BasketRankingTable({ rows, onOpen, renderActions }: BasketRankin
   return (
     <>
     <TableToolbar label="Basket ranking options">
-      <FilterBar state={filter} total={rows.length} />
+      <FilterBar state={filter} total={rows.length} searchLabel="Search name or market" />
       <SortBar sort={sort} labels={SORT_LABELS} />
       <DockToggles docking={docking} />
     </TableToolbar>
@@ -93,33 +144,64 @@ export function BasketRankingTable({ rows, onOpen, renderActions }: BasketRankin
           <tr>
             {th('Basket', 'name', undefined, false, pinned)}
             {th('Kind', 'kind', undefined, false)}
+            {th('Market', 'market', 'The countries where the instruments are listed', false)}
             {th('Members', 'members')}
             <MeasureHeaders sort={sort} />
             {renderActions && <th aria-label="Actions" />}
+            <th aria-hidden="true" />
           </tr>
         </thead>
         <tbody>
           {top.visible.map((row) => {
-            const isBasket = row.kind !== 'benchmark'
+            const kind = (
+              <td>
+                <span className={`${styles.badge} ${styles[row.kind]}`}>{KIND_LABEL[row.kind]}</span>
+              </td>
+            )
+            const market = (
+              <td>
+                <MarketCell markets={row.markets} />
+              </td>
+            )
+            if (row.kind === 'benchmark') {
+              return (
+                <tr key={`${row.kind}:${row.id}`} className={styles.inertRow}>
+                  <td className={[pinned, styles.referenceName].filter(Boolean).join(' ')}>{row.name}</td>
+                  {kind}
+                  {market}
+                  <td className={styles.num}>—</td>
+                  <MeasureCells indicators={row.indicators} />
+                  {renderActions && <td className={styles.rowActions} />}
+                  <td />
+                </tr>
+              )
+            }
             return (
-              <tr key={`${row.kind}:${row.id}`}>
-                <td className={[pinned, isBasket ? undefined : styles.referenceName].filter(Boolean).join(' ')}>
-                  {isBasket ? (
-                    <button type="button" className={styles.linkButton} onClick={() => onOpen(row.id)}>
-                      {row.name}
-                    </button>
-                  ) : (
-                    row.name
-                  )}
+              <tr key={`${row.kind}:${row.id}`} className={styles.openableRow} onClick={() => onOpen(row.id)}>
+                <td className={pinned}>
+                  <button
+                    type="button"
+                    className={styles.linkButton}
+                    onClick={(e) => {
+                      keepClick(e)
+                      onOpen(row.id)
+                    }}
+                  >
+                    {row.name}
+                  </button>
                 </td>
-                <td>
-                  <span className={`${styles.badge} ${styles[row.kind]}`}>{KIND_LABEL[row.kind]}</span>
-                </td>
-                <td className={styles.num}>{row.memberCount ?? '—'}</td>
+                {kind}
+                {market}
+                <td className={styles.num}>{row.memberCount}</td>
                 <MeasureCells indicators={row.indicators} />
                 {renderActions && (
-                  <td className={styles.rowActions}>{row.kind !== 'benchmark' && renderActions(row)}</td>
+                  <td className={styles.rowActions} onClick={keepClick}>
+                    {renderActions(row)}
+                  </td>
                 )}
+                <td className={styles.chevron} aria-hidden="true">
+                  ›
+                </td>
               </tr>
             )
           })}

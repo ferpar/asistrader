@@ -48,7 +48,7 @@ MEMBER_HISTORY_DAYS = 400
 def _visible(db: Session, user_id: int):
     return (
         db.query(Basket)
-        .options(selectinload(Basket.members))
+        .options(selectinload(Basket.members).selectinload(BasketMember.ticker_rel))
         .filter(or_(Basket.kind == BasketKind.CURATED.value, Basket.owner_user_id == user_id))
     )
 

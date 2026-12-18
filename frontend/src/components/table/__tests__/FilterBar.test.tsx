@@ -28,6 +28,7 @@ const RANKING: RankingRow[] = [
       id: i,
       name: `Basket ${i}`,
       memberCount: 3,
+      markets: { known: [], unknown: 3 },
       indicators: measured(`B${i}`, i / 100, 40 + i),
     }
   }),
@@ -36,6 +37,7 @@ const RANKING: RankingRow[] = [
     id: 31,
     name: 'Basket 31',
     memberCount: 3,
+    markets: { known: [], unknown: 3 },
     indicators: measured('B31', null, null),
   },
 ]
@@ -122,7 +124,7 @@ describe('Filter bar on the Basket ranking', () => {
 
   it('narrows by name with the text search', () => {
     renderRanking()
-    fireEvent.change(screen.getByLabelText('Search ticker or name'), { target: { value: 'basket 2' } })
+    fireEvent.change(screen.getByLabelText('Search name or market'), { target: { value: 'basket 2' } })
     expect(within(filterBar()).getByText('11 of 31')).toBeTruthy() // 2, 20–29
     expect(bodyNames()[0]).toBe('Basket 29')
   })
@@ -146,7 +148,7 @@ describe('Filter bar on the Basket ranking', () => {
   it('keeps the filters across a reload, per table', () => {
     const { unmount } = renderRanking()
     addFilter('RSI', '<', '65')
-    fireEvent.change(screen.getByLabelText('Search ticker or name'), { target: { value: 'basket 1' } })
+    fireEvent.change(screen.getByLabelText('Search name or market'), { target: { value: 'basket 1' } })
     unmount()
 
     expect(JSON.parse(localStorage.getItem(rowFiltersStorageKey('basketRanking'))!)).toEqual({
@@ -155,7 +157,7 @@ describe('Filter bar on the Basket ranking', () => {
     })
     renderRanking()
     expect(screen.getByRole('button', { name: 'Edit filter RSI < 65' })).toBeTruthy()
-    expect((screen.getByLabelText('Search ticker or name') as HTMLInputElement).value).toBe('basket 1')
+    expect((screen.getByLabelText('Search name or market') as HTMLInputElement).value).toBe('basket 1')
     expect(within(filterBar()).getByText('11 of 31')).toBeTruthy() // 1, 10–19
     expect(localStorage.getItem(rowFiltersStorageKey('basketMembers'))).toBeNull()
   })

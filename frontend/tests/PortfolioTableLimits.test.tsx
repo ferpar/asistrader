@@ -75,6 +75,7 @@ describe('Basket ranking table', () => {
       id: i + 1,
       name: `Basket ${i + 1}`,
       memberCount: 3,
+      markets: { known: [], unknown: 3 },
       indicators: buildTickerIndicators(`B${i + 1}`, [], null),
     }))
     render(<BasketRankingTable rows={rows} onOpen={() => {}} />)

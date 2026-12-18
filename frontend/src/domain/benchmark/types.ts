@@ -11,6 +11,8 @@ export interface Benchmark {
   symbol: string
   name: string | null
   currency: string | null
+  /** Its Market: ISO-2 country of the listing, null while unknown. */
+  listingCountry: string | null
 }
 
 export interface BenchmarkIndicators {

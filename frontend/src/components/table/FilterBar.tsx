@@ -24,7 +24,16 @@ type Editing = { index: number | 'new'; draft: Draft } | null
  * name, one chip per threshold filter (click to edit, × to remove), "+ Filter"
  * to add one, and "N of M" while anything is filtered. Chips combine with AND.
  */
-export function FilterBar<R>({ state, total }: { state: RowFilterState<R>; total: number }) {
+export function FilterBar<R>({
+  state,
+  total,
+  searchLabel = 'Search ticker or name',
+}: {
+  state: RowFilterState<R>
+  total: number
+  /** The search box's placeholder and label: what its text is matched against. */
+  searchLabel?: string
+}) {
   const { filters, setFilters, fields, matching, active } = state
   const [editing, setEditing] = useState<Editing>(null)
   const fieldOf = (key: string) => fields.find((f) => f.key === key)
@@ -54,8 +63,8 @@ export function FilterBar<R>({ state, total }: { state: RowFilterState<R>; total
       <input
         type="search"
         className={styles.search}
-        placeholder="Search ticker or name"
-        aria-label="Search ticker or name"
+        placeholder={searchLabel}
+        aria-label={searchLabel}
         value={filters.search}
         onChange={(e) => setFilters({ ...filters, search: e.target.value })}
       />

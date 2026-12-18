@@ -429,6 +429,8 @@ class Benchmark(Base):
     symbol = Column(String, primary_key=True)
     name = Column(String, nullable=True)
     currency = Column(String, nullable=True)
+    # Its Market: ISO-2 country of the listing, copied from its Instrument facts.
+    listing_country = Column(String(2), nullable=True)
 
     market_data = relationship(
         "BenchmarkMarketData",
@@ -827,6 +829,7 @@ class BasketMember(Base):
     )
 
     basket_rel = relationship("Basket", back_populates="members")
+    ticker_rel = relationship("Ticker", viewonly=True)
 
 
 class MarketDataState(Base):

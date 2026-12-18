@@ -18,6 +18,7 @@ function mapBenchmark(dto: BenchmarkDTO): Benchmark {
     symbol: dto.symbol,
     name: dto.name,
     currency: dto.currency,
+    listingCountry: dto.listing_country ?? null,
   }
 }
 

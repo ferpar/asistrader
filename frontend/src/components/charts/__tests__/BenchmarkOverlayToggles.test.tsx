@@ -10,6 +10,7 @@ const benchmarks: Benchmark[] = ['A', 'B', 'C', 'D', 'E'].map((s) => ({
   symbol: s,
   name: `Index ${s}`,
   currency: 'USD',
+  listingCountry: 'US',
 }))
 const baskets: Basket[] = [1, 2, 3, 4].map((id) => ({
   id,
@@ -18,6 +19,7 @@ const baskets: Basket[] = [1, 2, 3, 4].map((id) => ({
   description: null,
   slug: null,
   members: [],
+  memberMarkets: {},
 }))
 
 /** The chips and the chart's series (as its legend shows them), wired as the pages wire them. */

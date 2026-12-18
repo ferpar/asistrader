@@ -9,6 +9,8 @@ export interface BasketDTO {
   description: string | null
   slug: string | null
   members: string[]
+  /** Each member's Market (ISO-2 listing country), null while unknown. */
+  member_markets: Record<string, string | null>
 }
 
 export interface BasketListResponse {

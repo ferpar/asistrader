@@ -330,7 +330,8 @@ class BasketSchema(BaseModel):
     """A Basket visible to the current user, with its members' symbols.
 
     `kind` is "curated" (ours, read-only, `slug` set) or "personal" (the
-    user's own).
+    user's own). `member_markets` maps each member to its Market (the ISO-2
+    country of its listing), null while unknown.
     """
 
     id: int
@@ -339,6 +340,7 @@ class BasketSchema(BaseModel):
     description: str | None = None
     slug: str | None = None
     members: list[str]
+    member_markets: dict[str, str | None] = {}
 
 
 class BasketListResponse(BaseModel):
@@ -779,11 +781,16 @@ class MarketDataCatchUpResponse(BaseModel):
 
 
 class BenchmarkSchema(BaseModel):
-    """Schema for benchmark (non-tradable index) data."""
+    """Schema for benchmark (non-tradable index) data.
+
+    `listing_country` is its Market (the ISO-2 country of its listing), null
+    while unknown.
+    """
 
     symbol: str
     name: str | None = None
     currency: str | None = None
+    listing_country: str | None = None
 
     model_config = {"from_attributes": True}
 

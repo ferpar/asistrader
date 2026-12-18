@@ -82,6 +82,9 @@ def _schema(basket: Basket) -> BasketSchema:
         description=basket.description,
         slug=basket.slug,
         members=[m.ticker for m in basket.members],
+        member_markets={
+            m.ticker: m.ticker_rel.listing_country if m.ticker_rel else None for m in basket.members
+        },
     )
 
 

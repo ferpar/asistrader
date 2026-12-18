@@ -39,6 +39,7 @@ const TABLES = [
             id: 1,
             name: 'Tech',
             memberCount: 3,
+            markets: { known: [], unknown: 3 },
             indicators: buildTickerIndicators('B1', [], null),
           },
         ]}

@@ -94,6 +94,26 @@ def test_lists_curated_and_own_personal_baskets_but_not_other_users(
     assert by_name["My picks"]["kind"] == "personal"
 
 
+def test_baskets_carry_each_members_market(
+    client: TestClient, db_session: Session, auth_headers: dict[str, str]
+) -> None:
+    db_session.add_all(
+        [Ticker(symbol="SAN.MC", listing_country="ES"), Ticker(symbol="ASML", listing_country="US")]
+    )
+    db_session.commit()
+    basket = _basket(db_session, "Mix", ["SAN.MC", "ASML", "NEW"], slug="mix")
+
+    for response in (
+        client.get("/api/baskets", headers=auth_headers),
+        client.get(f"/api/baskets/{basket.id}", headers=auth_headers),
+    ):
+        assert response.status_code == 200
+        body = response.json()
+        schema = body["baskets"][0] if "baskets" in body else body
+        # A member whose listing country isn't known yet has no Market.
+        assert schema["member_markets"] == {"ASML": "US", "NEW": None, "SAN.MC": "ES"}
+
+
 def test_another_users_personal_basket_is_not_found(
     client: TestClient, db_session: Session, auth_headers: dict[str, str], other_user: User
 ) -> None:
