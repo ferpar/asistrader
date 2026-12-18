@@ -4,6 +4,7 @@ import { observable } from '@legendapp/state'
 import { HoldingsTable } from '../HoldingsTable'
 import { ContainerProvider } from '../../../container/ContainerContext'
 import type { AppContainer } from '../../../container/types'
+import { emptyConvictionStore } from '../../../domain/conviction/testing/InMemoryConvictionRepository'
 import { Decimal } from '../../../domain/shared/Decimal'
 import type { AssetClassSubtotal, Holding, Lot } from '../../../domain/portfolio/types'
 import { buildTickerIndicators } from '../../../domain/radar/indicatorBuild'
@@ -81,6 +82,7 @@ function renderTable(holdings: Holding[] = [SPY, QQQ], assetClasses: AssetClassS
   const container = {
     indicatorStore: { indicators$: observable([]), loading$: observable(false) },
     routerStore: { navigate: vi.fn() },
+    convictionStore: emptyConvictionStore(),
   } as unknown as AppContainer
   return render(
     <ContainerProvider container={container}>
@@ -353,6 +355,7 @@ describe('HoldingsTable filters', () => {
         loading$: observable(false),
       },
       routerStore: { navigate: vi.fn() },
+      convictionStore: emptyConvictionStore(),
     } as unknown as AppContainer
     render(
       <ContainerProvider container={container}>

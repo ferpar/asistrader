@@ -3,6 +3,7 @@ import { fireEvent, render, screen, within } from '@testing-library/react'
 import { observable } from '@legendapp/state'
 import { ContainerProvider } from '../../../container/ContainerContext'
 import type { AppContainer } from '../../../container/types'
+import { emptyConvictionStore } from '../../../domain/conviction/testing/InMemoryConvictionRepository'
 import { buildTickerIndicators } from '../../../domain/radar/indicatorBuild'
 import type { RankingRow } from '../../../domain/basket/types'
 import type { AssetClassSubtotal, Holding } from '../../../domain/portfolio/types'
@@ -15,6 +16,7 @@ import { SORT_BAR_HINT } from '../SortBar'
 const container = {
   indicatorStore: { indicators$: observable([]), loading$: observable(false) },
   routerStore: { navigate: vi.fn() },
+  convictionStore: emptyConvictionStore(),
 } as unknown as AppContainer
 
 function holding(ticker: string, value: number, assetClass: Holding['assetClass']): Holding {

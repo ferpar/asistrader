@@ -3,6 +3,7 @@ import { fireEvent, render, screen, within } from '@testing-library/react'
 import { observable } from '@legendapp/state'
 import { ContainerProvider } from '../../../container/ContainerContext'
 import type { AppContainer } from '../../../container/types'
+import { emptyConvictionStore } from '../../../domain/conviction/testing/InMemoryConvictionRepository'
 import { buildTickerIndicators } from '../../../domain/radar/indicatorBuild'
 import { HoldingsTable } from '../../../pages/Portfolio/HoldingsTable'
 import { BasketRankingTable } from '../../../pages/Baskets/BasketRankingTable'
@@ -11,6 +12,7 @@ import { BasketMembersTable } from '../../../pages/Baskets/BasketMembersTable'
 const container = {
   indicatorStore: { indicators$: observable([]), loading$: observable(false) },
   routerStore: { navigate: vi.fn() },
+  convictionStore: emptyConvictionStore(),
 } as unknown as AppContainer
 
 /** Each table with its toolbar label and the storage key its toggles are saved under. */

@@ -287,6 +287,45 @@ class RadarPresetResponse(BaseModel):
     message: str
 
 
+ConvictionValue = Annotated[int, Field(strict=True, ge=-2, le=2)]
+
+
+class ConvictionEntrySchema(BaseModel):
+    """One dated entry of a Conviction; `value` None means it was cleared."""
+
+    value: int | None
+    set_at: datetime
+
+
+class ConvictionSchema(BaseModel):
+    """The user's Conviction about one instrument: the latest entry and the
+    whole history, newest first. `value`/`set_at` are None when there is no
+    entry yet."""
+
+    symbol: str
+    value: int | None
+    set_at: datetime | None
+    history: list[ConvictionEntrySchema]
+
+
+class ConvictionListResponse(BaseModel):
+    """Every instrument the user has rated (or cleared), with its history."""
+
+    convictions: list[ConvictionSchema]
+
+
+class ConvictionSetRequest(BaseModel):
+    """Set the Conviction to -2..+2, or clear it with null. `value` is required."""
+
+    value: ConvictionValue | None
+
+
+class ConvictionResponse(BaseModel):
+    """The instrument's Conviction after a change."""
+
+    conviction: ConvictionSchema
+
+
 class BasketSchema(BaseModel):
     """A Basket visible to the current user, with its members' symbols.
 

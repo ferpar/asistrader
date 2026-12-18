@@ -1,0 +1,35 @@
+.select {
+  font-size: 0.85rem;
+  padding: 0.1rem 0.25rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.strongNegative {
+  color: var(--color-error-dark, #c62828);
+  font-weight: 700;
+}
+
+.negative {
+  color: var(--color-error, #f44336);
+}
+
+.neutral {
+  color: var(--color-text, #333333);
+}
+
+.positive {
+  color: var(--color-success, #4caf50);
+}
+
+.strongPositive {
+  color: var(--color-success-dark, #388e3c);
+  font-weight: 700;
+}
+
+.none {
+  color: var(--color-text-muted, #666666);
+}
+
+.failed {
+  outline: 1px solid var(--color-error, #f44336);
+}

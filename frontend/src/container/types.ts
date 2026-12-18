@@ -18,6 +18,7 @@ import { BasketStore } from '../domain/basket/BasketStore'
 import { BasketDetailStore } from '../domain/basket/BasketDetailStore'
 import { BasketOverlayStore } from '../domain/basket/BasketOverlayStore'
 import { PortfolioStore } from '../domain/portfolio/PortfolioStore'
+import { ConvictionStore } from '../domain/conviction/ConvictionStore'
 
 export interface AppContainer {
   authStore: AuthStore
@@ -40,4 +41,5 @@ export interface AppContainer {
   basketDetailStore: BasketDetailStore
   basketOverlayStore: BasketOverlayStore
   portfolioStore: PortfolioStore
+  convictionStore: ConvictionStore
 }

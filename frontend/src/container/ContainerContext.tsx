@@ -110,3 +110,7 @@ export function useBasketOverlayStore() {
 export function usePortfolioStore() {
   return useContainer().portfolioStore
 }
+
+export function useConvictionStore() {
+  return useContainer().convictionStore
+}

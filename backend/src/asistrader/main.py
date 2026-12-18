@@ -13,6 +13,7 @@ from fastapi.responses import JSONResponse
 from asistrader.api.auth import router as auth_router
 from asistrader.api.baskets import router as baskets_router
 from asistrader.api.benchmarks import router as benchmarks_router
+from asistrader.api.convictions import router as convictions_router
 from asistrader.api.fund import router as fund_router
 from asistrader.api.fx import router as fx_router
 from asistrader.api.irr import router as irr_router
@@ -107,6 +108,7 @@ app.include_router(irr_router)
 app.include_router(radar_presets_router)
 app.include_router(baskets_router)
 app.include_router(portfolios_router)
+app.include_router(convictions_router)
 
 
 @app.exception_handler(InstrumentsUnavailableError)
