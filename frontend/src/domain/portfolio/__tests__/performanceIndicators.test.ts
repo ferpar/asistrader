@@ -10,6 +10,8 @@ function history(n: number, level: (i: number) => number): PortfolioHistory {
     date: new Date(start + i * 86_400_000).toISOString().slice(0, 10),
     invested: 1000,
     portfolioValue: 1000 + i,
+    cash: 0,
+    totalValue: 1000 + i,
     unrealizedGain: i,
     unrealizedGainPct: i / 1000,
     realizedGain: 0,

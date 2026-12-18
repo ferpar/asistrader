@@ -155,7 +155,7 @@ export const PortfolioDetailPage = observer(function PortfolioDetailPage({
   )
 })
 
-function SummaryKpis({ summary }: { summary: PortfolioSummary }) {
+export function SummaryKpis({ summary }: { summary: PortfolioSummary }) {
   const ccy = summary.currency
   const gain = summary.unrealizedGain.toNumber()
   const realized = summary.realizedGain.toNumber()
@@ -169,6 +169,22 @@ function SummaryKpis({ summary }: { summary: PortfolioSummary }) {
       <div className={styles.kpi}>
         <span className={styles.kpiLabel}>Portfolio Value</span>
         <span className={styles.kpiValue}>{fmtMoney(summary.portfolioValue.toNumber(), ccy)}</span>
+      </div>
+      <div className={styles.kpi}>
+        <span className={styles.kpiLabel}>Cash</span>
+        <span className={styles.kpiValue}>{fmtMoney(summary.cash.toNumber(), ccy)}</span>
+      </div>
+      <div className={styles.kpi}>
+        <span className={styles.kpiLabel}>Total Value</span>
+        <span className={styles.kpiValue}>{fmtMoney(summary.totalValue.toNumber(), ccy)}</span>
+      </div>
+      {/* Derived, not deposited (ADR 0007): set apart from real money movements. */}
+      <div
+        className={`${styles.kpi} ${styles.kpiDerived}`}
+        title="Derived from the Buys: what they needed beyond the Cash available on their date, treated as deposited then. Never entered."
+      >
+        <span className={styles.kpiLabel}>Implicit Funding</span>
+        <span className={styles.kpiValue}>{fmtMoney(summary.implicitFunding.toNumber(), ccy)}</span>
       </div>
       <div className={styles.kpi}>
         <span className={styles.kpiLabel}>Unrealized Gain</span>
