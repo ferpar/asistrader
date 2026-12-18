@@ -29,13 +29,20 @@ doesn't see it. Portfolio Value uses each instrument's latest stored close
 (never the adjusted close) converted at the valuation day's FX rate.
 
 The replay also derives the Portfolio's Cash (ADR 0007), in Portfolio
-currency: a Sell's net proceeds go into it and a Buy's cost (fees included)
-draws it down. A Buy that needs more than the Cash available at that point
-of the replay gets Implicit Funding for the shortfall, treated as deposited
-on its date, so a Portfolio works without any Deposits. Implicit Funding is
-derived, never stored: editing a Buy reshapes it. Cash is reported beside
-the other figures but never enters them: Portfolio Value, Invested, the
-Gains, XIRR and the Performance Index measure the Holdings only, and Total
+currency. Deposits and a Sell's net proceeds go into it; a Buy's cost (fees
+included) and Withdrawals draw it down. Cash is settled per day: everything
+a day brings in is available to everything it takes out, whatever order the
+Transactions were entered in (only Cash; Lots are still consumed in entry
+order). Buys needing more than the Cash available that day get Implicit
+Funding for the shortfall, treated as deposited on that day, so a Portfolio
+works without any Deposits; a Sell whose fees exceed its proceeds needs
+money like a Buy, so Cash never goes negative. Withdrawals are settled
+after the day's Buys and are never implicitly funded: one beyond the Cash
+left is rejected (`CashShortfallError`), like an oversell. Implicit Funding
+is derived, never stored: editing a Transaction reshapes it. Cash is
+reported beside the other figures but never enters them: Portfolio Value,
+Invested, the Gains, XIRR and the Performance Index measure the Holdings
+only (Deposits and Withdrawals are not among their cash flows), and Total
 Value (Portfolio Value + Cash) is the money in the Portfolio.
 
 Each Holding has an Asset Class: its ticker's override if set; else ETF when
@@ -98,6 +105,10 @@ class OversellError(PortfolioReplayError):
     """A Sell exceeds the units held at that point of the replay (long-only)."""
 
 
+class CashShortfallError(PortfolioReplayError):
+    """A Withdrawal exceeds the Cash available on its date."""
+
+
 @dataclass
 class Lot:
     """Units bought in one Buy, with their date and cost in Portfolio currency.
@@ -115,28 +126,71 @@ class Lot:
     price: float
 
 
+# Below this, a Withdrawal's excess over Cash is float noise, not a shortfall.
+_CASH_TOLERANCE = 1e-6
+
+
 @dataclass
 class Cash:
     """A Portfolio's Cash as the replay leaves it, in Portfolio currency
-    (ADR 0007). Money in (`receive`: Sell proceeds) adds to `balance`; a Buy
-    `spend`s it, and what it needs beyond `balance` is Implicit Funding,
-    accumulated in `implicit_funding`. A Deposit would `receive` too; a
-    Withdrawal beyond `balance` is to be rejected, like an oversell."""
+    (ADR 0007), settled once per day.
+
+    During a day, `receive` (Deposits, Sell proceeds), `spend` (Buys, and a
+    Sell whose fees exceed its proceeds) and `withdraw` only queue amounts;
+    `settle` applies them at the day's close: what came in, then what the
+    Buys need (any shortfall is Implicit Funding, accumulated in
+    `implicit_funding`), then the Withdrawals, which are never implicitly
+    funded. `deposits` and `withdrawals` total the real money moved.
+    """
 
     balance: float = 0.0
     implicit_funding: float = 0.0
+    deposits: float = 0.0
+    withdrawals: float = 0.0
+    _incoming: float = 0.0
+    _needed: float = 0.0
+    _withdrawing: list[tuple[PortfolioTransaction, float]] = field(default_factory=list)
 
     def receive(self, amount: float) -> None:
-        self.balance += amount
+        """Money in. A negative amount (fees beyond proceeds) is money needed."""
+        if amount >= 0:
+            self._incoming += amount
+        else:
+            self._needed -= amount
 
     def spend(self, amount: float) -> None:
-        """Draw `amount` from the balance; fund any shortfall implicitly."""
-        shortfall = amount - self.balance
+        self._needed += amount
+
+    def deposit(self, amount: float) -> None:
+        self.deposits += amount
+        self._incoming += amount
+
+    def withdraw(self, tx: PortfolioTransaction, amount: float) -> None:
+        self._withdrawing.append((tx, amount))
+
+    def settle(self) -> None:
+        """Close the day. Raises `CashShortfallError` (with `transaction` set)
+        for the first Withdrawal the Cash left can't cover."""
+        available = self.balance + self._incoming
+        shortfall = self._needed - available
         if shortfall > 0:
             self.implicit_funding += shortfall
-            self.balance = 0.0
+            available = 0.0
         else:
-            self.balance -= amount
+            available -= self._needed
+        withdrawing = self._withdrawing
+        self._incoming, self._needed, self._withdrawing = 0.0, 0.0, []
+        for tx, amount in withdrawing:
+            if amount > available + _CASH_TOLERANCE:
+                error = CashShortfallError(
+                    f"Withdrawal of {amount:,.2f} on {tx.date.isoformat()} exceeds the "
+                    f"{available:,.2f} Cash available then (short by {amount - available:,.2f})"
+                )
+                error.transaction = tx
+                raise error
+            available = max(0.0, available - amount)
+            self.withdrawals += amount
+        self.balance = available
 
 
 @dataclass
@@ -285,6 +339,8 @@ class SummaryFigures:
     # Every Closed Lot, in replay order; their Realized Gains add up to
     # `realized_gain`.
     closed_lots: list[ClosedLot] = field(default_factory=list)
+    deposits: float = 0.0
+    withdrawals: float = 0.0
 
 
 def _to_portfolio_currency(
@@ -416,7 +472,14 @@ def _apply(
     ccy: str | None,
     factors: _SplitFactors,
 ) -> None:
-    """Apply one Buy or Sell to the Ledger, in the split-adjusted basis."""
+    """Apply one Transaction to the Ledger: a Buy or Sell in the split-adjusted
+    basis, a Deposit or Withdrawal to Cash only."""
+    if tx.kind == TransactionKind.DEPOSIT.value:
+        ledger.cash.deposit(float(tx.amount))
+        return
+    if tx.kind == TransactionKind.WITHDRAWAL.value:
+        ledger.cash.withdraw(tx, float(tx.amount))
+        return
     if ccy is None:
         raise InstrumentCurrencyUnknownError(f"The currency of {tx.ticker} is unknown")
     ledger.instrument_currency[tx.ticker] = ccy
@@ -486,7 +549,10 @@ def instruments_of(db: Session, portfolio_id: int) -> set[str]:
     return {
         symbol
         for (symbol,) in db.query(PortfolioTransaction.ticker)
-        .filter(PortfolioTransaction.portfolio_id == portfolio_id)
+        .filter(
+            PortfolioTransaction.portfolio_id == portfolio_id,
+            PortfolioTransaction.ticker.isnot(None),
+        )
         .distinct()
     }
 
@@ -500,13 +566,13 @@ def replay(
 
     `on_new_date(d, ledger)`, if given, is called just before the first
     Transaction dated `d` is applied, so `ledger` is the state at the close
-    of every day before `d`. It lets the daily history walk the replay once
+    of every day before `d` (Cash settled). It lets the daily history walk the replay once
     instead of replaying again for each day.
 
     Raises a `PortfolioReplayError` subclass when the list can't be replayed.
     """
     transactions = transactions_of(db, portfolio.id)
-    symbols = {tx.ticker for tx in transactions}
+    symbols = {tx.ticker for tx in transactions if tx.ticker is not None}
     currencies = dict(
         db.query(Ticker.symbol, Ticker.currency).filter(Ticker.symbol.in_(symbols)).all()
     )
@@ -516,14 +582,18 @@ def replay(
     ledger = Ledger(currency=portfolio.currency)
     replayed_date: date | None = None
     for tx in transactions:
-        if on_new_date is not None and tx.date != replayed_date:
-            on_new_date(tx.date, ledger)
+        if tx.date != replayed_date:
+            if replayed_date is not None:
+                ledger.cash.settle()
+            if on_new_date is not None:
+                on_new_date(tx.date, ledger)
             replayed_date = tx.date
         try:
             _apply(rates, ledger, tx, currencies.get(tx.ticker), factors)
         except PortfolioReplayError as e:
             e.transaction = tx
             raise
+    ledger.cash.settle()
 
     return ledger
 
@@ -724,8 +794,8 @@ def compute_summary(
     db: Session, portfolio: Portfolio, as_of: date | None = None
 ) -> SummaryFigures:
     """Invested, Portfolio Value, Unrealized / Realized / Total Gain,
-    Weighted Days Open, Simple TIR, XIRR, Cash, Implicit Funding, Total Value
-    and Holdings (each with its XIRR and its Lots') as of `as_of` (today by
+    Weighted Days Open, Simple TIR, XIRR, Cash, Implicit Funding, Total Value,
+    Deposits and Withdrawals to date, and Holdings (each with its XIRR and its Lots') as of `as_of` (today by
     default).
 
     Holdings are valued by `Valuation` on `as_of`, exactly like the history
@@ -809,4 +879,6 @@ def compute_summary(
         implicit_funding=ledger.cash.implicit_funding,
         total_value=portfolio_value + ledger.cash.balance,
         closed_lots=ledger.closed_lots,
+        deposits=ledger.cash.deposits,
+        withdrawals=ledger.cash.withdrawals,
     )

@@ -4,7 +4,8 @@ Two fixture Portfolios exercise everything the replay does (Buys and Sells
 with fees, a Sell that partly consumes a Lot, entered and stored FX rates, a
 split, a Holding sold out and bought again). Their figures were captured
 before Cash existed and are pinned here: Portfolio Value, Invested, the
-Gains, XIRR and the Performance Index must not move.
+Gains, XIRR and the Performance Index must not move, neither with Cash nor
+when Deposits and Withdrawals are added to the same Buys and Sells.
 """
 
 from collections.abc import Callable
@@ -47,9 +48,18 @@ def _record(client: TestClient, pid: int, kind: str, day: date, **fields) -> Non
     assert response.status_code == 201, response.text
 
 
-def _seed_mixed_portfolio(client: TestClient, db: Session, day: Callable[[int], date]) -> int:
+def _money(client: TestClient, pid: int, kind: str, day: date, amount: float) -> None:
+    body = {"kind": kind, "date": day.isoformat(), "amount": amount}
+    response = client.post(f"/api/portfolios/{pid}/transactions", json=body)
+    assert response.status_code == 201, response.text
+
+
+def _seed_mixed_portfolio(
+    client: TestClient, db: Session, day: Callable[[int], date], money: bool = False
+) -> int:
     """A EUR Portfolio holding a USD instrument that splits 2-for-1 and a EUR
-    one; `day(n)` is the n-th day of the fixture's calendar."""
+    one; `day(n)` is the n-th day of the fixture's calendar. With `money`,
+    Deposits and a Withdrawal move Cash around the same Buys and Sells."""
     _seed_ticker(
         db,
         "AAA",
@@ -83,18 +93,25 @@ def _seed_mixed_portfolio(client: TestClient, db: Session, day: Callable[[int], 
     # Sells BBB out, then buys it again.
     _record(client, pid, "sell", day(8), ticker="BBB", units=5, price=52.0, fees=0.5)
     _record(client, pid, "buy", day(9), ticker="BBB", units=2, price=51.0)
+    if money:
+        # Partly funds the first Buy; the Withdrawal takes part of the first
+        # Sell's proceeds; the last Deposit stays as Cash.
+        _money(client, pid, "deposit", day(0), 300.0)
+        _money(client, pid, "withdrawal", day(5), 100.0)
+        _money(client, pid, "deposit", day(9), 50.0)
     return pid
 
 
 class TestHistoryIsUnchanged:
     """Absolute dates, so the business days (and the chained index) are fixed."""
 
+    @pytest.mark.parametrize("money", [False, True], ids=["trades", "with-deposits"])
     def test_money_columns_and_performance_index(
-        self, client: TestClient, db_session: Session
+        self, client: TestClient, db_session: Session, money: bool
     ) -> None:
         # Tuesday 2024-01-02 onwards.
         pid = _seed_mixed_portfolio(
-            client, db_session, lambda n: date(2024, 1, 2) + timedelta(days=n)
+            client, db_session, lambda n: date(2024, 1, 2) + timedelta(days=n), money
         )
 
         response = client.get(f"/api/portfolios/{pid}/history", params={"to": "2024-01-12"})
@@ -118,9 +135,12 @@ class TestHistoryIsUnchanged:
 class TestSummaryIsUnchanged:
     """Dates relative to today, so XIRR (which annualises to today) is fixed."""
 
-    def test_money_figures_and_xirr(self, client: TestClient, db_session: Session) -> None:
+    @pytest.mark.parametrize("money", [False, True], ids=["trades", "with-deposits"])
+    def test_money_figures_and_xirr(
+        self, client: TestClient, db_session: Session, money: bool
+    ) -> None:
         pid = _seed_mixed_portfolio(
-            client, db_session, lambda n: date.today() - timedelta(days=400 - 30 * n)
+            client, db_session, lambda n: date.today() - timedelta(days=400 - 30 * n), money
         )
 
         response = client.get(f"/api/portfolios/{pid}/summary")

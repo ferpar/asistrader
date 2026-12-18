@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 
 from asistrader.auth.dependencies import get_current_user
 from asistrader.db.database import get_db
-from asistrader.models.db import TransactionKind, User
+from asistrader.models.db import PortfolioTransaction, TransactionKind, User
 from asistrader.models.schemas import (
     PortfolioCreateRequest,
     PortfolioHistorySchema,
@@ -34,6 +34,7 @@ from asistrader.services.portfolio_import_service import ImportFileError
 from asistrader.services.portfolio_service import (
     PortfolioNameExistsError,
     PortfolioNotFoundError,
+    TransactionFields,
     TransactionNotFoundError,
 )
 from asistrader.services.ticker_service import TickerValidationError
@@ -119,8 +120,8 @@ def delete_portfolio(
 # ── Transactions ──
 
 
-def _transaction_fields(request: PortfolioTransactionCreateRequest) -> dict:
-    return dict(
+def _transaction_fields(request: PortfolioTransactionCreateRequest) -> TransactionFields:
+    return TransactionFields(
         kind=TransactionKind(request.kind),
         on_date=request.date,
         ticker=request.ticker,
@@ -128,7 +129,17 @@ def _transaction_fields(request: PortfolioTransactionCreateRequest) -> dict:
         price=request.price,
         fees=request.fees,
         fx_rate=request.fx_rate,
+        amount=request.amount,
+        note=request.note,
     )
+
+
+def _describe(transaction: PortfolioTransaction) -> str:
+    """"Buy of SPY" or "Deposit of 1,000.00": what a message names."""
+    subject = (
+        transaction.ticker if transaction.ticker is not None else f"{transaction.amount:,.2f}"
+    )
+    return f"{transaction.kind.capitalize()} of {subject}"
 
 
 @router.get("/{portfolio_id}/transactions", response_model=PortfolioTransactionListResponse)
@@ -158,7 +169,7 @@ def create_transaction(
 ) -> PortfolioTransactionResponse:
     try:
         transaction = portfolio_service.create_transaction(
-            db, current_user.id, portfolio_id, **_transaction_fields(request)
+            db, current_user.id, portfolio_id, _transaction_fields(request)
         )
     except PortfolioNotFoundError as e:
         raise HTTPException(status_code=404, detail=str(e))
@@ -168,7 +179,7 @@ def create_transaction(
         raise HTTPException(status_code=422, detail=str(e))
     return PortfolioTransactionResponse(
         transaction=PortfolioTransactionSchema.model_validate(transaction),
-        message=f"{transaction.kind.capitalize()} of {transaction.ticker} recorded",
+        message=f"{_describe(transaction)} recorded",
     )
 
 
@@ -184,14 +195,15 @@ def update_transaction(
     current_user: User = Depends(get_current_user),
 ) -> PortfolioTransactionResponse:
     """Replace a Transaction. Rejected (422) if the edited list no longer
-    replays, e.g. a later Sell would exceed the units held."""
+    replays, e.g. a later Sell would exceed the units held or a later
+    Withdrawal the Cash available."""
     try:
         transaction = portfolio_service.update_transaction(
             db,
             current_user.id,
             portfolio_id,
             transaction_id,
-            **_transaction_fields(request),
+            _transaction_fields(request),
         )
     except (PortfolioNotFoundError, TransactionNotFoundError) as e:
         raise HTTPException(status_code=404, detail=str(e))
@@ -201,7 +213,7 @@ def update_transaction(
         raise HTTPException(status_code=422, detail=str(e))
     return PortfolioTransactionResponse(
         transaction=PortfolioTransactionSchema.model_validate(transaction),
-        message=f"{transaction.kind.capitalize()} of {transaction.ticker} updated",
+        message=f"{_describe(transaction)} updated",
     )
 
 
@@ -214,7 +226,7 @@ def import_transactions(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ) -> PortfolioImportResponse:
-    """Import Buys and Sells from CSV text, all or nothing. The rows are
+    """Import Buys, Sells, Deposits and Withdrawals from CSV text, all or nothing. The rows are
     validated together with the existing Transactions in date order; if any
     row fails (e.g. a Sell exceeding the units held), nothing is recorded and
     every failing row is reported with a reason."""

@@ -49,15 +49,33 @@ class FutureTransactionError(PortfolioReplayError):
 
 @dataclass
 class TransactionFields:
-    """A Buy or Sell as entered, before it is recorded."""
+    """A Transaction as entered, before it is recorded: a Buy or Sell has
+    `ticker`, `units` and `price`; a Deposit or Withdrawal has `amount`."""
 
     kind: TransactionKind
     on_date: date
-    ticker: str
-    units: Decimal
-    price: Decimal
+    ticker: str | None = None
+    units: Decimal | None = None
+    price: Decimal | None = None
     fees: Decimal = Decimal(0)
     fx_rate: Decimal | None = None
+    amount: Decimal | None = None
+    note: str | None = None
+
+    def __post_init__(self) -> None:
+        if self.ticker is not None:
+            self.ticker = self.ticker.strip().upper()
+
+    def write_to(self, transaction: PortfolioTransaction) -> None:
+        transaction.kind = self.kind.value
+        transaction.date = self.on_date
+        transaction.ticker = self.ticker
+        transaction.units = self.units
+        transaction.price = self.price
+        transaction.fees = self.fees
+        transaction.fx_rate = self.fx_rate
+        transaction.amount = self.amount
+        transaction.note = self.note
 
 
 class TransactionBatchError(Exception):
@@ -195,6 +213,23 @@ def _validate(db: Session, portfolio: Portfolio) -> None:
         raise
 
 
+def _prepare(db: Session, portfolio: Portfolio, fields: TransactionFields) -> None:
+    """Check what a Transaction needs before it is recorded.
+
+    A Transaction can't be dated in the future (checked first, so nothing is
+    created for one). A Buy or Sell also needs its ticker and FX rate stored;
+    a Deposit or Withdrawal needs nothing more (its amount is already in the
+    Portfolio's currency).
+    """
+    if fields.on_date > date.today():
+        raise FutureTransactionError("A Transaction can't be in the future")
+    if fields.kind.moves_money:
+        return
+    _prepare_instrument(
+        db, portfolio, fields.kind, fields.ticker, fields.on_date, fields.fx_rate
+    )
+
+
 def _prepare_instrument(
     db: Session,
     portfolio: Portfolio,
@@ -203,15 +238,11 @@ def _prepare_instrument(
     on_date: date,
     fx_rate: Decimal | None,
 ) -> None:
-    """Make sure the ticker and the FX rate a Transaction needs are stored.
+    """Make sure the ticker and the FX rate a Buy or Sell needs are stored.
 
-    A Transaction can't be dated in the future (checked first, so nothing is
-    created for one). A Buy of an unknown ticker creates it and loads its
-    history. A Sell can only be of a ticker already held, so an unknown one is
-    rejected.
+    A Buy of an unknown ticker creates it and loads its history. A Sell can
+    only be of a ticker already held, so an unknown one is rejected.
     """
-    if on_date > date.today():
-        raise FutureTransactionError("A Transaction can't be in the future")
     since = on_date - timedelta(days=fx_service.EARLIEST_DATE_BUFFER_DAYS)
     if kind == TransactionKind.BUY:
         instrument = ensure_ticker_with_history(db, symbol, since)
@@ -228,40 +259,22 @@ def _prepare_instrument(
 
 
 def create_transaction(
-    db: Session,
-    user_id: int,
-    portfolio_id: int,
-    *,
-    kind: TransactionKind,
-    on_date: date,
-    ticker: str,
-    units: Decimal,
-    price: Decimal,
-    fees: Decimal = Decimal(0),
-    fx_rate: Decimal | None = None,
+    db: Session, user_id: int, portfolio_id: int, fields: TransactionFields
 ) -> PortfolioTransaction:
-    """Record a Buy or Sell, validated by replaying the full Transaction list.
+    """Record a Transaction, validated by replaying the full Transaction list.
 
     Raises:
         PortfolioNotFoundError: the Portfolio isn't the user's.
         TickerValidationError: a Buy's ticker is unknown to Yahoo too.
         PortfolioReplayError: the list no longer replays — e.g. the Transaction
-            can't be costed (no FX rate, no currency) or a Sell oversells.
+            can't be costed (no FX rate, no currency), a Sell oversells or a
+            Withdrawal exceeds the Cash available.
     """
     portfolio = get_portfolio(db, user_id, portfolio_id)
-    symbol = ticker.strip().upper()
-    _prepare_instrument(db, portfolio, kind, symbol, on_date, fx_rate)
+    _prepare(db, portfolio, fields)
 
-    transaction = PortfolioTransaction(
-        portfolio_id=portfolio.id,
-        kind=kind.value,
-        date=on_date,
-        ticker=symbol,
-        units=units,
-        price=price,
-        fees=fees,
-        fx_rate=fx_rate,
-    )
+    transaction = PortfolioTransaction(portfolio_id=portfolio.id)
+    fields.write_to(transaction)
     db.add(transaction)
     db.flush()
     _validate(db, portfolio)
@@ -277,7 +290,7 @@ def create_transactions(
     batch: list[TransactionFields],
     record: bool = True,
 ) -> list[PortfolioTransaction]:
-    """Record a batch of Buys and Sells all together, or none of them.
+    """Record a batch of Transactions all together, or none of them.
 
     With `record=False` the batch is only validated (nothing is recorded and
     an empty list is returned), so a caller can report every error.
@@ -288,8 +301,9 @@ def create_transactions(
     long as it is dated later. Every failing Transaction is reported: when
     one fails it is set aside and the rest replayed again, so later errors
     don't hide behind the first. A failure caused in an existing Transaction
-    (e.g. an earlier Sell making a later existing Sell oversell) is blamed on
-    the latest batch Transaction of that ticker dated on or before it.
+    (e.g. an earlier Sell making a later existing Sell oversell, or an
+    earlier Buy leaving an existing Withdrawal uncovered) is blamed on the
+    latest batch Transaction dated on or before it that could cause it.
 
     Raises:
         PortfolioNotFoundError: the Portfolio isn't the user's.
@@ -300,12 +314,8 @@ def create_transactions(
     errors: dict[int, str] = {}
     # Buys first, so a Sell of a ticker the batch itself creates finds it.
     for i in sorted(range(len(batch)), key=lambda i: batch[i].kind != TransactionKind.BUY):
-        fields = batch[i]
-        fields.ticker = fields.ticker.strip().upper()
         try:
-            _prepare_instrument(
-                db, portfolio, fields.kind, fields.ticker, fields.on_date, fields.fx_rate
-            )
+            _prepare(db, portfolio, batch[i])
         except (TickerValidationError, PortfolioReplayError) as e:
             errors[i] = str(e)
 
@@ -315,17 +325,8 @@ def create_transactions(
     )
     pending: dict[int, PortfolioTransaction] = {}
     for i in order:
-        f = batch[i]
-        pending[i] = PortfolioTransaction(
-            portfolio_id=portfolio.id,
-            kind=f.kind.value,
-            date=f.on_date,
-            ticker=f.ticker,
-            units=f.units,
-            price=f.price,
-            fees=f.fees,
-            fx_rate=f.fx_rate,
-        )
+        pending[i] = PortfolioTransaction(portfolio_id=portfolio.id)
+        batch[i].write_to(pending[i])
         db.add(pending[i])
     db.flush()
 
@@ -365,10 +366,15 @@ def _culprit(
             return i
     if failed is None:
         return None
+    if failed.kind == TransactionKind.WITHDRAWAL.value:
+        # Uncovered by money taken out earlier: a Buy or another Withdrawal.
+        def could_cause(tx: PortfolioTransaction) -> bool:
+            return tx.kind in (TransactionKind.BUY.value, TransactionKind.WITHDRAWAL.value)
+    else:
+        def could_cause(tx: PortfolioTransaction) -> bool:
+            return tx.ticker == failed.ticker
     earlier = [
-        i
-        for i, tx in pending.items()
-        if tx.ticker == failed.ticker and tx.date <= failed.date
+        i for i, tx in pending.items() if could_cause(tx) and tx.date <= failed.date
     ]
     return max(earlier, key=lambda i: (pending[i].date, i)) if earlier else None
 
@@ -394,33 +400,20 @@ def update_transaction(
     user_id: int,
     portfolio_id: int,
     transaction_id: int,
-    *,
-    kind: TransactionKind,
-    on_date: date,
-    ticker: str,
-    units: Decimal,
-    price: Decimal,
-    fees: Decimal = Decimal(0),
-    fx_rate: Decimal | None = None,
+    fields: TransactionFields,
 ) -> PortfolioTransaction:
-    """Replace a Transaction's fields; the whole list must still replay.
+    """Replace a Transaction's fields (its kind included); the whole list must
+    still replay.
 
-    An edit that makes any later Sell oversell is rejected and nothing changes.
-    Raises the same errors as `create_transaction`, plus
-    `TransactionNotFoundError`.
+    An edit that makes any later Sell oversell, or leaves any later
+    Withdrawal uncovered, is rejected and nothing changes. Raises the same
+    errors as `create_transaction`, plus `TransactionNotFoundError`.
     """
     portfolio = get_portfolio(db, user_id, portfolio_id)
     transaction = _get_transaction(db, portfolio, transaction_id)
-    symbol = ticker.strip().upper()
-    _prepare_instrument(db, portfolio, kind, symbol, on_date, fx_rate)
+    _prepare(db, portfolio, fields)
 
-    transaction.kind = kind.value
-    transaction.date = on_date
-    transaction.ticker = symbol
-    transaction.units = units
-    transaction.price = price
-    transaction.fees = fees
-    transaction.fx_rate = fx_rate
+    fields.write_to(transaction)
     db.flush()
     _validate(db, portfolio)
     db.commit()
@@ -432,7 +425,8 @@ def delete_transaction(
     db: Session, user_id: int, portfolio_id: int, transaction_id: int
 ) -> None:
     """Delete a Transaction; the remaining list must still replay, so deleting
-    a Buy that a later Sell depends on is rejected as an oversell."""
+    a Buy that a later Sell depends on is rejected as an oversell, and a
+    Deposit or Sell a later Withdrawal depends on as a Cash shortfall."""
     portfolio = get_portfolio(db, user_id, portfolio_id)
     transaction = _get_transaction(db, portfolio, transaction_id)
     db.delete(transaction)
@@ -488,7 +482,7 @@ def get_history(
 def _sync_portfolio_fx(db: Session, portfolio: Portfolio) -> None:
     """Load FX rates for the Portfolio's currencies since its first Transaction."""
     transactions = transactions_of(db, portfolio.id)
-    symbols = {tx.ticker for tx in transactions}
+    symbols = {tx.ticker for tx in transactions if tx.ticker is not None}
     currencies = {
         c
         for (c,) in db.query(Ticker.currency).filter(Ticker.symbol.in_(symbols))
