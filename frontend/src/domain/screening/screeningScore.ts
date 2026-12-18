@@ -123,7 +123,12 @@ function rsiBandScalar(rsi: number | null): number | null {
   return 0
 }
 
-function technicalMetrics(ind: TickerIndicators): Pick<
+/**
+ * The technical family's raw metrics from an indicator set. Vigor uses the
+ * same five metrics, ported to the backend (`services/vigor/indicators.py`)
+ * and kept in step through the shared fixture in `domain/vigor/__fixtures__`.
+ */
+export function technicalMetrics(ind: TickerIndicators): Pick<
   MetricValues,
   'avgAnnualizedTir' | 'bullishScore' | 'divergence' | 'rsiBand' | 'rsiLatest' | 'momentum'
 > {

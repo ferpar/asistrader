@@ -23,6 +23,7 @@ from asistrader.api.radar_presets import router as radar_presets_router
 from asistrader.api.strategies import router as strategies_router
 from asistrader.api.tickers import router as tickers_router
 from asistrader.api.trades import router as trades_router
+from asistrader.api.vigor import router as vigor_router
 from asistrader.db.database import MAX_OVERFLOW, POOL_SIZE
 from asistrader.market_data.bars import BarsUnavailableError
 from asistrader.market_data.fx import FxUnavailableError
@@ -109,6 +110,7 @@ app.include_router(radar_presets_router)
 app.include_router(baskets_router)
 app.include_router(portfolios_router)
 app.include_router(convictions_router)
+app.include_router(vigor_router)
 
 
 @app.exception_handler(InstrumentsUnavailableError)
