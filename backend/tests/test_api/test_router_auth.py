@@ -21,6 +21,7 @@ GUARDED_PREFIXES = (
     "/api/benchmarks",
     "/api/baskets",
     "/api/portfolios",
+    "/api/vigor",
 )
 
 

@@ -111,11 +111,14 @@ def vigor_metrics(metrics: TechnicalMetrics) -> dict[MetricKey, float | None]:
 
 def score_metrics(
     values: Mapping[MetricKey, float | None],
-    bounds: Mapping[MetricKey, Bounds] = BOUNDS,
-    weights: Mapping[MetricKey, float] = WEIGHTS,
+    bounds: Mapping[MetricKey, Bounds] | None = None,
+    weights: Mapping[MetricKey, float] | None = None,
 ) -> Vigor:
     """Vigor from raw metric values: each normalised through its bounds,
-    weighted over the metrics present, ×100."""
+    weighted over the metrics present, ×100. Bounds and weights default to
+    the module's `BOUNDS` and `WEIGHTS`, read on each call."""
+    bounds = BOUNDS if bounds is None else bounds
+    weights = WEIGHTS if weights is None else weights
     normalized = {
         key: None if values.get(key) is None else normalize(values[key], bounds[key])  # type: ignore[arg-type]
         for key in weights
