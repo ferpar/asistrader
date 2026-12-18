@@ -44,10 +44,12 @@ export function mapTransaction(dto: PortfolioTransactionDTO): PortfolioTransacti
     kind: dto.kind,
     date: parseDateOnly(dto.date),
     ticker: dto.ticker,
-    units: Decimal.from(dto.units),
-    price: Decimal.from(dto.price),
+    units: decimalOrNull(dto.units),
+    price: decimalOrNull(dto.price),
     fees: Decimal.from(dto.fees),
     fxRate: decimalOrNull(dto.fx_rate),
+    amount: decimalOrNull(dto.amount),
+    note: dto.note,
   }
 }
 
@@ -73,6 +75,7 @@ export function mapHistory(dto: PortfolioHistoryDTO): PortfolioHistory {
       portfolioValue: dto.portfolio_value[i],
       cash: dto.cash[i],
       totalValue: dto.total_value[i],
+      implicitFunding: dto.implicit_funding[i],
       unrealizedGain: dto.unrealized_gain[i],
       unrealizedGainPct: dto.unrealized_gain_pct[i],
       realizedGain: dto.realized_gain[i],
@@ -170,5 +173,7 @@ export function mapSummary(dto: PortfolioSummaryDTO): PortfolioSummary {
     implicitFunding: Decimal.from(dto.implicit_funding),
     totalValue: Decimal.from(dto.total_value),
     closedLots: dto.closed_lots.map(mapClosedLot),
+    deposits: Decimal.from(dto.deposits),
+    withdrawals: Decimal.from(dto.withdrawals),
   }
 }

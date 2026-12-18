@@ -3,11 +3,13 @@ import { observer } from '@legendapp/state/react'
 import { useTickerStore } from '../../container/ContainerContext'
 import { localTodayIso } from '../../utils/dateOnly'
 import type { Decimal } from '../../domain/shared/Decimal'
-import type {
-  Portfolio,
-  PortfolioTransaction,
-  TransactionInput,
-  TransactionKind,
+import {
+  movesMoney,
+  TRANSACTION_KIND_LABELS,
+  type Portfolio,
+  type PortfolioTransaction,
+  type TransactionInput,
+  type TransactionKind,
 } from '../../domain/portfolio/types'
 import styles from './Portfolio.module.css'
 
@@ -21,25 +23,24 @@ interface TransactionFormProps {
   onCancel?: () => void
 }
 
-const EMPTY = { ticker: '', units: '', price: '', fees: '', fxRate: '' }
+const EMPTY = { ticker: '', units: '', price: '', fees: '', fxRate: '', amount: '', note: '' }
 
 const str = (value: Decimal | null) => (value === null ? '' : String(value.toNumber()))
 
 function fieldsOf(tx: PortfolioTransaction | undefined): typeof EMPTY {
   if (!tx) return EMPTY
   return {
-    ticker: tx.ticker,
+    ticker: tx.ticker ?? '',
     units: str(tx.units),
     price: str(tx.price),
     fees: str(tx.fees),
     fxRate: str(tx.fxRate),
+    amount: str(tx.amount),
+    note: tx.note ?? '',
   }
 }
 
-const SUBMIT_LABEL: Record<TransactionKind, string> = {
-  buy: 'Add Buy',
-  sell: 'Add Sell',
-}
+const KINDS: TransactionKind[] = ['buy', 'sell', 'deposit', 'withdrawal']
 
 /**
  * Validate the fields for the chosen kind and build the input, or return the
@@ -50,6 +51,12 @@ function toInput(
   date: string,
   fields: typeof EMPTY,
 ): TransactionInput | string {
+  if (movesMoney(kind)) {
+    const amount = Number(fields.amount)
+    if (fields.amount === '' || !(amount > 0)) return 'A positive amount is required.'
+    const note = fields.note.trim()
+    return { kind, date, amount, ...(note ? { note } : {}) }
+  }
   const ticker = fields.ticker.trim().toUpperCase()
   const units = Number(fields.units)
   const price = Number(fields.price)
@@ -63,12 +70,14 @@ function toInput(
 }
 
 /**
- * Record or edit a Buy or Sell, with units and price as the broker reported
- * them on that date (stock splits are applied automatically). A Buy may name
- * any symbol (an unknown one is created and its history loaded by the
- * backend); a Sell consumes the oldest Lots first and is rejected if it
- * exceeds the units held. Leave the FX rate empty to use the stored rate for
- * the date.
+ * Record or edit a Transaction. A Buy or Sell takes units and price as the
+ * broker reported them on that date (stock splits are applied
+ * automatically). A Buy may name any symbol (an unknown one is created and
+ * its history loaded by the backend); a Sell consumes the oldest Lots first
+ * and is rejected if it exceeds the units held. Leave the FX rate empty to
+ * use the stored rate for the date. A Deposit or Withdrawal takes an amount
+ * in the Portfolio's currency and an optional note; a Withdrawal beyond the
+ * Cash available on its date is rejected.
  */
 export const TransactionForm = observer(function TransactionForm({
   portfolio,
@@ -86,6 +95,7 @@ export const TransactionForm = observer(function TransactionForm({
   const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
 
+  const money = movesMoney(kind)
   const set = (key: keyof typeof EMPTY) => (e: React.ChangeEvent<HTMLInputElement>) =>
     setFields((f) => ({ ...f, [key]: e.target.value }))
 
@@ -102,7 +112,9 @@ export const TransactionForm = observer(function TransactionForm({
       await onSubmit(input)
       if (!initial) setFields(EMPTY)
       // The backend created an unknown ticker: let the rest of the app see it.
-      if (!tickers.some((t) => t.symbol === input.ticker)) tickerStore.loadTickers()
+      if ('ticker' in input && !tickers.some((t) => t.symbol === input.ticker)) {
+        tickerStore.loadTickers()
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : `Failed to save ${kind}`)
     } finally {
@@ -120,48 +132,66 @@ export const TransactionForm = observer(function TransactionForm({
       <label>
         Kind
         <select value={kind} onChange={(e) => setKind(e.target.value as TransactionKind)}>
-          <option value="buy">Buy</option>
-          <option value="sell">Sell</option>
+          {KINDS.map((k) => (
+            <option key={k} value={k}>
+              {TRANSACTION_KIND_LABELS[k]}
+            </option>
+          ))}
         </select>
       </label>
       <label>
         Date
         <input type="date" value={date} max={localTodayIso()} onChange={(e) => setDate(e.target.value)} />
       </label>
-      <label>
-        Ticker
-        <input list={listId} value={fields.ticker} onChange={set('ticker')} placeholder="SAN.MC" />
-        <datalist id={listId}>
-          {suggestions.map((t) => (
-            <option key={t.symbol} value={t.symbol}>{t.name ?? ''}</option>
-          ))}
-        </datalist>
-      </label>
-      <label>
-        Units
-        <input type="number" step="any" min="0" value={fields.units} onChange={set('units')} />
-      </label>
-      <label>
-        Price
-        <input type="number" step="any" min="0" value={fields.price} onChange={set('price')} />
-      </label>
-      <label>
-        Fees
-        <input type="number" step="any" min="0" value={fields.fees} onChange={set('fees')} placeholder="0" />
-      </label>
-      <label title={`Units of ${portfolio.currency} per unit of the instrument's currency`}>
-        FX rate → {portfolio.currency}
-        <input
-          type="number"
-          step="any"
-          min="0"
-          value={fields.fxRate}
-          onChange={set('fxRate')}
-          placeholder="stored"
-        />
-      </label>
+      {money ? (
+        <>
+          <label>
+            Amount ({portfolio.currency})
+            <input type="number" step="any" min="0" value={fields.amount} onChange={set('amount')} />
+          </label>
+          <label>
+            Note
+            <input value={fields.note} onChange={set('note')} maxLength={200} placeholder="optional" />
+          </label>
+        </>
+      ) : (
+        <>
+          <label>
+            Ticker
+            <input list={listId} value={fields.ticker} onChange={set('ticker')} placeholder="SAN.MC" />
+            <datalist id={listId}>
+              {suggestions.map((t) => (
+                <option key={t.symbol} value={t.symbol}>{t.name ?? ''}</option>
+              ))}
+            </datalist>
+          </label>
+          <label>
+            Units
+            <input type="number" step="any" min="0" value={fields.units} onChange={set('units')} />
+          </label>
+          <label>
+            Price
+            <input type="number" step="any" min="0" value={fields.price} onChange={set('price')} />
+          </label>
+          <label>
+            Fees
+            <input type="number" step="any" min="0" value={fields.fees} onChange={set('fees')} placeholder="0" />
+          </label>
+          <label title={`Units of ${portfolio.currency} per unit of the instrument's currency`}>
+            FX rate → {portfolio.currency}
+            <input
+              type="number"
+              step="any"
+              min="0"
+              value={fields.fxRate}
+              onChange={set('fxRate')}
+              placeholder="stored"
+            />
+          </label>
+        </>
+      )}
       <button type="submit" className={styles.primary} disabled={saving}>
-        {saving ? 'Saving…' : initial ? 'Save' : SUBMIT_LABEL[kind]}
+        {saving ? 'Saving…' : initial ? 'Save' : `Add ${TRANSACTION_KIND_LABELS[kind]}`}
       </button>
       {onCancel && (
         <button type="button" onClick={onCancel} disabled={saving}>

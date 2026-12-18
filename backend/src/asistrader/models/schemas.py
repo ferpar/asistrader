@@ -5,7 +5,7 @@ from decimal import Decimal
 from enum import Enum
 from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, EmailStr, Field, StringConstraints
+from pydantic import BaseModel, EmailStr, Field, StringConstraints, model_validator
 
 from asistrader.market_data.instruments import STOCK, InstrumentMatch
 
@@ -1337,38 +1337,73 @@ class PortfolioResponse(BaseModel):
 
 
 class PortfolioTransactionSchema(BaseModel):
-    """A dated Buy or Sell in a Portfolio, with the units and price the user
-    entered. Price and fees are in the instrument's currency; `fx_rate`
-    converts it into the Portfolio's."""
+    """A dated Transaction in a Portfolio. A Buy or Sell has the ticker, units
+    and price the user entered; price and fees are in the instrument's
+    currency and `fx_rate` converts it into the Portfolio's. A Deposit or
+    Withdrawal has only `amount`, in the Portfolio's currency. `note` is
+    optional on any kind."""
 
     id: int
     kind: str
     date: date
-    ticker: str
-    units: float
-    price: float
+    ticker: str | None
+    units: float | None
+    price: float | None
     fees: float
     fx_rate: float | None
+    amount: float | None = None
+    note: str | None = None
     created_at: datetime
 
     model_config = {"from_attributes": True}
 
 
 class PortfolioTransactionCreateRequest(BaseModel):
-    """Record (or, on update, replace) a Buy or Sell.
+    """Record (or, on update, replace) a Transaction.
 
-    `units` (fractional allowed) and `price` are as the broker reports them on
-    that date; splits are applied automatically. `fx_rate` is optional and
-    overrides the stored rate for the date (instrument → Portfolio currency).
+    A Buy or Sell needs `ticker`, `units` (fractional allowed) and `price`, as
+    the broker reports them on that date; splits are applied automatically.
+    `fx_rate` is optional and overrides the stored rate for the date
+    (instrument → Portfolio currency).
+
+    A Deposit or Withdrawal needs only `amount`, in the Portfolio's currency;
+    it takes no ticker, units, price, fees or FX rate. `note` is optional on
+    any kind.
     """
 
-    kind: Literal["buy", "sell"]
+    kind: Literal["buy", "sell", "deposit", "withdrawal"]
     date: date
-    ticker: str = Field(min_length=1)
-    units: Decimal = Field(gt=0)
-    price: Decimal = Field(gt=0)
+    ticker: str | None = Field(default=None, min_length=1)
+    units: Decimal | None = Field(default=None, gt=0)
+    price: Decimal | None = Field(default=None, gt=0)
     fees: Decimal = Field(default=Decimal(0), ge=0)
     fx_rate: Decimal | None = Field(default=None, gt=0)
+    amount: Decimal | None = Field(default=None, gt=0)
+    note: str | None = Field(default=None, max_length=200)
+
+    @model_validator(mode="after")
+    def _fields_of_its_kind(self) -> "PortfolioTransactionCreateRequest":
+        if self.kind in ("deposit", "withdrawal"):
+            if self.amount is None:
+                raise ValueError(f"amount is required for a {self.kind}")
+            extra = [
+                name
+                for name in ("ticker", "units", "price", "fx_rate")
+                if getattr(self, name) is not None
+            ]
+            if self.fees:
+                extra.append("fees")
+            if extra:
+                raise ValueError(f"A {self.kind} takes no {', '.join(extra)}")
+        else:
+            missing = [n for n in ("ticker", "units", "price") if getattr(self, n) is None]
+            if missing:
+                raise ValueError(f"{', '.join(missing)} required for a {self.kind}")
+            if self.amount is not None:
+                raise ValueError(f"A {self.kind} takes no amount: use units and price")
+        if self.note is not None:
+            self.note = self.note.strip() or None
+        return self
 
 
 class PortfolioTransactionListResponse(BaseModel):
@@ -1520,6 +1555,9 @@ class PortfolioSummarySchema(BaseModel):
     # fully sold instruments included; their `realized_gain` adds up to the
     # summary's.
     closed_lots: list[PortfolioClosedLotSchema] = []
+    # Real money moved in and out by Deposits and Withdrawals, to date.
+    deposits: float = 0.0
+    withdrawals: float = 0.0
 
     model_config = {"from_attributes": True}
 
@@ -1534,7 +1572,8 @@ class PortfolioHistorySchema(BaseModel):
     (Value_t − net flow_t) / Value_{t−1} − 1, net flow being that day's Buy
     cost minus Sell proceeds; it carries flat when Value_{t−1} is 0. It
     measures the Holdings only: `cash` (at the close, ADR 0007) never enters
-    it, and `total_value` is `portfolio_value` + `cash`."""
+    it, and `total_value` is `portfolio_value` + `cash`. `implicit_funding`
+    is the Implicit Funding accumulated up to that day, apart from Deposits."""
 
     currency: str
     dates: list[date]
@@ -1542,6 +1581,7 @@ class PortfolioHistorySchema(BaseModel):
     portfolio_value: list[float]
     cash: list[float]
     total_value: list[float]
+    implicit_funding: list[float]
     unrealized_gain: list[float]
     unrealized_gain_pct: list[float | None]
     realized_gain: list[float]
@@ -1554,8 +1594,11 @@ class PortfolioHistorySchema(BaseModel):
 
 class PortfolioImportRequest(BaseModel):
     """A CSV of Transactions, sent as text. A header row is required, with
-    columns `date, ticker, units, price, fees` and optional `fx_rate` and
-    `kind` (`buy`, the default, or `sell`)."""
+    columns `date, ticker, units, price, fees` and optional `fx_rate`, `kind`
+    (`buy`, the default, `sell`, `deposit` or `withdrawal`), `amount` and
+    `note`. Deposit and Withdrawal rows give `amount` (Portfolio currency)
+    and leave the instrument columns empty; a file with an `amount` column
+    needs only `date` besides it."""
 
     csv: str
 

@@ -12,7 +12,7 @@ import { MoneyChart } from './MoneyChart'
 import { PerformanceSection } from './PerformanceSection'
 import { TransactionForm } from './TransactionForm'
 import { TransactionsTable } from './TransactionsTable'
-import { fmtDate, fmtOptionalPct } from './format'
+import { fmtDate, fmtOptionalPct, fmtPrice } from './format'
 import styles from './Portfolio.module.css'
 
 /** Portfolio detail: KPI header, Holdings table, Closed Lots and the
@@ -75,7 +75,8 @@ export const PortfolioDetailPage = observer(function PortfolioDetailPage({
   }
 
   const handleDeleteTransaction = (tx: PortfolioTransaction) => {
-    if (!window.confirm(`Delete the ${tx.kind} of ${tx.ticker} on ${fmtDate(tx.date)}?`)) return
+    const subject = tx.ticker ?? fmtPrice(tx.amount)
+    if (!window.confirm(`Delete the ${tx.kind} of ${subject} on ${fmtDate(tx.date)}?`)) return
     run(() => store.deleteTransaction(portfolioId, tx.id), 'Failed to delete Transaction')
   }
 
@@ -197,6 +198,15 @@ export function SummaryKpis({ summary }: { summary: PortfolioSummary }) {
       >
         <span className={styles.kpiLabel}>Implicit Funding</span>
         <span className={styles.kpiValue}>{fmtMoney(summary.implicitFunding.toNumber(), ccy)}</span>
+      </div>
+      <div className={styles.kpi} title="Money entered as Deposits, and taken out as Withdrawals.">
+        <span className={styles.kpiLabel}>Deposits</span>
+        <span className={styles.kpiValue}>
+          {fmtMoney(summary.deposits.toNumber(), ccy)}
+          {summary.withdrawals.toNumber() !== 0 && (
+            <small> ({fmtMoney(summary.withdrawals.toNumber(), ccy)} withdrawn)</small>
+          )}
+        </span>
       </div>
       <div className={styles.kpi}>
         <span className={styles.kpiLabel}>Unrealized Gain</span>

@@ -17,6 +17,7 @@ function row(
     portfolioValue,
     cash,
     totalValue: portfolioValue + cash,
+    implicitFunding: 1000,
     unrealizedGain,
     unrealizedGainPct: invested ? unrealizedGain / invested : null,
     realizedGain,
@@ -65,5 +66,7 @@ describe('MoneyChart', () => {
     expect(cash.textContent).toContain('250')
     const totalValue = within(tooltip).getByText('Total Value').parentElement as HTMLElement
     expect(totalValue.textContent).toContain('1,400')
+    const funding = within(tooltip).getByText('Implicit Funding').parentElement as HTMLElement
+    expect(funding.textContent).toContain('1,000')
   })
 })

@@ -11,11 +11,15 @@ as valid. A file that can't be read as a whole (no header, missing columns,
 no rows) is rejected outright.
 
 Format: a header row naming the columns `date, ticker, units, price, fees`
-and optionally `fx_rate` and `kind` (case-insensitive, any order). Separator
-`,` or `;` (detected from the header), so a Spanish-locale spreadsheet export
-works as-is: dates `YYYY-MM-DD` or `DD/MM/YYYY`, decimal point or decimal
-comma, no thousands separators. `kind` is `buy` (the default when the
-column or cell is empty) or `sell`; anything else fails its row.
+and optionally `fx_rate`, `kind`, `amount` and `note` (case-insensitive, any
+order). Separator `,` or `;` (detected from the header), so a Spanish-locale
+spreadsheet export works as-is: dates `YYYY-MM-DD` or `DD/MM/YYYY`, decimal
+point or decimal comma, no thousands separators. `kind` is `buy` (the default
+when the column or cell is empty), `sell`, `deposit` or `withdrawal`;
+anything else fails its row. A Deposit or Withdrawal row gives its `amount`
+(in the Portfolio's currency) and leaves ticker, units, price, fees and
+fx_rate empty. A file with an `amount` column needs only `date` besides it,
+so a file of Deposits and Withdrawals alone has no instrument columns.
 """
 
 import csv
@@ -33,6 +37,9 @@ from asistrader.services import portfolio_service
 from asistrader.services.portfolio_service import TransactionBatchError, TransactionFields
 
 REQUIRED_COLUMNS = ("date", "ticker", "units", "price", "fees")
+# With an `amount` column, rows may be Deposits and Withdrawals only.
+REQUIRED_COLUMNS_WITH_AMOUNT = ("date",)
+KINDS = ("buy", "sell", "deposit", "withdrawal")
 DATE_FORMATS = ("%Y-%m-%d", "%d/%m/%Y")
 
 
@@ -77,25 +84,40 @@ def _parse_number(column: str, value: str) -> Decimal:
     return number
 
 
+def _optional_number(record: dict[str | None, str | None], column: str) -> Decimal | None:
+    value = _cell(record, column)
+    return _parse_number(column, value) if value else None
+
+
+def _validation_message(error: dict) -> str:
+    """A field error as "units: ..."; a whole-row one (fields that don't fit
+    the kind) as its own message."""
+    if error["loc"]:
+        return f"{error['loc'][0]}: {error['msg']}"
+    return str(error["msg"]).removeprefix("Value error, ")
+
+
 def _parse_row(record: dict[str | None, str | None]) -> PortfolioTransactionCreateRequest:
     """Parse a row into the same request a manual Transaction is validated with."""
     kind = _cell(record, "kind").lower() or "buy"
-    if kind not in ("buy", "sell"):
-        raise RowError(f"Unsupported kind '{kind}': only Buys and Sells can be imported")
-    fees = _cell(record, "fees")
-    fx_rate = _cell(record, "fx_rate")
+    if kind not in KINDS:
+        raise RowError(
+            f"Unsupported kind '{kind}': expected buy, sell, deposit or withdrawal"
+        )
     try:
         request = PortfolioTransactionCreateRequest(
             kind=kind,
             date=_parse_date(_cell(record, "date")),
-            ticker=_cell(record, "ticker"),
-            units=_parse_number("units", _cell(record, "units")),
-            price=_parse_number("price", _cell(record, "price")),
-            fees=_parse_number("fees", fees) if fees else Decimal(0),
-            fx_rate=_parse_number("fx_rate", fx_rate) if fx_rate else None,
+            ticker=_cell(record, "ticker") or None,
+            units=_optional_number(record, "units"),
+            price=_optional_number(record, "price"),
+            fees=_optional_number(record, "fees") or Decimal(0),
+            fx_rate=_optional_number(record, "fx_rate"),
+            amount=_optional_number(record, "amount"),
+            note=_cell(record, "note") or None,
         )
     except ValidationError as e:
-        raise RowError("; ".join(f"{err['loc'][0]}: {err['msg']}" for err in e.errors()))
+        raise RowError("; ".join(_validation_message(err) for err in e.errors()))
     return request
 
 
@@ -109,7 +131,7 @@ def _reader(text: str) -> csv.DictReader:
 def import_csv(
     db: Session, user_id: int, portfolio_id: int, text: str
 ) -> list[ImportRowResult]:
-    """Import every data row of `text` as a Buy or Sell, or none of them.
+    """Import every data row of `text` as a Transaction, or none of them.
 
     Returns one result per row, in file order: all "created", or, when any
     row fails, "error" (with its reason) or "valid" for each row and nothing
@@ -125,7 +147,10 @@ def import_csv(
     if not reader.fieldnames:
         raise ImportFileError("The file is empty")
     reader.fieldnames = [name.strip().lower() for name in reader.fieldnames]
-    missing = [c for c in REQUIRED_COLUMNS if c not in reader.fieldnames]
+    required = (
+        REQUIRED_COLUMNS_WITH_AMOUNT if "amount" in reader.fieldnames else REQUIRED_COLUMNS
+    )
+    missing = [c for c in required if c not in reader.fieldnames]
     if missing:
         raise ImportFileError(f"Missing required columns: {', '.join(missing)}")
     records = [(reader.line_num, record) for record in reader]
@@ -151,6 +176,8 @@ def import_csv(
                     price=request.price,
                     fees=request.fees,
                     fx_rate=request.fx_rate,
+                    amount=request.amount,
+                    note=request.note,
                 ),
             )
         )

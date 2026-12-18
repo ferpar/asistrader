@@ -29,7 +29,8 @@ Cash (ADR 0007) never enters the index: it measures the Holdings only, like
 the Baskets and benchmarks it is compared with.
 
 Each row also carries the day's Cash, as the replay leaves it at the close,
-and Total Value (Portfolio Value + Cash).
+Total Value (Portfolio Value + Cash) and the Implicit Funding accumulated so
+far, so it can be shown apart from real Deposits.
 """
 
 from dataclasses import dataclass, field
@@ -60,6 +61,7 @@ class HistoryFigures:
     portfolio_value: list[float] = field(default_factory=list)
     cash: list[float] = field(default_factory=list)
     total_value: list[float] = field(default_factory=list)
+    implicit_funding: list[float] = field(default_factory=list)
     unrealized_gain: list[float] = field(default_factory=list)
     unrealized_gain_pct: list[float | None] = field(default_factory=list)
     realized_gain: list[float] = field(default_factory=list)
@@ -124,6 +126,7 @@ class _HistoryBuilder:
         invested = sum(lot.cost for s in symbols for lot in ledger.lots[s])
         realized = ledger.realized_gain
         cash = ledger.cash.balance
+        implicit_funding = ledger.cash.implicit_funding
         lots = [lot for s in symbols for lot in ledger.lots[s]]
 
         for day in business_days(self.next_day, stop):
@@ -142,6 +145,7 @@ class _HistoryBuilder:
             self.history.portfolio_value.append(value)
             self.history.cash.append(cash)
             self.history.total_value.append(value + cash)
+            self.history.implicit_funding.append(implicit_funding)
             self.history.unrealized_gain.append(g.unrealized)
             self.history.unrealized_gain_pct.append(g.unrealized_pct)
             self.history.realized_gain.append(realized)

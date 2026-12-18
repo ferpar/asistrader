@@ -7,14 +7,17 @@ interface CsvImportProps {
 }
 
 const FORMAT_HINT =
-  'Header row with date, ticker, units, price, fees and optional fx_rate and kind ' +
-  '(buy, the default, or sell). Separator , or ; — dates YYYY-MM-DD or DD/MM/YYYY — ' +
-  'decimal point or comma. Rows may be in any order: they are checked in date order.'
+  'Header row with date, ticker, units, price, fees and optional fx_rate, kind ' +
+  '(buy, the default, sell, deposit or withdrawal), amount and note. Deposit and ' +
+  'withdrawal rows give the amount in the Portfolio currency and leave ticker, units, ' +
+  'price, fees and fx_rate empty; a file with an amount column needs only date besides. ' +
+  'Separator , or ; — dates YYYY-MM-DD or DD/MM/YYYY — decimal point or comma. ' +
+  'Rows may be in any order: they are checked in date order.'
 
 /**
- * Import Buys and Sells from a CSV file. The file is read in the browser and
+ * Import Buys, Sells, Deposits and Withdrawals from a CSV file. The file is read in the browser and
  * sent as text. The import is all or nothing: if any row fails (an oversell
- * included), nothing is recorded and every failing row is listed, so fix them
+ * included, or a Withdrawal beyond Cash), nothing is recorded and every failing row is listed, so fix them
  * and import the whole file again.
  */
 export function CsvImport({ onImport }: CsvImportProps) {

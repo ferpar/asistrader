@@ -38,7 +38,7 @@ function compactMoney(value: number, ccy: string): string {
  * The Portfolio's money over time: Portfolio Value and Invested (capital
  * deployed) with Total Gain, Unrealized Gain and Total Value (Portfolio Value
  * plus Cash), all in Portfolio currency on one axis. Hovering shows the day's
- * figures, Cash and Realized Gain included.
+ * figures, Cash, Implicit Funding and Realized Gain included.
  */
 export function MoneyChart({ rows, currency }: { rows: PortfolioHistoryRow[]; currency: string }) {
   const { tooltip, show, hide } = useTooltip()
@@ -79,6 +79,7 @@ export function MoneyChart({ rows, currency }: { rows: PortfolioHistoryRow[]; cu
       rows: [
         ...SERIES.map((s) => ({ label: s.label, value: fmtMoney(d[s.key], currency) })),
         { label: 'Cash', value: fmtMoney(d.cash, currency) },
+        { label: 'Implicit Funding', value: fmtMoney(d.implicitFunding, currency) },
         { label: 'Realized Gain', value: fmtMoney(d.realizedGain, currency) },
       ],
     })

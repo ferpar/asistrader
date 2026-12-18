@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { mapHistory, mapSummary } from '../mappers'
+import { mapHistory, mapSummary, mapTransaction } from '../mappers'
 import type { PortfolioHistoryDTO, PortfolioSummaryDTO } from '../../../types/portfolio'
 
 const summaryDto: PortfolioSummaryDTO = {
@@ -36,6 +36,8 @@ const summaryDto: PortfolioSummaryDTO = {
       days_held: 3,
     },
   ],
+  deposits: 300,
+  withdrawals: 50,
 }
 
 describe('mapSummary', () => {
@@ -44,6 +46,31 @@ describe('mapSummary', () => {
     expect(summary.cash.toNumber()).toBe(480)
     expect(summary.implicitFunding.toNumber()).toBe(1000)
     expect(summary.totalValue.toNumber()).toBe(1200)
+    expect(summary.deposits.toNumber()).toBe(300)
+    expect(summary.withdrawals.toNumber()).toBe(50)
+  })
+})
+
+describe('mapTransaction', () => {
+  it('maps a Deposit: an amount and a note, no instrument', () => {
+    const tx = mapTransaction({
+      id: 3,
+      kind: 'deposit',
+      date: '2024-01-02',
+      ticker: null,
+      units: null,
+      price: null,
+      fees: 0,
+      fx_rate: null,
+      amount: 1000,
+      note: 'Opening',
+      created_at: '2024-01-02T10:00:00Z',
+    })
+    expect(tx.kind).toBe('deposit')
+    expect(tx.ticker).toBeNull()
+    expect(tx.units).toBeNull()
+    expect(tx.amount?.toNumber()).toBe(1000)
+    expect(tx.note).toBe('Opening')
   })
 
   it('carries the Closed Lots, money and units as Decimal', () => {
@@ -70,6 +97,7 @@ describe('mapHistory', () => {
       portfolio_value: [1000, 720],
       cash: [0, 480],
       total_value: [1000, 1200],
+      implicit_funding: [1000, 1000],
       unrealized_gain: [0, 120],
       unrealized_gain_pct: [0, 0.2],
       realized_gain: [0, 80],
@@ -80,5 +108,6 @@ describe('mapHistory', () => {
     const { rows } = mapHistory(dto)
     expect(rows.map((r) => r.cash)).toEqual([0, 480])
     expect(rows.map((r) => r.totalValue)).toEqual([1000, 1200])
+    expect(rows.map((r) => r.implicitFunding)).toEqual([1000, 1000])
   })
 })

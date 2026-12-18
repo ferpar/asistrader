@@ -22,6 +22,8 @@ const summary: PortfolioSummary = {
   implicitFunding: Decimal.from(1000),
   totalValue: Decimal.from(1200),
   closedLots: [],
+  deposits: Decimal.from(300),
+  withdrawals: Decimal.from(50),
 }
 
 function kpi(label: string): HTMLElement {
@@ -41,5 +43,13 @@ describe('SummaryKpis', () => {
     const funding = kpi('Implicit Funding')
     expect(funding.textContent).toContain('$1,000')
     expect(funding.getAttribute('title')).toMatch(/derived/i)
+  })
+
+  it('shows real Deposits and Withdrawals apart from Implicit Funding', () => {
+    render(<SummaryKpis summary={summary} />)
+    const deposits = kpi('Deposits')
+    expect(deposits.textContent).toContain('$300')
+    expect(deposits.textContent).toContain('$50 withdrawn')
+    expect(deposits.className).not.toBe(kpi('Implicit Funding').className)
   })
 })

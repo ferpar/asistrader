@@ -695,10 +695,18 @@ class SweepResultCache(Base):
 
 
 class TransactionKind(str, PyEnum):
-    """Kind of a Portfolio Transaction."""
+    """Kind of a Portfolio Transaction: a Buy or Sell of an instrument, or a
+    Deposit or Withdrawal of money (`moves_money`)."""
 
     BUY = "buy"
     SELL = "sell"
+    DEPOSIT = "deposit"
+    WITHDRAWAL = "withdrawal"
+
+    @property
+    def moves_money(self) -> bool:
+        """A Deposit or Withdrawal: an amount, no instrument."""
+        return self in (TransactionKind.DEPOSIT, TransactionKind.WITHDRAWAL)
 
 
 class Portfolio(Base):
@@ -739,13 +747,18 @@ class Portfolio(Base):
 
 
 class PortfolioTransaction(Base):
-    """A dated Buy or Sell of an instrument within a Portfolio.
+    """A dated Transaction within a Portfolio: a Buy or Sell of an instrument,
+    or a Deposit or Withdrawal of money.
 
-    `units` is fractional (Numeric, not Integer). `price` and `fees` are in the
-    instrument's currency; `fx_rate` (optional) converts one unit of the
-    instrument's currency into the Portfolio's currency — when absent, the
-    stored FX rate for `date` is used. Units and price are as the user entered
-    them; splits are applied automatically from the ticker's split events.
+    A Buy or Sell has `ticker`, `units` and `price`. `units` is fractional
+    (Numeric, not Integer). `price` and `fees` are in the instrument's
+    currency; `fx_rate` (optional) converts one unit of the instrument's
+    currency into the Portfolio's currency — when absent, the stored FX rate
+    for `date` is used. Units and price are as the user entered them; splits
+    are applied automatically from the ticker's split events.
+
+    A Deposit or Withdrawal has only `amount`, in the Portfolio's currency
+    (no ticker, units, price, fees or FX rate). `note` is optional on any kind.
     """
 
     __tablename__ = "portfolio_transactions"
@@ -756,11 +769,13 @@ class PortfolioTransaction(Base):
     )
     kind = Column(String(10), nullable=False)
     date = Column(Date, nullable=False)
-    ticker = Column(String, ForeignKey("tickers.symbol"), nullable=False)
+    ticker = Column(String, ForeignKey("tickers.symbol"), nullable=True)
     units = Column(Numeric(28, 10), nullable=True)
     price = Column(Numeric(28, 10), nullable=True)
     fees = Column(Numeric(28, 10), nullable=False, default=0)
     fx_rate = Column(Numeric(28, 10), nullable=True)
+    amount = Column(Numeric(28, 10), nullable=True)
+    note = Column(String(200), nullable=True)
     created_at = Column(
         DateTime(timezone=True), default=lambda: datetime.now(timezone.utc)
     )

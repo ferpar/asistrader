@@ -363,3 +363,75 @@ class TestFileErrors:
 
         assert response.status_code == 404
         assert _transactions(client, pid) == []
+
+
+class TestDepositsAndWithdrawals:
+    """`kind` deposit/withdrawal rows carry an `amount` (Portfolio currency)
+    and an optional `note` instead of ticker, units and price."""
+
+    def test_both_kinds_import_beside_buys(
+        self, client: TestClient, spy_and_qqq: None
+    ) -> None:
+        pid = _create_portfolio(client)
+        csv = (
+            "date,kind,ticker,units,price,fees,amount,note\n"
+            "2024-01-02,deposit,,,,,1000,Opening\n"
+            "2024-01-02,buy,SPY,2,400,0,,\n"
+            "2024-01-03,Withdrawal,,,,,150,\n"
+        )
+
+        body = _import(client, pid, csv).json()
+
+        assert body["created"] == 3, body
+        assert [
+            (t["kind"], t["ticker"], t["amount"], t["note"]) for t in _transactions(client, pid)
+        ] == [
+            ("deposit", None, 1000.0, "Opening"),
+            ("buy", "SPY", None, None),
+            ("withdrawal", None, 150.0, None),
+        ]
+        summary = client.get(f"/api/portfolios/{pid}/summary").json()
+        # 1000 − 800 − 150.
+        assert summary["cash"] == pytest.approx(50.0)
+        assert summary["implicit_funding"] == pytest.approx(0.0)
+
+    def test_a_file_of_money_movements_needs_no_instrument_columns(
+        self, client: TestClient
+    ) -> None:
+        pid = _create_portfolio(client)
+        csv = "date;kind;amount\n02/01/2024;deposit;1000,5\n03/01/2024;withdrawal;500\n"
+
+        body = _import(client, pid, csv).json()
+
+        assert body["created"] == 2, body
+        summary = client.get(f"/api/portfolios/{pid}/summary").json()
+        assert summary["cash"] == pytest.approx(500.5)
+
+    def test_a_withdrawal_beyond_cash_fails_its_row(self, client: TestClient) -> None:
+        pid = _create_portfolio(client)
+        csv = "date,kind,amount\n2024-01-02,deposit,100\n2024-01-03,withdrawal,250\n"
+
+        body = _import(client, pid, csv).json()
+
+        assert body["created"] == 0
+        assert set(_errors(body)) == {3}
+        assert "150" in _errors(body)[3]
+        assert _transactions(client, pid) == []
+
+    @pytest.mark.parametrize(
+        ("row", "mentions"),
+        [
+            ("2024-01-02,deposit,,,,,", "amount"),
+            ("2024-01-02,deposit,SPY,,,,10", "ticker"),
+            ("2024-01-02,withdrawal,,1,,,10", "units"),
+        ],
+    )
+    def test_malformed_money_rows_fail(
+        self, client: TestClient, row: str, mentions: str
+    ) -> None:
+        pid = _create_portfolio(client)
+
+        body = _import(client, pid, f"date,kind,ticker,units,price,fees,amount\n{row}\n").json()
+
+        assert body["created"] == 0
+        assert mentions in _errors(body)[2].lower()
