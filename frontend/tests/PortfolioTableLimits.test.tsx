@@ -39,6 +39,7 @@ function renderTransactions(count: number) {
       <TransactionsTable
         portfolio={portfolio}
         transactions={transactions(count)}
+        closedLots={[]}
         heldTickers={[]}
         onUpdate={async () => {}}
         onDelete={() => {}}

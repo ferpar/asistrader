@@ -21,6 +21,7 @@ const summary: PortfolioSummary = {
   cash: Decimal.from(480),
   implicitFunding: Decimal.from(1000),
   totalValue: Decimal.from(1200),
+  closedLots: [],
 }
 
 function kpi(label: string): HTMLElement {

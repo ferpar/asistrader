@@ -19,6 +19,23 @@ const summaryDto: PortfolioSummaryDTO = {
   cash: 480,
   implicit_funding: 1000,
   total_value: 1200,
+  closed_lots: [
+    {
+      sell_transaction_id: 7,
+      ticker: 'SPY',
+      currency: 'USD',
+      buy_date: '2026-01-02',
+      sell_date: '2026-01-05',
+      units: 2.5,
+      buy_price: 100,
+      sell_price: 132,
+      cost: 250.1,
+      proceeds: 330.2,
+      realized_gain: 80.1,
+      realized_gain_pct: 0.32,
+      days_held: 3,
+    },
+  ],
 }
 
 describe('mapSummary', () => {
@@ -27,6 +44,20 @@ describe('mapSummary', () => {
     expect(summary.cash.toNumber()).toBe(480)
     expect(summary.implicitFunding.toNumber()).toBe(1000)
     expect(summary.totalValue.toNumber()).toBe(1200)
+  })
+
+  it('carries the Closed Lots, money and units as Decimal', () => {
+    const [closed] = mapSummary(summaryDto).closedLots
+    expect(closed.sellTransactionId).toBe(7)
+    expect(closed.ticker).toBe('SPY')
+    expect(closed.buyDate.getDate()).toBe(2)
+    expect(closed.sellDate.getDate()).toBe(5)
+    expect(closed.units.toString()).toBe('2.5')
+    expect(closed.cost.toString()).toBe('250.1')
+    expect(closed.proceeds.toString()).toBe('330.2')
+    expect(closed.realizedGain.toString()).toBe('80.1')
+    expect(closed.realizedGainPct).toBe(0.32)
+    expect(closed.daysHeld).toBe(3)
   })
 })
 

@@ -1465,6 +1465,32 @@ class PortfolioAssetClassSchema(BaseModel):
     model_config = {"from_attributes": True}
 
 
+class PortfolioClosedLotSchema(BaseModel):
+    """A Lot, or the part of one, consumed by a Sell: `units` in the split-
+    adjusted basis, as are `buy_price` and `sell_price` (instrument currency).
+    `cost` is the consumed part of the Lot's cost and `proceeds` the Sell's
+    proceeds net of fees shared by units, both in Portfolio currency;
+    `realized_gain` is their difference (`realized_gain_pct` relative to
+    cost). `days_held` is calendar days from the Buy to the Sell."""
+
+    sell_transaction_id: int
+    ticker: str
+    # The instrument's currency: the prices are in it.
+    currency: str
+    buy_date: date
+    sell_date: date
+    units: float
+    buy_price: float
+    sell_price: float
+    cost: float
+    proceeds: float
+    realized_gain: float
+    realized_gain_pct: float | None
+    days_held: int
+
+    model_config = {"from_attributes": True}
+
+
 class PortfolioSummarySchema(BaseModel):
     """Portfolio KPIs as of a day, in the Portfolio's currency."""
 
@@ -1490,6 +1516,10 @@ class PortfolioSummarySchema(BaseModel):
     cash: float = 0.0
     implicit_funding: float = 0.0
     total_value: float = 0.0
+    # Every Closed Lot, Sell by Sell in date order and oldest Lot first,
+    # fully sold instruments included; their `realized_gain` adds up to the
+    # summary's.
+    closed_lots: list[PortfolioClosedLotSchema] = []
 
     model_config = {"from_attributes": True}
 

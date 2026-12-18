@@ -1,4 +1,4 @@
-import { Fragment, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, useMemo, useState } from 'react'
 import { observer } from '@legendapp/state/react'
 import { useConvictionStore, useIndicatorStore } from '../../container/ContainerContext'
 import { fmtMoney, fmtPct, fmtXirr } from '../../components/portfolio/format'
@@ -7,6 +7,7 @@ import { SortableTh } from '../../components/table/SortableTh'
 import { SortBar } from '../../components/table/SortBar'
 import { DockToggles, TableToolbar, ToolbarToggle } from '../../components/table/TableToolbar'
 import { useTableDocking } from '../../components/table/useTableDocking'
+import { useDockedHeaderHeight } from '../../components/table/useDockedHeaderHeight'
 import { FilterBar } from '../../components/table/FilterBar'
 import { measureFields, type FilterField } from '../../components/table/rowFilters'
 import { useRowFilters } from '../../components/table/useRowFilters'
@@ -213,21 +214,8 @@ export const HoldingsTable = observer(function HoldingsTable({
     setGrouped(on)
   }
 
-  // Docked group rows stick just under the docked header: keep its height in
-  // a CSS variable on the table's box.
-  const boxRef = useRef<HTMLDivElement>(null)
-  const headRef = useRef<HTMLTableSectionElement>(null)
-  useLayoutEffect(() => {
-    const box = boxRef.current
-    const head = headRef.current
-    if (!box || !head) return
-    const update = () => box.style.setProperty('--holdings-header-height', `${head.offsetHeight}px`)
-    update()
-    if (typeof ResizeObserver === 'undefined') return
-    const observer = new ResizeObserver(update)
-    observer.observe(head)
-    return () => observer.disconnect()
-  }, [])
+  // Docked group rows stick just under the docked header.
+  const { boxRef, headRef } = useDockedHeaderHeight()
 
   const changeOverride = async (symbol: string, value: string) => {
     setSaving(symbol)

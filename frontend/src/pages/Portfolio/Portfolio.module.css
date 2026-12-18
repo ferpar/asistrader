@@ -271,8 +271,8 @@
 }
 
 /* With Dock header on, a group's row docks just under the header
- * (`--holdings-header-height`, measured) once its group reaches the top; the
- * next group's row then scrolls up over the Holdings and docks on top of it
+ * (`--docked-header-height`, measured) once its group reaches the top; the
+ * next group's row then scrolls up over the group's rows and docks on top of it
  * (sticky cells stay within the table, not their <tbody>, so the docked row
  * on show is always the current group's). Layers (StickyColumns.module.css):
  * over the body cells, docked ones included, and under the header; the
@@ -280,7 +280,7 @@
  * earlier one. */
 .table tbody tr.dockedGroup td {
   position: sticky;
-  top: var(--holdings-header-height, 0px);
+  top: var(--docked-header-height, 0px);
   z-index: 2;
 }
 
@@ -389,6 +389,45 @@
 .table td.lotLabel {
   padding-left: 1.5rem;
   color: var(--color-text-muted);
+}
+
+/* Sell breakdown: an expanded Sell shows the Lots it consumed in a small
+ * table spanning the Transaction row, indented under it. */
+.table td.sellBreakdown {
+  padding: 0.25rem 0.5rem 0.75rem 1.5rem;
+}
+
+.breakdownTable {
+  border-collapse: collapse;
+}
+
+.breakdownTable th,
+.breakdownTable td {
+  padding: 0.25rem 0.75rem 0.25rem 0;
+  font-size: 0.85rem;
+  white-space: nowrap;
+  text-align: left;
+}
+
+.breakdownTable th {
+  color: var(--color-text-muted);
+  font-weight: 600;
+}
+
+.breakdownTable .num {
+  text-align: right;
+}
+
+.breakdownTable tfoot td {
+  border-top: 1px solid var(--color-border);
+  font-weight: 600;
+}
+
+/* Closed Lots: the footer totals every Closed Lot (the Realized Gain). */
+.table tfoot tr.closedLotsTotal td {
+  border-top: 2px solid var(--color-border);
+  background-color: var(--color-table-header);
+  font-weight: 600;
 }
 
 /* On phones nothing docks (see StickyColumns.module.css). */

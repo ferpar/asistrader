@@ -204,4 +204,33 @@ export interface PortfolioSummary {
   implicitFunding: Decimal
   /** Portfolio Value plus Cash. */
   totalValue: Decimal
+  /** Every Closed Lot, Sell by Sell in date order, oldest Lot first, fully
+   *  sold instruments included. Their Realized Gains add up to `realizedGain`. */
+  closedLots: ClosedLot[]
+}
+
+/**
+ * A Lot, or the part of one, consumed by a Sell (FIFO). Units and prices are
+ * split-adjusted, prices in the instrument's `currency`; money in Portfolio
+ * currency: `cost` is the consumed part of the Lot's cost, `proceeds` the
+ * Sell's proceeds net of fees shared by units.
+ */
+export interface ClosedLot {
+  /** The Sell that consumed it. */
+  sellTransactionId: number
+  ticker: string
+  currency: string
+  buyDate: Date
+  sellDate: Date
+  units: Decimal
+  buyPrice: Decimal
+  sellPrice: Decimal
+  cost: Decimal
+  proceeds: Decimal
+  /** Proceeds minus cost. */
+  realizedGain: Decimal
+  /** Relative to cost; null without cost. */
+  realizedGainPct: number | null
+  /** Calendar days from the Buy to the Sell. */
+  daysHeld: number
 }
