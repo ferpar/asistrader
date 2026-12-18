@@ -49,8 +49,8 @@ function Chip({
 
 /**
  * Chips above a rebased chart: which indices to overlay and, when `baskets` is
- * given, which Basket Indexes too (a second, dashed block), plus the "Colour by
- * pick order" toggle. Chip swatches use the same colours as the chart's lines
+ * given, which Basket Indexes too, each group in its own boxed, tinted panel
+ * (Basket chips dashed), plus the "Colour by pick order" toggle. Chip swatches use the same colours as the chart's lines
  * (see `overlayColors`).
  */
 export function BenchmarkOverlayToggles({
@@ -73,46 +73,46 @@ export function BenchmarkOverlayToggles({
     <div className={styles.bar}>
       <div className={styles.groups}>
         {benchmarks.length > 0 && (
-          <div className={styles.overlays} role="group" aria-label="Indices">
-            <span className={styles.overlayLabel}>Indices</span>
-            {benchmarks.map((b, listIndex) => {
-              const on = isPicked(selection, indexKey(b.symbol))
-              return (
-                <Chip
-                  key={b.symbol}
-                  label={b.name ?? b.symbol}
-                  title={b.symbol}
-                  on={on}
-                  disabled={full && !on}
-                  color={indexOverlayColor(selection, b.symbol, listIndex)}
-                  onClick={() => onToggle(indexKey(b.symbol))}
-                />
-              )
-            })}
+          <div className={`${styles.panel} ${styles.panelIndices}`} role="group" aria-label="Indices">
+            <span className={styles.panelHeading}>Indices</span>
+            <div className={styles.chips}>
+              {benchmarks.map((b, listIndex) => {
+                const on = isPicked(selection, indexKey(b.symbol))
+                return (
+                  <Chip
+                    key={b.symbol}
+                    label={b.name ?? b.symbol}
+                    title={b.symbol}
+                    on={on}
+                    disabled={full && !on}
+                    color={indexOverlayColor(selection, b.symbol, listIndex)}
+                    onClick={() => onToggle(indexKey(b.symbol))}
+                  />
+                )
+              })}
+            </div>
           </div>
         )}
         {basketList.length > 0 && (
-          <div
-            className={`${styles.overlays} ${benchmarks.length > 0 ? styles.divided : ''}`}
-            role="group"
-            aria-label="Baskets"
-          >
-            <span className={styles.overlayLabel}>Baskets</span>
-            {basketList.map((b, listIndex) => {
-              const on = isPicked(selection, basketKey(b.id))
-              return (
-                <Chip
-                  key={b.id}
-                  label={b.name}
-                  title={`${b.kind === 'curated' ? 'Curated' : 'Personal'} Basket Index`}
-                  on={on}
-                  disabled={full && !on}
-                  color={basketOverlayColor(selection, b.id, listIndex)}
-                  dashed
-                  onClick={() => onToggle(basketKey(b.id))}
-                />
-              )
-            })}
+          <div className={`${styles.panel} ${styles.panelBaskets}`} role="group" aria-label="Baskets">
+            <span className={styles.panelHeading}>Baskets</span>
+            <div className={styles.chips}>
+              {basketList.map((b, listIndex) => {
+                const on = isPicked(selection, basketKey(b.id))
+                return (
+                  <Chip
+                    key={b.id}
+                    label={b.name}
+                    title={`${b.kind === 'curated' ? 'Curated' : 'Personal'} Basket Index`}
+                    on={on}
+                    disabled={full && !on}
+                    color={basketOverlayColor(selection, b.id, listIndex)}
+                    dashed
+                    onClick={() => onToggle(basketKey(b.id))}
+                  />
+                )
+              })}
+            </div>
           </div>
         )}
       </div>

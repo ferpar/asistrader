@@ -38,6 +38,12 @@
   --color-distance-near-bg: #e8f5e9;
   --color-distance-near-text: #2e7d32;
 
+  /* "Compare with" chip panels above rebased charts: one tint per group */
+  --color-compare-indices-bg: color-mix(in srgb, var(--color-info) 6%, var(--color-bg));
+  --color-compare-indices-border: color-mix(in srgb, var(--color-info) 28%, var(--color-border));
+  --color-compare-baskets-bg: color-mix(in srgb, var(--color-warning) 8%, var(--color-bg));
+  --color-compare-baskets-border: color-mix(in srgb, var(--color-warning) 35%, var(--color-border));
+
   /* Chart series: categorical, assigned in this fixed order, never cycled */
   --series-1: #2a78d6;
   --series-2: #eb6834;
@@ -82,6 +88,11 @@
   --color-distance-warning-text: #ffb74d;
   --color-distance-near-bg: #1f2d1f;
   --color-distance-near-text: #81c784;
+
+  --color-compare-indices-bg: color-mix(in srgb, var(--color-info) 9%, var(--color-bg));
+  --color-compare-indices-border: color-mix(in srgb, var(--color-info) 35%, var(--color-border));
+  --color-compare-baskets-bg: color-mix(in srgb, var(--color-warning) 8%, var(--color-bg));
+  --color-compare-baskets-border: color-mix(in srgb, var(--color-warning) 35%, var(--color-border));
 
   --series-1: #3987e5;
   --series-2: #d95926;
