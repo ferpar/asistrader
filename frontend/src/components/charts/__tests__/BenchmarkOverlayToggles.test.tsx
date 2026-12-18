@@ -56,15 +56,17 @@ const pickOrderToggle = () => screen.getByRole('checkbox', { name: 'Colour by pi
 describe('BenchmarkOverlayToggles', () => {
   beforeEach(() => localStorage.clear())
 
-  it('shows Indices and Baskets as separate labelled blocks, Basket chips dashed', () => {
+  it('shows Indices and Baskets in separate labelled panels, Basket chips dashed', () => {
     render(<Harness />)
+    expect(screen.getByRole('group', { name: 'Indices' }).className).toMatch(/panelIndices/)
+    expect(screen.getByRole('group', { name: 'Baskets' }).className).toMatch(/panelBaskets/)
     expect(within(screen.getByRole('group', { name: 'Indices' })).getAllByRole('button')).toHaveLength(5)
     expect(within(screen.getByRole('group', { name: 'Baskets' })).getAllByRole('button')).toHaveLength(4)
     expect(chip('Basket 1').className).toMatch(/chipDashed/)
     expect(chip('Index A').className).not.toMatch(/chipDashed/)
   })
 
-  it('labels the only block "Indices" when there are no Baskets', () => {
+  it('labels the only panel "Indices" when there are no Baskets', () => {
     render(<Harness withBaskets={false} />)
     expect(screen.getByRole('group', { name: 'Indices' })).toBeTruthy()
     expect(screen.queryByRole('group', { name: 'Baskets' })).toBeNull()
