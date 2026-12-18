@@ -1664,3 +1664,32 @@ class VigorResponse(BaseModel):
     """Vigor per requested Symbol, keyed by the Symbol as requested."""
 
     data: dict[str, VigorSchema]
+
+
+class VigorHistorySeriesSchema(BaseModel):
+    """One series of a ranked Vigor history: `kind` is "basket",
+    "benchmark" or "instrument" (a Holding's), `key` its Basket id or
+    Symbol. `vigor[i]` and `rank[i]` are its stored Vigor and rank on
+    `dates[i]` (null where it has no snapshot or no score). `through` is the
+    last day its history is computed to (null when it couldn't be)."""
+
+    kind: Literal["basket", "benchmark", "instrument"]
+    key: str
+    name: str | None
+    vigor: list[float | None]
+    rank: list[int | None]
+    through: date | None
+
+
+class VigorHistoryResponse(BaseModel):
+    """Daily Vigor and rank of every series in a scope over [start, end].
+
+    Rank 1 is the highest Vigor that day among the series scored that day;
+    equal scores share the best rank and the next rank skips past them
+    (1, 2, 2, 4). Only the business days some series has are listed.
+    """
+
+    start: date
+    end: date
+    dates: list[date]
+    series: list[VigorHistorySeriesSchema]

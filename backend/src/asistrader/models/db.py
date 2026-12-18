@@ -898,3 +898,51 @@ class MarketDataState(Base):
     # `attempts` is the passes made since the switch (the backoff's exponent).
     catch_up_retry_at = Column(DateTime(timezone=True), nullable=True)
     catch_up_attempts = Column(Integer, nullable=False, default=0, server_default="0")
+
+
+class VigorSeries(Base):
+    """One series of the Vigor history (ADR 0006) and what its stored
+    snapshots were computed from.
+
+    The history is a stored view: bars, Basket members and Transactions stay
+    the source. `kind` is "instrument" (a ticker or Benchmark, keyed by its
+    Symbol), "basket" or "portfolio" (keyed by id). The snapshots stay valid
+    while `fingerprint` (the series' inputs: its members or Transactions and
+    their first stored bar) and `bounds_version` (Vigor's bounds, weights and
+    window) still match; otherwise the series is recomputed in full.
+    `first_day`..`last_day` is the range computed, and `computed_at` when the
+    computation that wrote it started reading its sources.
+    """
+
+    __tablename__ = "vigor_series"
+
+    id = Column(Integer, primary_key=True)
+    kind = Column(String(16), nullable=False)
+    key = Column(String(64), nullable=False)
+    fingerprint = Column(String(64), nullable=False)
+    bounds_version = Column(String(16), nullable=False)
+    first_day = Column(Date, nullable=False)
+    last_day = Column(Date, nullable=False)
+    computed_at = Column(DateTime(timezone=True), nullable=False)
+
+    __table_args__ = (UniqueConstraint("kind", "key", name="uq_vigor_series_kind_key"),)
+
+    snapshots = relationship(
+        "VigorSnapshot", cascade="all, delete-orphan", passive_deletes=True
+    )
+
+
+class VigorSnapshot(Base):
+    """A series' Vigor on one business day: `score` (None while no metric
+    can be computed) and `as_of`, the last point of the series in that day's
+    window (the day itself, or the last session before it). Days before the
+    series has any point in its window have no row."""
+
+    __tablename__ = "vigor_snapshots"
+
+    series_id = Column(
+        Integer, ForeignKey("vigor_series.id", ondelete="CASCADE"), primary_key=True
+    )
+    day = Column(Date, primary_key=True)
+    score = Column(Float, nullable=True)
+    as_of = Column(Date, nullable=False)

@@ -7,6 +7,9 @@ daily history (ADR 0006).
   * `score` — the metrics, their fixed bounds and weights, and the score.
   * `service` — Vigor of instruments and Benchmarks (closes through the Bars
     port), Basket Indexes and Portfolio Performance Indexes, on one window.
+  * `history` — the daily Vigor history of every series, kept as a stored
+    view, and its ranking within a scope (BCR, TTRR). Imported as
+    `asistrader.services.vigor.history`.
 """
 
 from asistrader.services.vigor.score import (

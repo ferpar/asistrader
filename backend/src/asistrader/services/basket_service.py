@@ -289,10 +289,18 @@ def get_visible_basket_indexes(
     db: Session, user_id: int, start_date: date | None = None
 ) -> dict[int, IndexSeries]:
     """Every visible Basket's index, keyed by Basket id, reading closes once."""
-    baskets = get_visible_baskets(db, user_id)
+    indexes = indexes_of(db, get_visible_baskets(db, user_id))
+    return {basket_id: _trim(series, start_date) for basket_id, series in indexes.items()}
+
+
+def indexes_of(db: Session, baskets: list[Basket]) -> dict[int, IndexSeries]:
+    """The full index of each given Basket, keyed by id, reading closes once.
+
+    No visibility check: for callers that already chose the Baskets (the
+    visible ones above, or every Basket for the Vigor history)."""
     closes = _adjusted_closes(db, {m.ticker for b in baskets for m in b.members})
     return {
-        b.id: _trim(_index_from_closes({m.ticker: closes[m.ticker] for m in b.members}), start_date)
+        b.id: _index_from_closes({m.ticker: closes[m.ticker] for m in b.members})
         for b in baskets
     }
 
