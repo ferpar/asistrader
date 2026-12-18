@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest'
-import { act, render } from '@testing-library/react'
+import { act, render, waitFor } from '@testing-library/react'
 import { observable } from '@legendapp/state'
 import { IndicatorBootstrap } from '../IndicatorBootstrap'
 import { ContainerProvider } from '../../container/ContainerContext'
@@ -10,18 +10,25 @@ type TradeRow = { ticker: string; status: string }
 function setup(symbols: string[]) {
   const tickers$ = observable(symbols.map((symbol) => ({ symbol })))
   const trades$ = observable<TradeRow[]>([])
-  const load = vi.fn(async () => {})
+  const order: string[] = []
+  const load = vi.fn(async () => {
+    order.push('indicators')
+  })
+  const loadVigor = vi.fn(async () => {
+    order.push('vigor')
+  })
   const container = {
     tickerStore: { tickers$, loadTickers: vi.fn(async () => {}) },
     tradeStore: { trades$, loadTrades: vi.fn(async () => {}) },
     indicatorStore: { load },
+    vigorStore: { load: loadVigor },
   } as unknown as AppContainer
   render(
     <ContainerProvider container={container}>
       <IndicatorBootstrap />
     </ContainerProvider>,
   )
-  return { tickers$, trades$, load }
+  return { tickers$, trades$, load, loadVigor, order }
 }
 
 describe('IndicatorBootstrap', () => {
@@ -43,5 +50,12 @@ describe('IndicatorBootstrap', () => {
 
     expect(load).toHaveBeenCalledTimes(2)
     expect(load).toHaveBeenLastCalledWith(['AAA', 'ZZZ'])
+  })
+
+  it('loads the universe Vigor once its indicators have loaded', async () => {
+    const { loadVigor, order } = setup(['AAA', 'BBB'])
+
+    await waitFor(() => expect(loadVigor).toHaveBeenCalledWith(['AAA', 'BBB']))
+    expect(order).toEqual(['indicators', 'vigor'])
   })
 })

@@ -17,6 +17,7 @@ const container = {
   indicatorStore: { indicators$: observable([]), loading$: observable(false) },
   routerStore: { navigate: vi.fn() },
   convictionStore: emptyConvictionStore(),
+  vigorStore: { vigor$: observable({}), loading$: observable(false) },
 } as unknown as AppContainer
 
 function holding(ticker: string, value: number, assetClass: Holding['assetClass']): Holding {

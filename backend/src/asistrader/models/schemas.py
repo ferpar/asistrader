@@ -1576,3 +1576,40 @@ class PortfolioImportResponse(BaseModel):
     results: list[PortfolioImportRowResult]
     created: int
     failed: int
+
+
+# --- Vigor ---------------------------------------------------------------------
+
+
+class VigorRequest(BaseModel):
+    """The instruments to score."""
+
+    symbols: list[str]
+
+
+class VigorMetricSchema(BaseModel):
+    """One metric's part in a Vigor: its raw `value` (null when it can't be
+    computed), its 0–1 `normalized` score through the fixed bounds, its
+    nominal `weight`, and its `contribution` in points of the 0–100 Vigor
+    once the weights of the present metrics are renormalised."""
+
+    key: Literal["trend_rate", "bullish", "divergence", "rsi_band", "change"]
+    value: float | None
+    normalized: float | None
+    weight: float
+    contribution: float | None
+
+
+class VigorSchema(BaseModel):
+    """An instrument's Vigor (null without enough closes for any metric) on
+    `as_of`, its last close, with the breakdown in display order."""
+
+    score: float | None
+    as_of: date | None
+    metrics: list[VigorMetricSchema]
+
+
+class VigorResponse(BaseModel):
+    """Vigor per requested Symbol, keyed by the Symbol as requested."""
+
+    data: dict[str, VigorSchema]

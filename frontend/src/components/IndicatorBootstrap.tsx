@@ -1,10 +1,10 @@
 import { useEffect, useMemo } from 'react'
 import { observer } from '@legendapp/state/react'
-import { useTickerStore, useTradeStore, useIndicatorStore } from '../container/ContainerContext'
+import { useTickerStore, useTradeStore, useIndicatorStore, useVigorStore } from '../container/ContainerContext'
 import { computeUniverse, universeKey } from '../domain/radar/IndicatorStore'
 
 /**
- * Eagerly loads the shared ticker indicators for the whole universe — every
+ * Eagerly loads the shared ticker indicators, then their Vigor, for the whole universe — every
  * ticker in the DB ∪ traded tickers — from a common ancestor, so the Radar,
  * Screening, and Drivers pages all read a complete, page-independent set. The
  * per-user watchlist no longer gates this (it's a display-only favorites filter
@@ -19,6 +19,7 @@ export const IndicatorBootstrap = observer(function IndicatorBootstrap() {
   const tickerStore = useTickerStore()
   const tradeStore = useTradeStore()
   const indicatorStore = useIndicatorStore()
+  const vigorStore = useVigorStore()
 
   const tickers = tickerStore.tickers$.get()
   const trades = tradeStore.trades$.get()
@@ -34,9 +35,10 @@ export const IndicatorBootstrap = observer(function IndicatorBootstrap() {
   const key = universeKey(computeUniverse(tickers.map((t) => t.symbol), trades))
   const universe = useMemo(() => (key ? key.split(',') : []), [key])
 
+  // Vigor reads the stored bars, so it loads once the indicator load has synced them.
   useEffect(() => {
-    indicatorStore.load(universe)
-  }, [universe, indicatorStore])
+    void indicatorStore.load(universe).then(() => vigorStore.load(universe))
+  }, [universe, indicatorStore, vigorStore])
 
   return null
 })

@@ -9,6 +9,8 @@ import { Decimal } from '../../../domain/shared/Decimal'
 import type { AssetClassSubtotal, Holding, Lot } from '../../../domain/portfolio/types'
 import { buildTickerIndicators } from '../../../domain/radar/indicatorBuild'
 import type { TickerIndicators } from '../../../domain/radar/types'
+import type { Vigor } from '../../../domain/vigor/types'
+import { vigorOf } from '../../../domain/vigor/testing/fixtures'
 
 function lot(
   date: string,
@@ -78,8 +80,13 @@ const ETF_GROUP: AssetClassSubtotal = {
   tickers: ['SPY', 'QQQ'],
 }
 
-function renderTable(holdings: Holding[] = [SPY, QQQ], assetClasses: AssetClassSubtotal[] = [ETF_GROUP]) {
+function renderTable(
+  holdings: Holding[] = [SPY, QQQ],
+  assetClasses: AssetClassSubtotal[] = [ETF_GROUP],
+  vigor: Record<string, Vigor> = {},
+) {
   const container = {
+    vigorStore: { vigor$: observable(vigor), loading$: observable(false) },
     indicatorStore: { indicators$: observable([]), loading$: observable(false) },
     routerStore: { navigate: vi.fn() },
     convictionStore: emptyConvictionStore(),
@@ -162,6 +169,31 @@ function cellUnder(row: HTMLElement, header: string): string {
   }
   return ''
 }
+
+describe('HoldingsTable Vigor', () => {
+  beforeEach(() => localStorage.clear())
+
+  const vigorHeader = () =>
+    Array.from(document.querySelectorAll('thead th')).find((th) => th.textContent?.startsWith('Vigor')) as HTMLElement
+  const order = () => Array.from(document.querySelectorAll('tbody tr strong')).map((el) => el.textContent)
+
+  it('shows each Holding its Vigor, — when not scored, blank on Lots and subtotals', () => {
+    renderTable([SPY, QQQ, IWM], [ETF_GROUP], { SPY: vigorOf(64), QQQ: vigorOf(18) })
+    expect(cellUnder(rowOf('SPY'), 'Vigor')).toBe('64')
+    expect(cellUnder(rowOf('QQQ'), 'Vigor')).toBe('18')
+    expect(cellUnder(rowOf('IWM'), 'Vigor')).toBe('—')
+    fireEvent.click(screen.getByRole('button', { name: 'Show the 2 Lots of SPY' }))
+    expect(cellUnder(rowOf('Lot 2024-01-02'), 'Vigor')).toBe('')
+  })
+
+  it('sorts by Vigor, unscored last either way', () => {
+    renderTable([IWM, QQQ, SPY], [ETF_GROUP], { SPY: vigorOf(64), QQQ: vigorOf(18) })
+    fireEvent.click(vigorHeader())
+    expect(order()).toEqual(['QQQ', 'SPY', 'IWM'])
+    fireEvent.click(vigorHeader())
+    expect(order()).toEqual(['SPY', 'QQQ', 'IWM'])
+  })
+})
 
 describe('HoldingsTable XIRR', () => {
   // The sort order is saved in localStorage; start each test unsorted.
@@ -356,6 +388,7 @@ describe('HoldingsTable filters', () => {
       },
       routerStore: { navigate: vi.fn() },
       convictionStore: emptyConvictionStore(),
+      vigorStore: { vigor$: observable({}), loading$: observable(false) },
     } as unknown as AppContainer
     render(
       <ContainerProvider container={container}>
