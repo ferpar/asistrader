@@ -58,7 +58,8 @@ export function VigorCell({
   )
 }
 
-function VigorChip({ vigor, score }: { vigor: Vigor; score: number }) {
+/** A Vigor score as a red→green chip, with its breakdown on hover or focus. */
+export function VigorChip({ vigor, score }: { vigor: Vigor; score: number }) {
   const chipRef = useRef<HTMLSpanElement>(null)
   const popRef = useRef<HTMLSpanElement>(null)
   const [pos, setPos] = useState<{ left: number; top: number } | null>(null)

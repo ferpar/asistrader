@@ -1,13 +1,22 @@
-"""Vigor of instruments, from their adjusted closes read through the Bars port."""
+"""Vigor of the series AsisTrader measures: instruments and Benchmarks (their
+adjusted closes, through the Bars port), Basket Indexes and Portfolio
+Performance Indexes. One formula over one window for all of them.
+
+Every function takes `as_of` (default today) and only reads the series up to
+it, so the daily history (ADR 0006) is the same call once per day.
+"""
 
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date, timedelta
 
+from sqlalchemy.orm import Session
+
 from asistrader.market_data import Bars
+from asistrader.services import basket_service, portfolio_service
 from asistrader.services.vigor.score import Vigor, vigor_of_closes
 
-#: Calendar days of closes behind a Vigor, ending on its day: the radar's
+#: Calendar days of a series behind a Vigor, ending on its day: the radar's
 #: indicator window (`frontend/src/domain/shared/marketDataWindow.ts`), about
 #: 275 sessions, enough for the 200-day SMA and regression. The RSI's Wilder
 #: smoothing and its pivots read the whole window, so the window is fixed
@@ -16,33 +25,81 @@ VIGOR_WINDOW_DAYS = 400
 
 
 @dataclass(frozen=True)
-class InstrumentVigor:
-    """An instrument's Vigor; `as_of` is its last close in the window (None
-    without closes)."""
+class SeriesVigor:
+    """A series' Vigor; `as_of` is its last point in the window (None
+    without points)."""
 
-    symbol: str
     as_of: date | None
     vigor: Vigor
 
 
+def window_start(as_of: date) -> date:
+    """The first day of the window ending on `as_of`."""
+    return as_of - timedelta(days=VIGOR_WINDOW_DAYS)
+
+
+def series_vigor(points: Sequence[tuple[date, float]], as_of: date | None = None) -> SeriesVigor:
+    """Vigor of a dated series (oldest first) on `as_of`, from its points in
+    the window ending that day. Indicators are scale-free, so a series need
+    not start at any particular level (an index trimmed without rebasing)."""
+    day = as_of or date.today()
+    start = window_start(day)
+    window = [(d, v) for d, v in points if start <= d <= day]
+    return SeriesVigor(
+        as_of=window[-1][0] if window else None,
+        vigor=vigor_of_closes([v for _, v in window]),
+    )
+
+
 def instrument_vigor(
     bars: Bars, symbols: Sequence[str], as_of: date | None = None
-) -> dict[str, InstrumentVigor]:
+) -> dict[str, SeriesVigor]:
     """Each Symbol's Vigor on `as_of` (default today), keyed by upper-cased
-    Symbol.
+    Symbol: an instrument, or a Benchmark (an index Instrument, whose
+    adjusted close is its close).
 
-    Measured on adjusted closes (ADR 0002), over the `VIGOR_WINDOW_DAYS`
-    ending on `as_of`. Each Symbol is scored on its own closes only, so its
-    Vigor doesn't depend on what else is asked for.
+    Measured on adjusted closes (ADR 0002). Each Symbol is scored on its own
+    closes only, so its Vigor doesn't depend on what else is asked for.
     """
     day = as_of or date.today()
-    closes = bars.get_closes(symbols, start=day - timedelta(days=VIGOR_WINDOW_DAYS), end=day)
-    out: dict[str, InstrumentVigor] = {}
-    for key in dict.fromkeys(s.upper() for s in symbols):
-        series = closes[key].adjusted()
-        out[key] = InstrumentVigor(
-            symbol=key,
-            as_of=series[-1][0] if series else None,
-            vigor=vigor_of_closes([c for _, c in series]),
-        )
-    return out
+    closes = bars.get_closes(symbols, start=window_start(day), end=day)
+    return {
+        key: series_vigor(closes[key].adjusted(), day)
+        for key in dict.fromkeys(s.upper() for s in symbols)
+    }
+
+
+def basket_vigor(db: Session, user_id: int, as_of: date | None = None) -> dict[int, SeriesVigor]:
+    """Every visible Basket's Vigor on `as_of`, keyed by Basket id, on its
+    Basket Index (built from the members' adjusted closes)."""
+    indexes = basket_service.get_visible_basket_indexes(db, user_id)
+    return {
+        basket_id: series_vigor(list(zip(dates, levels)), as_of)
+        for basket_id, (dates, levels) in indexes.items()
+    }
+
+
+def portfolio_vigor(
+    db: Session, user_id: int, portfolio_id: int, as_of: date | None = None
+) -> SeriesVigor:
+    """A Portfolio's Vigor on `as_of`, on its Performance Index (Holdings
+    only, time-weighted). Raises `PortfolioNotFoundError` for a Portfolio the
+    user can't see."""
+    day = as_of or date.today()
+    history = portfolio_service.get_history(db, user_id, portfolio_id, window_start(day), day)
+    return series_vigor(_without_trailing_carry(list(zip(history.dates, history.performance_index))), day)
+
+
+def _without_trailing_carry(points: list[tuple[date, float]]) -> list[tuple[date, float]]:
+    """The series without its trailing flat days.
+
+    The Performance Index runs to `as_of`, valuing the days after the last
+    stored close at that close (today, before its session is finished). Those
+    days aren't sessions: kept, they would read as 0% days in the change and
+    the RSI. A Basket Index already ends on its last close. Holidays inside
+    the series stay flat in both, as they do in the index itself.
+    """
+    end = len(points)
+    while end > 1 and points[end - 1][1] == points[end - 2][1]:
+        end -= 1
+    return points[:end]

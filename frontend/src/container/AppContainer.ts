@@ -66,14 +66,15 @@ export function createAppContainer(): AppContainer {
   const irrRepo = new HttpIrrRepository(baseUrl, getAccessToken)
   const irrStore = new IrrStore(irrRepo)
   const basketRepo = new HttpBasketRepository(baseUrl, getAccessToken)
-  const basketStore = new BasketStore(basketRepo, benchmarkOverlayStore)
+  const vigorRepo = new HttpVigorRepository(baseUrl, getAccessToken)
+  const basketStore = new BasketStore(basketRepo, benchmarkOverlayStore, vigorRepo)
   const basketDetailStore = new BasketDetailStore(basketRepo, benchmarkOverlayStore)
   const basketOverlayStore = new BasketOverlayStore(basketRepo)
   const portfolioRepo = new HttpPortfolioRepository(baseUrl, getAccessToken)
-  const portfolioStore = new PortfolioStore(portfolioRepo)
+  const portfolioStore = new PortfolioStore(portfolioRepo, vigorRepo)
   const convictionRepo = new HttpConvictionRepository(baseUrl, getAccessToken)
   const convictionStore = new ConvictionStore(convictionRepo)
-  const vigorStore = new VigorStore(new HttpVigorRepository(baseUrl, getAccessToken))
+  const vigorStore = new VigorStore(vigorRepo)
   return {
     authStore,
     routerStore,

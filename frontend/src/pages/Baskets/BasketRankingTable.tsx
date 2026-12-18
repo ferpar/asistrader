@@ -8,6 +8,8 @@ import { ShowMore } from '../../components/table/ShowMore'
 import { DockToggles, TableToolbar } from '../../components/table/TableToolbar'
 import { useTableDocking } from '../../components/table/useTableDocking'
 import { MeasureCells, MeasureHeaders } from '../../components/table/MeasureCells'
+import { VigorCell, VigorHeader } from '../../components/table/VigorCell'
+import { VIGOR_KEY, VIGOR_LABEL, vigorField, vigorScore } from '../../components/table/vigorColumn'
 import { isMeasureKey, MEASURE_LABELS, measureValue, type MeasureKey } from '../../components/table/measureColumns'
 import { useTopN } from '../../hooks/useTopN'
 import { FilterBar } from '../../components/table/FilterBar'
@@ -16,7 +18,7 @@ import { useRowFilters } from '../../components/table/useRowFilters'
 import { BasketInfo, InstrumentInfo } from '../../components/InstrumentInfo'
 import styles from './Baskets.module.css'
 
-type RankingKey = 'name' | 'kind' | 'market' | 'members' | MeasureKey
+type RankingKey = 'name' | 'kind' | 'market' | 'members' | typeof VIGOR_KEY | MeasureKey
 
 /** Every sortable column's header label, for the sort bar (and the saved order's check). */
 const SORT_LABELS: Record<RankingKey, string> = {
@@ -24,6 +26,7 @@ const SORT_LABELS: Record<RankingKey, string> = {
   kind: 'Kind',
   market: 'Market',
   members: 'Members',
+  [VIGOR_KEY]: VIGOR_LABEL,
   ...MEASURE_LABELS,
 }
 const SORT_PERSIST = { tableKey: 'basketRanking', keys: Object.keys(SORT_LABELS) as RankingKey[] }
@@ -36,6 +39,7 @@ const KIND_LABEL: Record<RankingRow['kind'], string> = {
 
 function value(row: RankingRow, key: RankingKey): string | number | null {
   if (isMeasureKey(key)) return measureValue(row.indicators, key)
+  if (key === VIGOR_KEY) return vigorScore(row.vigor)
   switch (key) {
     case 'name':
       return row.name
@@ -51,11 +55,11 @@ function value(row: RankingRow, key: RankingKey): string | number | null {
 type BasketRow = Extract<RankingRow, { kind: BasketKind }>
 
 /**
- * Filterable on the shared measures; the search reads the name (and a
- * benchmark's symbol, ISIN and TradingView Code) and the Market, by code or
+ * Filterable on Vigor and the shared measures; the search reads the name (and
+ * a benchmark's symbol, ISIN and TradingView Code) and the Market, by code or
  * country name.
  */
-const FILTER_FIELDS = measureFields((row: RankingRow) => row.indicators)
+const FILTER_FIELDS = [vigorField((row: RankingRow) => row.vigor), ...measureFields((row: RankingRow) => row.indicators)]
 const filterText = (row: RankingRow) => [
   row.name,
   ...(row.kind === 'benchmark' ? [row.id, row.details.isin, row.details.tradingViewCode] : []),
@@ -110,8 +114,8 @@ interface BasketRankingTableProps {
 const keepClick = (e: MouseEvent) => e.stopPropagation()
 
 /**
- * Baskets and benchmark reference rows measured on their index series, sorted
- * by Momentum Score by default. Every column sorts; shift-click adds a
+ * Baskets and benchmark reference rows measured on their index series, with
+ * their Vigor (breakdown on hover), sorted by Momentum Score by default. Every column sorts; shift-click adds a
  * tie-breaker. The Kind column marks Curated, Personal and benchmark rows;
  * the Market column shows where each is listed. A Basket's whole row opens
  * its detail view (its name stays a button for keyboard users); benchmark
@@ -150,6 +154,7 @@ export function BasketRankingTable({ rows, onOpen, renderActions }: BasketRankin
             {th('Kind', 'kind', undefined, false)}
             {th('Market', 'market', 'The countries where the instruments are listed', false)}
             {th('Members', 'members')}
+            <VigorHeader sort={sort} />
             <MeasureHeaders sort={sort} />
             {renderActions && <th aria-label="Actions" />}
             <th aria-hidden="true" />
@@ -177,6 +182,7 @@ export function BasketRankingTable({ rows, onOpen, renderActions }: BasketRankin
                   {kind}
                   {market}
                   <td className={styles.num}>—</td>
+                  <VigorCell vigor={row.vigor} emptyClassName={styles.muted} />
                   <MeasureCells indicators={row.indicators} />
                   {renderActions && <td className={styles.rowActions} />}
                   <td />
@@ -204,6 +210,7 @@ export function BasketRankingTable({ rows, onOpen, renderActions }: BasketRankin
                 {kind}
                 {market}
                 <td className={styles.num}>{row.memberCount}</td>
+                <VigorCell vigor={row.vigor} emptyClassName={styles.muted} />
                 <MeasureCells indicators={row.indicators} />
                 {renderActions && (
                   <td className={styles.rowActions} onClick={keepClick}>

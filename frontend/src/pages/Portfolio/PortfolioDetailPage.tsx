@@ -4,6 +4,8 @@ import { usePortfolioStore, useRouterStore, useTickerStore } from '../../contain
 import { fmtMoney, fmtXirr } from '../../components/portfolio/format'
 import { signClass } from '../../components/portfolio/signClass'
 import type { ClosedLot, PortfolioSummary, PortfolioTransaction } from '../../domain/portfolio/types'
+import type { Vigor } from '../../domain/vigor/types'
+import { VigorChip } from '../../components/table/VigorCell'
 import { ClosedLotsTable } from './ClosedLotsTable'
 import { CsvImport } from './CsvImport'
 import { HoldingsTable } from './HoldingsTable'
@@ -38,6 +40,7 @@ export const PortfolioDetailPage = observer(function PortfolioDetailPage({
   const error = store.detailError$.get()
   const history = store.history$.get()
   const historyError = store.historyError$.get()
+  const vigor = store.vigor$.get()
 
   const [actionError, setActionError] = useState<string | null>(null)
   const heldTickers = summary?.holdings.map((h) => h.ticker) ?? []
@@ -108,7 +111,7 @@ export const PortfolioDetailPage = observer(function PortfolioDetailPage({
       {error && <p className={styles.error}>{error}</p>}
       {actionError && <p className={styles.error}>{actionError}</p>}
 
-      {summary && <SummaryKpis summary={summary} />}
+      {summary && <SummaryKpis summary={summary} vigor={vigor} />}
 
       {/* Side by side on wide screens, stacked on narrow ones. */}
       <div className={styles.charts}>
@@ -168,7 +171,14 @@ export const PortfolioDetailPage = observer(function PortfolioDetailPage({
 
 const NO_CLOSED_LOTS: ClosedLot[] = []
 
-export function SummaryKpis({ summary }: { summary: PortfolioSummary }) {
+export function SummaryKpis({
+  summary,
+  vigor = null,
+}: {
+  summary: PortfolioSummary
+  /** The Portfolio's Vigor on its Performance Index; null while unknown. */
+  vigor?: Vigor | null
+}) {
   const ccy = summary.currency
   const gain = summary.unrealizedGain.toNumber()
   const realized = summary.realizedGain.toNumber()
@@ -238,6 +248,15 @@ export function SummaryKpis({ summary }: { summary: PortfolioSummary }) {
         <span className={styles.kpiLabel}>XIRR</span>
         <span className={`${styles.kpiValue} ${signClass(summary.xirr ?? 0)}`}>
           {fmtXirr(summary.xirr)}
+        </span>
+      </div>
+      <div
+        className={styles.kpi}
+        title="Vigor of the Performance Index: the Holdings' absolute 0–100 technical score, on the same scale as Holdings, Baskets and Benchmarks"
+      >
+        <span className={styles.kpiLabel}>Vigor</span>
+        <span className={styles.kpiValue}>
+          {vigor?.score != null ? <VigorChip vigor={vigor} score={vigor.score} /> : '—'}
         </span>
       </div>
     </div>

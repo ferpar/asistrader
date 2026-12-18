@@ -1,6 +1,7 @@
 import type { TickerIndicators } from '../radar/types'
 import type { Markets } from './market'
 import type { InstrumentDetails } from '../ticker/instrumentDetails'
+import type { Vigor } from '../vigor/types'
 
 /** Curated: ours, visible to everyone, read-only. Personal: one user's own. */
 export type BasketKind = 'curated' | 'personal'
@@ -19,7 +20,9 @@ export interface Basket {
 /**
  * A row of the Baskets ranking: a Basket (with its description), or a
  * benchmark shown for reference (with its instrument facts). `markets` is a
- * Basket's Market (the set of its members') or a benchmark's own.
+ * Basket's Market (the set of its members') or a benchmark's own. `vigor` is
+ * the row's Vigor (on the Basket Index, or the benchmark's closes), undefined
+ * until scored.
  */
 export type RankingRow =
   | {
@@ -30,6 +33,7 @@ export type RankingRow =
       markets: Markets
       indicators: TickerIndicators
       description: string | null
+      vigor?: Vigor
     }
   | {
       kind: 'benchmark'
@@ -39,6 +43,7 @@ export type RankingRow =
       markets: Markets
       indicators: TickerIndicators
       details: InstrumentDetails
+      vigor?: Vigor
     }
 
 /** A Basket member, with the user's Portfolios whose current Holdings include it. */

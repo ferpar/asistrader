@@ -5,7 +5,8 @@ daily history (ADR 0006).
   * `indicators` — the radar indicators Vigor needs, ported from the frontend
     and checked against it on a shared fixture.
   * `score` — the metrics, their fixed bounds and weights, and the score.
-  * `service` — Vigor of instruments, reading closes through the Bars port.
+  * `service` — Vigor of instruments and Benchmarks (closes through the Bars
+    port), Basket Indexes and Portfolio Performance Indexes, on one window.
 """
 
 from asistrader.services.vigor.score import (
@@ -21,8 +22,11 @@ from asistrader.services.vigor.score import (
 )
 from asistrader.services.vigor.service import (
     VIGOR_WINDOW_DAYS,
-    InstrumentVigor,
+    SeriesVigor,
+    basket_vigor,
     instrument_vigor,
+    portfolio_vigor,
+    series_vigor,
 )
 
 __all__ = [
@@ -36,6 +40,9 @@ __all__ = [
     "score_metrics",
     "vigor_of_closes",
     "VIGOR_WINDOW_DAYS",
-    "InstrumentVigor",
+    "SeriesVigor",
+    "basket_vigor",
     "instrument_vigor",
+    "portfolio_vigor",
+    "series_vigor",
 ]

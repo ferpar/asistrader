@@ -3,9 +3,9 @@ import { fmtPct } from '../portfolio/format'
 import type { FilterField } from './rowFilters'
 
 /**
- * The Vigor column, shared by any table whose rows carry a Vigor (Holdings and
- * Basket members today; the Basket ranking's Baskets and Benchmarks once they
- * have one): its sort key, header, filter field and the breakdown's labels.
+ * The Vigor column, shared by every table whose rows carry a Vigor (Holdings,
+ * Basket members, and the Basket ranking's Baskets and Benchmarks): its sort
+ * key, header, filter field and the breakdown's labels.
  * A table supplies each row's `Vigor`; where it comes from is the table's
  * business.
  */
