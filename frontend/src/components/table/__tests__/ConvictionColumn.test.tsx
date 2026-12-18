@@ -55,6 +55,7 @@ async function setup() {
     indicatorStore: { indicators$: observable([]), loading$: observable(false) },
     routerStore: { navigate: vi.fn() },
     convictionStore,
+    vigorStore: { vigor$: observable({}), loading$: observable(false) },
   } as unknown as AppContainer
   const renderBoth = () =>
     render(

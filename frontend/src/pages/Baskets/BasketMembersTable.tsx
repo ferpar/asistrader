@@ -1,9 +1,10 @@
 import { useMemo } from 'react'
 import { observer } from '@legendapp/state/react'
-import { useConvictionStore, useIndicatorStore } from '../../container/ContainerContext'
+import { useConvictionStore, useIndicatorStore, useVigorStore } from '../../container/ContainerContext'
 import type { BasketMember } from '../../domain/basket/types'
 import type { TickerIndicators } from '../../domain/radar/types'
 import type { ConvictionValue } from '../../domain/conviction/types'
+import type { Vigor } from '../../domain/vigor/types'
 import { useMultiSort, useSortedRows, type Sortable } from '../../hooks/useMultiSort'
 import { SortableTh } from '../../components/table/SortableTh'
 import { SortBar } from '../../components/table/SortBar'
@@ -15,6 +16,8 @@ import { FilterBar } from '../../components/table/FilterBar'
 import { measureFields } from '../../components/table/rowFilters'
 import { useRowFilters } from '../../components/table/useRowFilters'
 import { MeasureCells, MeasureHeaders } from '../../components/table/MeasureCells'
+import { VigorCell, VigorHeader } from '../../components/table/VigorCell'
+import { VIGOR_KEY, VIGOR_LABEL, vigorField, vigorScore } from '../../components/table/vigorColumn'
 import { ConvictionCell } from '../../components/table/ConvictionCell'
 import {
   CONVICTION_LABEL,
@@ -25,13 +28,14 @@ import { isMeasureKey, MEASURE_LABELS, measureValue, type MeasureKey } from '../
 import styles from './Baskets.module.css'
 import detail from './BasketDetail.module.css'
 
-type MemberKey = 'symbol' | 'held' | 'conviction' | MeasureKey
+type MemberKey = 'symbol' | 'held' | 'conviction' | typeof VIGOR_KEY | MeasureKey
 
 /** Every sortable column's header label, for the sort bar (and the saved order's check). */
 const SORT_LABELS: Record<MemberKey, string> = {
   symbol: 'Ticker',
   held: 'Held in',
   conviction: CONVICTION_LABEL,
+  [VIGOR_KEY]: VIGOR_LABEL,
   ...MEASURE_LABELS,
 }
 const SORT_PERSIST = { tableKey: 'basketMembers', keys: Object.keys(SORT_LABELS) as MemberKey[] }
@@ -45,14 +49,16 @@ export const MEMBER_ROW_LIMIT = 12
 interface Row {
   member: BasketMember
   indicators: TickerIndicators | undefined
+  vigor: Vigor | undefined
   status: MeasureStatus
   /** The user's Conviction about the member; null when none. */
   conviction: ConvictionValue | null
 }
 
-/** Filterable on Conviction and the shared measures; the search reads the ticker and name. */
+/** Filterable on Conviction, Vigor and the shared measures; the search reads the ticker and name. */
 const FILTER_FIELDS = [
   convictionField((row: Row) => row.conviction),
+  vigorField((row: Row) => row.vigor),
   ...measureFields((row: Row) => row.indicators),
 ]
 const filterText = (row: Row) => [row.member.symbol, row.member.name]
@@ -61,6 +67,7 @@ function rowValue(row: Row, key: MemberKey): Sortable {
   if (isMeasureKey(key)) return measureValue(row.indicators, key)
   if (key === 'symbol') return row.member.symbol
   if (key === 'conviction') return row.conviction
+  if (key === VIGOR_KEY) return vigorScore(row.vigor)
   return row.member.heldIn.length
 }
 
@@ -71,7 +78,8 @@ function emptyTitle(row: Row): string {
 }
 
 /**
- * A Basket's members ranked by the same measures as the Basket ranking. The
+ * A Basket's members ranked by the same measures as the Basket ranking, plus
+ * each member's Vigor (from the VigorStore, breakdown on hover). The
  * measures are each member's ticker indicator set from the IndicatorStore, so
  * they match the radar card; "Held in" lists the user's Portfolios holding it,
  * and Conviction is the user's own rating, edited inline (shared with Holdings).
@@ -90,6 +98,9 @@ export const BasketMembersTable = observer(function BasketMembersTable({
   const indicators = indicatorStore.indicators$.get()
   const loading = indicatorStore.loading$.get()
   const convictions = useConvictionStore().bySymbol$.get()
+  const vigorStore = useVigorStore()
+  const vigor = vigorStore.vigor$.get()
+  const vigorLoading = vigorStore.loading$.get()
 
   const rows = useMemo<Row[]>(() => {
     const bySymbol = new Map(indicators.map((ind) => [ind.symbol.toUpperCase(), ind]))
@@ -98,11 +109,12 @@ export const BasketMembersTable = observer(function BasketMembersTable({
       return {
         member,
         indicators: ind,
+        vigor: vigor[member.symbol.toUpperCase()],
         status: ind ? 'ready' : loading ? 'loading' : 'missing',
         conviction: convictions[member.symbol.toUpperCase()]?.value ?? null,
       }
     })
-  }, [members, indicators, loading, convictions])
+  }, [members, indicators, loading, convictions, vigor])
 
   const sort = useMultiSort<MemberKey>([{ key: 'momentum', dir: 'desc' }], SORT_PERSIST)
   const filter = useRowFilters('basketMembers', rows, FILTER_FIELDS, filterText)
@@ -132,6 +144,7 @@ export const BasketMembersTable = observer(function BasketMembersTable({
             {th('Ticker', 'symbol', undefined, false, pinned)}
             {th('Held in', 'held', 'Your Portfolios that currently hold it; sorts by how many', false)}
             {th(CONVICTION_LABEL, 'conviction', CONVICTION_TITLE)}
+            <VigorHeader sort={sort} />
             <MeasureHeaders sort={sort} />
           </tr>
         </thead>
@@ -163,6 +176,7 @@ export const BasketMembersTable = observer(function BasketMembersTable({
                   )}
                 </td>
                 <ConvictionCell symbol={member.symbol} />
+                <VigorCell vigor={row.vigor} emptyClassName={detail.muted} loading={vigorLoading || loading} />
                 <MeasureCells
                   indicators={row.indicators}
                   emptyClassName={detail.muted}

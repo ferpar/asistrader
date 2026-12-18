@@ -10,6 +10,7 @@ import type { BasketMember, RankingRow } from '../../../domain/basket/types'
 import { BasketRankingTable, RANKING_ROW_LIMIT } from '../../../pages/Baskets/BasketRankingTable'
 import { BasketMembersTable } from '../../../pages/Baskets/BasketMembersTable'
 import { rowFiltersStorageKey } from '../useRowFilters'
+import { vigorOf } from '../../../domain/vigor/testing/fixtures'
 
 function measured(symbol: string, score: number | null, rsi: number | null): TickerIndicators {
   const base = buildTickerIndicators(symbol, [], null)
@@ -206,6 +207,11 @@ describe('Filter bar on the Basket members', () => {
         loading$: observable(false),
       },
       convictionStore: emptyConvictionStore(),
+      // NVDA not scored yet.
+      vigorStore: {
+        vigor$: observable({ AAPL: vigorOf(72), MSFT: vigorOf(31) }),
+        loading$: observable(false),
+      },
     } as unknown as AppContainer
     return render(
       <ContainerProvider container={container}>
@@ -234,5 +240,19 @@ describe('Filter bar on the Basket members', () => {
     expect(within(filterBar()).getByText('1 of 3')).toBeTruthy()
     expect(localStorage.getItem(rowFiltersStorageKey('basketMembers'))).not.toBeNull()
     expect(localStorage.getItem(rowFiltersStorageKey('basketRanking'))).toBeNull()
+  })
+
+  it('filters and sorts on Vigor, an unscored member never matching', () => {
+    renderMembers()
+    addFilter('Vigor', '>', '50')
+    expect(tickers()).toEqual(['AAPL'])
+    fireEvent.click(within(filterBar()).getByRole('button', { name: /^Remove filter/ }))
+
+    // Replace the default Momentum sort: ascending, then descending; unscored last both ways.
+    const header = screen.getByRole('columnheader', { name: /^Vigor/ })
+    fireEvent.click(header)
+    expect(tickers()).toEqual(['MSFT', 'AAPL', 'NVDA'])
+    fireEvent.click(header)
+    expect(tickers()).toEqual(['AAPL', 'MSFT', 'NVDA'])
   })
 })

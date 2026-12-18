@@ -30,6 +30,8 @@ import { HttpPortfolioRepository } from '../domain/portfolio/HttpPortfolioReposi
 import { PortfolioStore } from '../domain/portfolio/PortfolioStore'
 import { HttpConvictionRepository } from '../domain/conviction/HttpConvictionRepository'
 import { ConvictionStore } from '../domain/conviction/ConvictionStore'
+import { HttpVigorRepository } from '../domain/vigor/HttpVigorRepository'
+import { VigorStore } from '../domain/vigor/VigorStore'
 import { AppContainer } from './types'
 
 export function createAppContainer(): AppContainer {
@@ -71,6 +73,7 @@ export function createAppContainer(): AppContainer {
   const portfolioStore = new PortfolioStore(portfolioRepo)
   const convictionRepo = new HttpConvictionRepository(baseUrl, getAccessToken)
   const convictionStore = new ConvictionStore(convictionRepo)
+  const vigorStore = new VigorStore(new HttpVigorRepository(baseUrl, getAccessToken))
   return {
     authStore,
     routerStore,
@@ -93,5 +96,6 @@ export function createAppContainer(): AppContainer {
     basketOverlayStore,
     portfolioStore,
     convictionStore,
+    vigorStore,
   }
 }

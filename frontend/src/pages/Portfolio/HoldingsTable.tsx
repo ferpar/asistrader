@@ -1,6 +1,6 @@
 import { Fragment, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { observer } from '@legendapp/state/react'
-import { useConvictionStore, useIndicatorStore } from '../../container/ContainerContext'
+import { useConvictionStore, useIndicatorStore, useVigorStore } from '../../container/ContainerContext'
 import { fmtMoney, fmtPct, fmtXirr } from '../../components/portfolio/format'
 import { signClass } from '../../components/portfolio/signClass'
 import { SortableTh } from '../../components/table/SortableTh'
@@ -11,6 +11,8 @@ import { FilterBar } from '../../components/table/FilterBar'
 import { measureFields, type FilterField } from '../../components/table/rowFilters'
 import { useRowFilters } from '../../components/table/useRowFilters'
 import { MeasureCells, MeasureHeaders } from '../../components/table/MeasureCells'
+import { VigorCell, VigorHeader } from '../../components/table/VigorCell'
+import { VIGOR_KEY, VIGOR_LABEL, vigorField, vigorScore } from '../../components/table/vigorColumn'
 import { ConvictionCell } from '../../components/table/ConvictionCell'
 import {
   CONVICTION_LABEL,
@@ -35,6 +37,7 @@ import {
 } from '../../domain/portfolio/types'
 import type { TickerIndicators } from '../../domain/radar/types'
 import type { ConvictionValue } from '../../domain/conviction/types'
+import type { Vigor } from '../../domain/vigor/types'
 import { fmtDate, fmtOptionalPct, fmtPrice, fmtUnits } from './format'
 import { HoldingBasketLinks } from './HoldingBasketLinks'
 import styles from './Portfolio.module.css'
@@ -48,6 +51,7 @@ type SortKey =
   | 'gain'
   | 'xirr'
   | 'conviction'
+  | typeof VIGOR_KEY
   | MeasureKey
 
 /** Every sortable column's header label, for the sort bar (and the saved order's check). */
@@ -60,6 +64,7 @@ const SORT_LABELS: Record<SortKey, string> = {
   gain: 'Unrealized Gain',
   xirr: 'XIRR',
   conviction: CONVICTION_LABEL,
+  [VIGOR_KEY]: VIGOR_LABEL,
   ...MEASURE_LABELS,
 }
 const SORT_PERSIST = { tableKey: 'holdings', keys: Object.keys(SORT_LABELS) as SortKey[] }
@@ -71,6 +76,8 @@ interface Row {
   holding: Holding
   /** The ticker's indicator set; undefined while it hasn't been measured. */
   indicators: TickerIndicators | undefined
+  /** The ticker's Vigor; undefined while it hasn't been scored. */
+  vigor: Vigor | undefined
   status: MeasureStatus
   /** The user's Conviction about the ticker; null when none. */
   conviction: ConvictionValue | null
@@ -107,6 +114,7 @@ const FILTER_FIELDS: FilterField<Row>[] = [
   },
   { key: 'xirr', label: 'XIRR', value: (row) => row.holding.xirr, format: fmtPct, percent: true },
   convictionField((row: Row) => row.conviction),
+  vigorField((row: Row) => row.vigor),
   ...measureFields((row: Row) => row.indicators),
 ]
 
@@ -114,6 +122,7 @@ const filterText = (row: Row) => [row.holding.ticker, row.holding.name]
 
 function rowValue(row: Row, key: SortKey): Sortable {
   if (isMeasureKey(key)) return measureValue(row.indicators, key)
+  if (key === VIGOR_KEY) return vigorScore(row.vigor)
   switch (key) {
     case 'ticker':
       return row.holding.ticker
@@ -148,8 +157,9 @@ function emptyTitle(row: Row): string {
  * screen; every column sorts within its group. Ungrouped, the Holdings form
  * one list sorted as a whole, and the Class column sorts too (by label).
  * Per ticker: cost/value figures, XIRR, the user's Conviction (edited inline,
- * shared with Basket members) plus the shared measure columns (as
- * on the Basket tables) from the IndicatorStore (same values as the radar card).
+ * shared with Basket members), its Vigor (from the VigorStore, breakdown on
+ * hover) plus the shared measure columns (as on the Basket tables) from the
+ * IndicatorStore (same values as the radar card).
  * Shift-click adds a tie-breaker. The Class column overrides a ticker's Asset
  * Class (global, as tickers are).
  * A Holding with two or more Lots expands into one sub-row per Lot, in the
@@ -174,6 +184,9 @@ export const HoldingsTable = observer(function HoldingsTable({
   const indicators = indicatorStore.indicators$.get()
   const loading = indicatorStore.loading$.get()
   const convictions = useConvictionStore().bySymbol$.get()
+  const vigorStore = useVigorStore()
+  const vigor = vigorStore.vigor$.get()
+  const vigorLoading = vigorStore.loading$.get()
   const [saving, setSaving] = useState<string | null>(null)
   const docking = useTableDocking('holdings')
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set())
@@ -195,11 +208,12 @@ export const HoldingsTable = observer(function HoldingsTable({
       return {
         holding,
         indicators: ind,
+        vigor: vigor[holding.ticker.toUpperCase()],
         status: ind ? 'ready' : loading ? 'loading' : 'missing',
         conviction: convictions[holding.ticker.toUpperCase()]?.value ?? null,
       }
     })
-  }, [holdings, indicators, loading, convictions])
+  }, [holdings, indicators, loading, convictions, vigor])
 
   const filter = useRowFilters('holdings', rows, FILTER_FIELDS, filterText)
   const sort = useMultiSort<SortKey>([], SORT_PERSIST)
@@ -299,6 +313,12 @@ export const HoldingsTable = observer(function HoldingsTable({
         </td>
         <td className={`${styles.num} ${signClass(h.xirr ?? 0)}`}>{fmtXirr(h.xirr)}</td>
         <ConvictionCell symbol={h.ticker} className={styles.num} />
+        <VigorCell
+          vigor={row.vigor}
+          className={styles.num}
+          emptyClassName={styles.muted}
+          loading={vigorLoading || loading}
+        />
         <MeasureCells
           indicators={row.indicators}
           className={styles.num}
@@ -334,8 +354,8 @@ export const HoldingsTable = observer(function HoldingsTable({
           {fmtMoney(gain, currency)} <small>({fmtOptionalPct(lot.unrealizedGainPct)})</small>
         </td>
         <td className={`${styles.num} ${signClass(lot.xirr ?? 0)}`}>{fmtXirr(lot.xirr)}</td>
-        {/* The Conviction, the radar measures and the Baskets column are the Holding's. */}
-        <td colSpan={MEASURE_COLUMNS.length + 2} />
+        {/* The Conviction, Vigor, the radar measures and the Baskets column are the Holding's. */}
+        <td colSpan={MEASURE_COLUMNS.length + 3} />
       </tr>
     )
   }
@@ -361,8 +381,8 @@ export const HoldingsTable = observer(function HoldingsTable({
         <td className={`${styles.num} ${signClass(gain)}`}>
           {fmtMoney(gain, currency)} <small>({fmtOptionalPct(group.unrealizedGainPct)})</small>
         </td>
-        {/* XIRR, Conviction, the measures and the Baskets column stay blank. */}
-        <td colSpan={MEASURE_COLUMNS.length + 3} />
+        {/* XIRR, Conviction, Vigor, the measures and the Baskets column stay blank. */}
+        <td colSpan={MEASURE_COLUMNS.length + 4} />
       </tr>
     )
   }
@@ -409,6 +429,7 @@ export const HoldingsTable = observer(function HoldingsTable({
               'Annualised return of the Buys, Sells and today\'s value (a Lot: of its cost to today\'s value); — under 30 days old',
             )}
             {th(CONVICTION_LABEL, 'conviction', CONVICTION_TITLE)}
+            <VigorHeader sort={sort} className={styles.num} />
             <MeasureHeaders sort={sort} className={styles.num} />
             <th title="Baskets you can see that contain this instrument">Baskets</th>
           </tr>

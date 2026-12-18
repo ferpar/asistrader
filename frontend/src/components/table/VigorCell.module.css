@@ -1,0 +1,94 @@
+/* Vigor chip (red → green by score) + hover breakdown. */
+
+.num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+/* The hue comes inline (--vigor-hue: 0 red … 120 green). */
+.chip {
+  display: inline-flex;
+  justify-content: center;
+  min-width: 32px;
+  padding: 2px 6px;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  border-radius: 4px;
+  border: 1px solid hsl(var(--vigor-hue) 65% 40% / 45%);
+  background-color: hsl(var(--vigor-hue) 70% 45% / 18%);
+  color: hsl(var(--vigor-hue) 80% 26%);
+  cursor: help;
+}
+
+:global([data-theme='dark']) .chip {
+  color: hsl(var(--vigor-hue) 70% 68%);
+}
+
+.chip:focus-visible {
+  outline: 2px solid var(--color-primary, #0969da);
+  outline-offset: 1px;
+}
+
+/* Fixed so the table's scrolling box doesn't clip it; placed in JS. */
+.popover {
+  position: fixed;
+  z-index: 1000;
+  width: 400px;
+  max-width: calc(100vw - 16px);
+  padding: 10px 12px;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  background-color: var(--color-surface, #fff);
+  color: var(--color-text, #1f2328);
+  border: 1px solid var(--color-border, #d0d7de);
+  border-radius: 6px;
+  box-shadow: 0 8px 24px rgb(0 0 0 / 12%);
+  font-size: 0.75rem;
+  font-weight: 400;
+  line-height: 1.4;
+  text-align: left;
+  white-space: normal;
+  pointer-events: none;
+}
+
+.popoverTitle {
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+.breakdown {
+  border-collapse: collapse;
+  width: 100%;
+}
+
+.breakdown th,
+.breakdown td {
+  padding: 3px 6px;
+  border-bottom: 1px solid var(--color-border, #d0d7de);
+  text-align: left;
+  white-space: nowrap;
+}
+
+.breakdown th {
+  font-size: 0.68rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--color-text-muted, #57606a);
+}
+
+.breakdown tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.breakdown .numCol {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.muted {
+  color: var(--color-text-muted, #57606a);
+}

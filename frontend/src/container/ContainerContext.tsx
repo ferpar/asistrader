@@ -83,6 +83,10 @@ export function useIndicatorStore() {
   return useContainer().indicatorStore
 }
 
+export function useVigorStore() {
+  return useContainer().vigorStore
+}
+
 export function useBenchmarkStore() {
   return useContainer().benchmarkStore
 }
