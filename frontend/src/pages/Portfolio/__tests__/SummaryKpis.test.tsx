@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { render, screen, within } from '@testing-library/react'
 import { Decimal } from '../../../domain/shared/Decimal'
 import type { PortfolioSummary } from '../../../domain/portfolio/types'
 import { SummaryKpis } from '../PortfolioDetailPage'
+import { vigorOf } from '../../../domain/vigor/testing/fixtures'
 
 const summary: PortfolioSummary = {
   currency: 'USD',
@@ -51,5 +52,20 @@ describe('SummaryKpis', () => {
     expect(deposits.textContent).toContain('$300')
     expect(deposits.textContent).toContain('$50 withdrawn')
     expect(deposits.className).not.toBe(kpi('Implicit Funding').className)
+  })
+
+  it('shows the Performance Index Vigor as a chip with its breakdown', () => {
+    render(<SummaryKpis summary={summary} vigor={vigorOf(63.4)} />)
+    const vigor = kpi('Vigor')
+    expect(vigor.getAttribute('title')).toMatch(/Performance Index/)
+    expect(within(vigor).getByLabelText('Vigor 63 of 100').textContent).toBe('63')
+  })
+
+  it('shows — while the Vigor is unknown or has no score', () => {
+    const { unmount } = render(<SummaryKpis summary={summary} />)
+    expect(kpi('Vigor').textContent).toBe('Vigor—')
+    unmount()
+    render(<SummaryKpis summary={summary} vigor={{ score: null, asOf: null, metrics: [] }} />)
+    expect(kpi('Vigor').textContent).toBe('Vigor—')
   })
 })

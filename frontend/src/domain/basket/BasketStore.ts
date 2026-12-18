@@ -2,6 +2,8 @@ import { observable } from '@legendapp/state'
 import type { IBasketRepository } from './IBasketRepository'
 import type { BenchmarkOverlayStore } from '../benchmark/BenchmarkOverlayStore'
 import type { Basket, RankingRow } from './types'
+import type { IVigorRepository } from '../vigor/IVigorRepository'
+import type { Vigor } from '../vigor/types'
 import { buildIndexIndicators } from '../radar/indicatorBuild'
 import { marketsOf } from './market'
 import { startDate } from '../shared/marketDataWindow'
@@ -21,6 +23,10 @@ import { detailsOf } from '../ticker/instrumentDetails'
  * Benchmark closes come from the shared BenchmarkOverlayStore, so the
  * ranking, the Basket detail page and the Portfolio performance chart share
  * one sync throttle.
+ *
+ * Each row also carries its Vigor, scored by the backend on the same series
+ * (the Basket Index; the benchmark's closes, once synced). A Vigor failure
+ * leaves the rows unscored rather than hiding them.
  */
 export class BasketStore {
   readonly baskets$ = observable<Basket[]>([])
@@ -31,6 +37,7 @@ export class BasketStore {
   constructor(
     private readonly basketRepo: IBasketRepository,
     private readonly benchmarks: BenchmarkOverlayStore,
+    private readonly vigor: IVigorRepository,
   ) {}
 
   async loadRanking(): Promise<void> {
@@ -38,10 +45,11 @@ export class BasketStore {
     this.error$.set(null)
     const start = startDate()
     try {
-      const [baskets, indexes, benchmarkRows] = await Promise.all([
+      const [baskets, indexes, benchmarkRows, basketVigor] = await Promise.all([
         this.basketRepo.fetchBaskets(),
         this.basketRepo.fetchBasketIndexes(start),
         this.loadBenchmarkRows(start),
+        this.vigor.fetchBasketVigor().catch((): Record<number, Vigor> => ({})),
       ])
       const basketRows: RankingRow[] = baskets.map((b) => ({
         kind: b.kind,
@@ -51,6 +59,7 @@ export class BasketStore {
         markets: marketsOf(b.members.map((m) => b.memberMarkets[m])),
         indicators: buildIndexIndicators(`basket:${b.id}`, indexes.data[b.id] ?? [], indexes.errors[b.id] ?? null),
         description: b.description,
+        vigor: basketVigor[b.id],
       }))
       this.baskets$.set(baskets)
       this.rows$.set([...basketRows, ...benchmarkRows])
@@ -66,7 +75,11 @@ export class BasketStore {
     await this.benchmarks.load(start)
     const series = this.benchmarks.series$.peek()
     const errors = this.benchmarks.errors$.peek()
-    return this.benchmarks.benchmarks$.peek().map((b) => ({
+    const benchmarks = this.benchmarks.benchmarks$.peek()
+    const vigor = await this.vigor
+      .fetchVigor(benchmarks.map((b) => b.symbol))
+      .catch((): Record<string, Vigor> => ({}))
+    return benchmarks.map((b) => ({
       kind: 'benchmark' as const,
       id: b.symbol,
       name: b.name ?? b.symbol,
@@ -74,6 +87,7 @@ export class BasketStore {
       markets: marketsOf([b.listingCountry]),
       indicators: buildIndexIndicators(b.symbol, series[b.symbol] ?? [], errors[b.symbol] ?? null),
       details: detailsOf(b),
+      vigor: vigor[b.symbol.toUpperCase()],
     }))
   }
 

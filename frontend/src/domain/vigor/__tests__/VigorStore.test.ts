@@ -12,6 +12,12 @@ class FakeRepo implements IVigorRepository {
     this.calls.push(symbols)
     return new Promise((resolve) => this.pending.push(resolve))
   }
+  async fetchBasketVigor(): Promise<Record<number, Vigor>> {
+    return {}
+  }
+  async fetchPortfolioVigor(): Promise<Vigor> {
+    return vigorOf(50)
+  }
 }
 
 describe('VigorStore', () => {
@@ -32,7 +38,9 @@ describe('VigorStore', () => {
   })
 
   it('keeps the error of a failed load', async () => {
-    const store = new VigorStore({ fetchVigor: async () => Promise.reject(new Error('Market data unavailable')) })
+    const repo = new FakeRepo()
+    repo.fetchVigor = async () => Promise.reject(new Error('Market data unavailable'))
+    const store = new VigorStore(repo)
     await store.load(['AAA'])
     expect(store.error$.get()).toBe('Market data unavailable')
     expect(store.loading$.get()).toBe(false)

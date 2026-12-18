@@ -1,5 +1,7 @@
 import { observable } from '@legendapp/state'
 import type { IPortfolioRepository } from './IPortfolioRepository'
+import type { IVigorRepository } from '../vigor/IVigorRepository'
+import type { Vigor } from '../vigor/types'
 import type {
   ImportResult,
   Portfolio,
@@ -29,8 +31,13 @@ export class PortfolioStore {
   detailError$ = observable<string | null>(null)
   history$ = observable<PortfolioHistory | null>(null)
   historyError$ = observable<string | null>(null)
+  /** The Portfolio's Vigor on its Performance Index; null until loaded or when it fails. */
+  vigor$ = observable<Vigor | null>(null)
 
-  constructor(private readonly repo: IPortfolioRepository) {}
+  constructor(
+    private readonly repo: IPortfolioRepository,
+    private readonly vigorRepo: IVigorRepository,
+  ) {}
 
   async loadPortfolios(): Promise<void> {
     this.loading$.set(true)
@@ -66,9 +73,10 @@ export class PortfolioStore {
     if (this.current$.peek()?.id !== id) this.clearDetail()
     this.detailLoading$.set(true)
     this.detailError$.set(null)
-    // The history is a heavier read: it loads alongside, and a failure there
-    // leaves the rest of the detail usable.
+    // The history and Vigor are heavier reads: they load alongside, and a
+    // failure there leaves the rest of the detail usable.
     const history = this.loadHistory(id)
+    const vigor = this.loadVigor(id)
     try {
       const [portfolio, summary, transactions] = await Promise.all([
         this.repo.fetchPortfolio(id),
@@ -83,7 +91,15 @@ export class PortfolioStore {
     } finally {
       this.detailLoading$.set(false)
     }
-    await history
+    await Promise.all([history, vigor])
+  }
+
+  private async loadVigor(id: number): Promise<void> {
+    try {
+      this.vigor$.set(await this.vigorRepo.fetchPortfolioVigor(id))
+    } catch {
+      this.vigor$.set(null)
+    }
   }
 
   private async loadHistory(id: number): Promise<void> {
@@ -133,6 +149,7 @@ export class PortfolioStore {
     this.current$.set(null)
     this.summary$.set(null)
     this.transactions$.set([])
+    this.vigor$.set(null)
     this.history$.set(null)
     this.historyError$.set(null)
   }
