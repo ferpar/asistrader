@@ -36,6 +36,7 @@ function makeFundRepo(opts: {
     base_currency: 'USD',
     detection_margin_pct: 0.005,
     home_market: 'ES',
+    yearly_target: 0.3,
   }
   return {
     updateCalls,
@@ -64,6 +65,7 @@ function makeFundRepo(opts: {
         base_currency: req.base_currency ?? current.base_currency,
         detection_margin_pct: req.detection_margin_pct ?? current.detection_margin_pct,
         home_market: req.home_market ?? current.home_market,
+        yearly_target: req.yearly_target ?? current.yearly_target,
       }
       return current
     },
@@ -81,7 +83,7 @@ function makeFxStore(rates: Record<string, FxRate[]> = {}): {
 describe('FundStore.loadSettings', () => {
   it('hydrates riskPct$ and baseCurrency$ from the API', async () => {
     const fundRepo = makeFundRepo({
-      settings: { risk_pct: 0.05, base_currency: 'EUR', detection_margin_pct: 0.005, home_market: 'ES' },
+      settings: { risk_pct: 0.05, base_currency: 'EUR', detection_margin_pct: 0.005, home_market: 'ES', yearly_target: 0.3 },
     })
     const { store: fx } = makeFxStore()
     const fund = new FundStore(fundRepo, fx)
@@ -270,7 +272,7 @@ describe('FundStore.loadEvents — FX hydration side effect', () => {
 describe('FundStore.updateRiskPct', () => {
   it('persists risk_pct without touching base_currency', async () => {
     const fundRepo = makeFundRepo({
-      settings: { risk_pct: 0.02, base_currency: 'EUR', detection_margin_pct: 0.005, home_market: 'ES' },
+      settings: { risk_pct: 0.02, base_currency: 'EUR', detection_margin_pct: 0.005, home_market: 'ES', yearly_target: 0.3 },
     })
     const { store: fx } = makeFxStore()
     const fund = new FundStore(fundRepo, fx)
@@ -281,5 +283,29 @@ describe('FundStore.updateRiskPct', () => {
     expect(fundRepo.updateCalls).toContainEqual({ risk_pct: 0.05 })
     expect(fund.riskPct$.get().toNumber()).toBe(0.05)
     expect(fund.baseCurrency$.get()).toBe('EUR')
+  })
+})
+
+describe('FundStore Yearly Target', () => {
+  it('defaults to 30% and hydrates from the API', async () => {
+    const fundRepo = makeFundRepo({
+      settings: { risk_pct: 0.02, base_currency: 'USD', detection_margin_pct: 0.005, home_market: 'ES', yearly_target: 0.2 },
+    })
+    const fund = new FundStore(fundRepo, makeFxStore().store)
+    expect(fund.yearlyTarget$.get()).toBe(0.3)
+
+    await fund.loadSettings()
+
+    expect(fund.yearlyTarget$.get()).toBe(0.2)
+  })
+
+  it('persists a new Yearly Target', async () => {
+    const fundRepo = makeFundRepo()
+    const fund = new FundStore(fundRepo, makeFxStore().store)
+
+    await fund.updateYearlyTarget(0.15)
+
+    expect(fundRepo.updateCalls).toContainEqual({ yearly_target: 0.15 })
+    expect(fund.yearlyTarget$.get()).toBe(0.15)
   })
 })

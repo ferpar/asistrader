@@ -14,6 +14,7 @@ DEFAULT_RISK_PCT = 0.02
 DEFAULT_BASE_CURRENCY = "USD"
 DEFAULT_DETECTION_MARGIN_PCT = 0.005
 DEFAULT_HOME_MARKET = "ES"
+DEFAULT_YEARLY_TARGET = 0.3
 
 logger = logging.getLogger(__name__)
 
@@ -384,6 +385,26 @@ def update_home_market(db: Session, user_id: int, home_market: str) -> str:
         settings.home_market = home_market
     db.commit()
     return home_market
+
+
+def get_yearly_target(db: Session, user_id: int) -> float:
+    """Get the user's Yearly Target as a fraction (default 0.3, i.e. 30%)."""
+    settings = db.query(UserFundSettings).filter(UserFundSettings.user_id == user_id).first()
+    if settings is None or settings.yearly_target is None:
+        return DEFAULT_YEARLY_TARGET
+    return settings.yearly_target
+
+
+def update_yearly_target(db: Session, user_id: int, yearly_target: float) -> float:
+    """Update the user's Yearly Target. Creates UserFundSettings if not exists."""
+    settings = db.query(UserFundSettings).filter(UserFundSettings.user_id == user_id).first()
+    if settings is None:
+        settings = UserFundSettings(user_id=user_id, yearly_target=yearly_target)
+        db.add(settings)
+    else:
+        settings.yearly_target = yearly_target
+    db.commit()
+    return yearly_target
 
 
 # ── Risk Check ──

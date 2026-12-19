@@ -1,4 +1,4 @@
-import { beforeEach, describe, it, expect, vi } from 'vitest'
+import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest'
 import { fireEvent, render, screen, within } from '@testing-library/react'
 import { observable } from '@legendapp/state'
 import { HoldingsTable } from '../HoldingsTable'
@@ -98,6 +98,7 @@ function renderTable(
         holdings={holdings}
         assetClasses={assetClasses}
         currency="USD"
+        yearlyTarget={0.3}
         onOverride={vi.fn(async () => {})}
       />
     </ContainerProvider>,
@@ -398,6 +399,7 @@ describe('HoldingsTable filters', () => {
           holdings={[SPY, QQQ, AAPL]}
           assetClasses={[ETF_GROUP, STOCK_GROUP]}
           currency="USD"
+          yearlyTarget={0.3}
           onOverride={vi.fn(async () => {})}
         />
       </ContainerProvider>,
@@ -462,5 +464,111 @@ describe('HoldingsTable filters', () => {
     expect(tickers()).toEqual(['SPY', 'QQQ', 'AAPL'])
     expect(screen.getByText('· 2 Holdings')).toBeTruthy()
     expect(screen.getByText('· 1 Holding')).toBeTruthy()
+  })
+})
+
+describe('HoldingsTable Target Pace', () => {
+  beforeEach(() => {
+    localStorage.clear()
+    vi.useFakeTimers({ toFake: ['Date'] })
+    // 164 days before the deadline of Holdings opened on 2026-06-01.
+    vi.setSystemTime(new Date('2026-12-19T12:00:00'))
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  /** 201 daily closes ending the day before today at `last`, moving `step` a day. */
+  function closes(symbol: string, last: number, step: number): TickerIndicators {
+    const end = Date.UTC(2026, 11, 18)
+    const dated = Array.from({ length: 201 }, (_, i) => ({
+      date: new Date(end - (200 - i) * 86_400_000).toISOString().slice(0, 10),
+      close: last - (200 - i) * step,
+    }))
+    return buildTickerIndicators(symbol, dated, null)
+  }
+
+  // Each bought once at 100 on 2026-06-01: the target is 130 by 2027-06-01.
+  const opened = (ticker: string) => holding(ticker, [lot('2026-06-01', 1, 100, 100, 110)])
+  const HOLDINGS = ['SPY', 'QQQ', 'IWM', 'DIA', 'VTI'].map(opened)
+
+  function renderPaced(yearlyTarget = 0.3) {
+    const container = {
+      indicatorStore: {
+        indicators$: observable([
+          closes('SPY', 110, 1), // 20 days to 130: ahead
+          closes('QQQ', 110, 0.05), // 400 days: behind
+          closes('IWM', 110, -0.5), // moving away: receding
+          closes('DIA', 140, 0.5), // past 130: reached
+          // VTI not measured
+        ]),
+        loading$: observable(false),
+      },
+      routerStore: { navigate: vi.fn() },
+      convictionStore: emptyConvictionStore(),
+      vigorStore: { vigor$: observable({}), loading$: observable(false) },
+      tickerStore: { tickers$: observable([]) },
+    } as unknown as AppContainer
+    return render(
+      <ContainerProvider container={container}>
+        <HoldingsTable
+          holdings={HOLDINGS}
+          assetClasses={[ETF_GROUP]}
+          currency="USD"
+          yearlyTarget={yearlyTarget}
+          onOverride={vi.fn(async () => {})}
+        />
+      </ContainerProvider>,
+    )
+  }
+
+  const order = () => Array.from(document.querySelectorAll('tbody tr strong')).map((el) => el.textContent)
+  const paceOf = (ticker: string) => cellUnder(rowOf(ticker), 'Target Pace')
+
+  it('shows each Holding its Target Pace against the Yearly Target', () => {
+    renderPaced()
+
+    expect(paceOf('SPY')).toBe('ahead 144d')
+    expect(paceOf('QQQ')).toBe('behind 236d')
+    expect(paceOf('IWM')).toBe('receding')
+    expect(paceOf('DIA')).toBe('reached')
+    expect(paceOf('VTI')).toBe('—')
+    const spy = Array.from(rowOf('SPY').querySelectorAll('td')).find((td) => td.textContent === 'ahead 144d')!
+    expect(spy.title).toContain('Target 130 by 2027-06-01')
+    expect(spy.title).toContain('average cost 100 (2026-06-01)')
+  })
+
+  it('follows the Yearly Target it is given', () => {
+    renderPaced(0.5) // target 150: QQQ (+0.05/day, 800 days) further behind, DIA no longer reached
+    expect(paceOf('QQQ')).toBe('behind 636d')
+    expect(paceOf('DIA')).toBe('ahead 144d')
+  })
+
+  it('sorts by days ahead, reached on top and receding at the bottom, unmeasured last', () => {
+    renderPaced()
+    const header = Array.from(document.querySelectorAll('thead th')).find((th) =>
+      th.textContent?.startsWith('Target Pace'),
+    ) as HTMLElement
+
+    fireEvent.click(header)
+    expect(order()).toEqual(['IWM', 'QQQ', 'SPY', 'DIA', 'VTI'])
+    fireEvent.click(header)
+    expect(order()).toEqual(['DIA', 'SPY', 'QQQ', 'IWM', 'VTI'])
+  })
+
+  it('filters "is one of" on the state', () => {
+    renderPaced()
+    fireEvent.click(within(screen.getByRole('group', { name: 'Filters' })).getByRole('button', { name: '+ Filter' }))
+    const editor = screen.getByRole('form', { name: 'Edit filter' })
+    fireEvent.change(within(editor).getByLabelText('Filter column'), {
+      target: { value: within(editor).getByRole('option', { name: 'Target Pace' }).getAttribute('value') },
+    })
+    for (const state of ['Ahead', 'Reached']) {
+      fireEvent.click(within(editor).getByRole('checkbox', { name: new RegExp(state) }))
+    }
+    fireEvent.click(within(editor).getByRole('button', { name: 'Apply' }))
+
+    expect(screen.getByRole('button', { name: 'Edit filter Target Pace: Ahead, Reached' })).toBeTruthy()
+    expect(order()).toEqual(['SPY', 'DIA'])
   })
 })
