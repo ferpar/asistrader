@@ -104,10 +104,35 @@ describe('mapHistory', () => {
       total_gain: [0, 200],
       weighted_days_open: [0, 3],
       performance_index: [100, 120],
+      simple_tir: [null, 24.33],
+      xirr: [null, 0.18],
     }
     const { rows } = mapHistory(dto)
     expect(rows.map((r) => r.cash)).toEqual([0, 480])
     expect(rows.map((r) => r.totalValue)).toEqual([1000, 1200])
     expect(rows.map((r) => r.implicitFunding)).toEqual([1000, 1000])
+  })
+
+  it("carries each day's Simple TIR and XIRR, null where undefined", () => {
+    const dto: PortfolioHistoryDTO = {
+      currency: 'EUR',
+      dates: ['2026-01-02', '2026-03-02'],
+      invested: [1000, 1000],
+      portfolio_value: [1000, 1100],
+      cash: [0, 0],
+      total_value: [1000, 1100],
+      implicit_funding: [1000, 1000],
+      unrealized_gain: [0, 100],
+      unrealized_gain_pct: [0, 0.1],
+      realized_gain: [0, 0],
+      total_gain: [0, 100],
+      weighted_days_open: [0, 59],
+      performance_index: [100, 110],
+      simple_tir: [null, 0.6186],
+      xirr: [null, 0.8027],
+    }
+    const { rows } = mapHistory(dto)
+    expect(rows.map((r) => r.simpleTir)).toEqual([null, 0.6186])
+    expect(rows.map((r) => r.xirr)).toEqual([null, 0.8027])
   })
 })

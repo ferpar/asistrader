@@ -82,6 +82,8 @@ export function mapHistory(dto: PortfolioHistoryDTO): PortfolioHistory {
       totalGain: dto.total_gain[i],
       weightedDaysOpen: dto.weighted_days_open[i],
       performanceIndex: dto.performance_index[i],
+      simpleTir: dto.simple_tir[i],
+      xirr: dto.xirr[i],
     })),
   }
 }

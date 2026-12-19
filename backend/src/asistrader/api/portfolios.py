@@ -306,9 +306,10 @@ def get_history(
     current_user: User = Depends(get_current_user),
 ) -> PortfolioHistorySchema:
     """Daily rows (business days, from the first Transaction to today) of
-    Invested, Portfolio Value, Unrealized / Realized / Total Gain and
-    Weighted Days Open, optionally narrowed with `from` / `to`. Computed on
-    request from the current Transactions, so edits are always reflected."""
+    Invested, Portfolio Value, Unrealized / Realized / Total Gain, Weighted
+    Days Open, Simple TIR and XIRR, optionally narrowed with `from` / `to`.
+    Computed on request from the current Transactions, so edits are always
+    reflected."""
     try:
         history = portfolio_service.get_history(
             db, current_user.id, portfolio_id, start, end

@@ -199,12 +199,54 @@ def _xnpv(rate: float, cashflows: list[tuple[date, float]], t0: date) -> float:
     )
 
 
-def _xirr(cashflows: list[tuple[date, float]]) -> float | None:
+def _newton_xirr(
+    cashflows: list[tuple[date, float]], t0: date, guess: float, lo: float, hi: float
+) -> float | None:
+    """The rate zeroing `_xnpv`, by Newton's method from `guess`.
+
+    Stops when the NPV is as close to 0 as the bisection asks for, or when a
+    step no longer moves the rate (relative 1e-12). None when it leaves the
+    (lo, hi) bracket, hits a flat slope or doesn't converge in 50 steps, so the
+    caller can fall back to the bisection.
+    """
+    years = [(d - t0).days / ANNUAL_DAYS for d, _ in cashflows]
+    amounts = [cf for _, cf in cashflows]
+    rate = guess
+    for _ in range(50):
+        if not lo < rate < hi:
+            return None
+        base = 1.0 + rate
+        npv = 0.0
+        slope = 0.0
+        for t, cf in zip(years, amounts):
+            pv = cf / base**t
+            npv += pv
+            slope -= t * pv
+        if abs(npv) < 1e-9:
+            return rate
+        if slope == 0:
+            return None
+        step = npv / (slope / base)
+        rate -= step
+        if abs(step) <= 1e-12 * (1.0 + abs(rate)):
+            return rate if lo < rate < hi else None
+    return None
+
+
+def _xirr(
+    cashflows: list[tuple[date, float]], guess: float | None = None
+) -> float | None:
     """Money-weighted IRR for arbitrary dated cash flows, via bisection.
 
     Returns None when the flows have no sign change (IRR undefined) or when the
     root falls outside the search bracket — XIRR on sub-month trades genuinely
     explodes off the chart, and there is nothing meaningful to show.
+
+    A `guess` near the answer (a daily series passes the previous day's rate)
+    makes it start with Newton's method from there, a few steps instead of the
+    bisection's 200, falling back to the bisection when Newton fails. Both
+    land on the same rate (within ~1e-9) whenever the flows have one root in
+    the bracket, as an investment's flows (money in first, out later) do.
     """
     if len(cashflows) < 2:
         return None
@@ -218,6 +260,11 @@ def _xirr(cashflows: list[tuple[date, float]]) -> float | None:
     f_hi = _xnpv(hi, cashflows, t0)
     if f_lo * f_hi > 0:
         return None
+
+    if guess is not None:
+        rate = _newton_xirr(cashflows, t0, guess, lo, hi)
+        if rate is not None:
+            return rate
 
     for _ in range(200):
         mid = (lo + hi) / 2.0

@@ -109,6 +109,13 @@ export interface PortfolioHistoryRow {
    * day's return net of that day's Buys and Sells; flat while nothing is held.
    */
   performanceIndex: number
+  /** The Simple TIR KPI as it was on this day; null when undefined. */
+  simpleTir: number | null
+  /**
+   * The XIRR KPI as it was on this day; null until the first Buy is 30 days
+   * old, or when undefined.
+   */
+  xirr: number | null
 }
 
 /** A Portfolio's daily history: one row per business day from its first Transaction. */

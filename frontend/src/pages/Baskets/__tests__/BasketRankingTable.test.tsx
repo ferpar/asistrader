@@ -3,7 +3,7 @@ import { fireEvent, render, screen, within } from '@testing-library/react'
 import { buildTickerIndicators } from '../../../domain/radar/indicatorBuild'
 import { marketsOf } from '../../../domain/basket/market'
 import type { RankingRow } from '../../../domain/basket/types'
-import { BasketRankingTable } from '../BasketRankingTable'
+import { FilteredBasketRankingTable } from '../testing/FilteredBasketRankingTable'
 
 const basket = (id: number, name: string, members: (string | null)[]): RankingRow => ({
   kind: 'curated',
@@ -47,7 +47,7 @@ describe('Market column on the Basket ranking', () => {
   beforeEach(() => localStorage.clear())
 
   it('shows one flag with the code, up to 3 flags, or Mixed with the full list on hover', () => {
-    render(<BasketRankingTable rows={ROWS} onOpen={() => {}} />)
+    render(<FilteredBasketRankingTable rows={ROWS} onOpen={() => {}} />)
 
     expect(marketCell('Spanish banks').textContent).toBe('🇪🇸 ES')
     expect(marketCell('Europe').textContent).toBe('🇩🇪🇫🇷')
@@ -63,7 +63,7 @@ describe('Market column on the Basket ranking', () => {
   })
 
   it('sorts by Market', () => {
-    render(<BasketRankingTable rows={ROWS} onOpen={() => {}} />)
+    render(<FilteredBasketRankingTable rows={ROWS} onOpen={() => {}} />)
 
     fireEvent.click(screen.getByRole('columnheader', { name: /^Market/ }))
     const ascending = bodyNames()
@@ -72,7 +72,7 @@ describe('Market column on the Basket ranking', () => {
   })
 
   it('finds rows by Market in the search, by code or country name', () => {
-    render(<BasketRankingTable rows={ROWS} onOpen={() => {}} />)
+    render(<FilteredBasketRankingTable rows={ROWS} onOpen={() => {}} />)
     const search = screen.getByRole('searchbox')
 
     fireEvent.change(search, { target: { value: 'spain' } })
@@ -88,7 +88,7 @@ describe('Opening a Basket from the ranking', () => {
 
   it('opens a Basket from anywhere on its row, once', () => {
     const onOpen = vi.fn()
-    render(<BasketRankingTable rows={ROWS} onOpen={onOpen} />)
+    render(<FilteredBasketRankingTable rows={ROWS} onOpen={onOpen} />)
 
     fireEvent.click(marketCell('Europe'))
     expect(onOpen).toHaveBeenCalledWith(2)
@@ -101,7 +101,7 @@ describe('Opening a Basket from the ranking', () => {
 
   it('marks Basket rows with a trailing chevron, and leaves benchmark rows inert', () => {
     const onOpen = vi.fn()
-    render(<BasketRankingTable rows={ROWS} onOpen={onOpen} />)
+    render(<FilteredBasketRankingTable rows={ROWS} onOpen={onOpen} />)
 
     expect(rowOf('Europe').textContent).toContain('›')
     expect(rowOf('S&P 500').textContent).not.toContain('›')
@@ -116,7 +116,7 @@ describe('Opening a Basket from the ranking', () => {
   })
 
   it('keeps the name a button for keyboard users', () => {
-    render(<BasketRankingTable rows={ROWS} onOpen={() => {}} />)
+    render(<FilteredBasketRankingTable rows={ROWS} onOpen={() => {}} />)
 
     const name = screen.getByRole('button', { name: 'Europe' })
     name.focus()
@@ -127,7 +127,7 @@ describe('Opening a Basket from the ranking', () => {
     const onOpen = vi.fn()
     const onCopy = vi.fn()
     render(
-      <BasketRankingTable
+      <FilteredBasketRankingTable
         rows={ROWS}
         onOpen={onOpen}
         renderActions={(row) => (

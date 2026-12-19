@@ -5,7 +5,7 @@ visible only to their owner. Baskets and market data are seeded directly.
 """
 
 import re
-from datetime import date
+from datetime import date, datetime, timezone
 
 import pytest
 from fastapi.testclient import TestClient
@@ -14,7 +14,15 @@ from sqlalchemy.orm import Session
 from asistrader.auth.jwt import create_access_token
 from asistrader.auth.password import hash_password
 from asistrader.db.seed_baskets import load_curated_baskets, seed_baskets
-from asistrader.models.db import Basket, BasketMember, MarketData, Ticker, User
+from asistrader.models.db import (
+    Basket,
+    BasketMember,
+    MarketData,
+    Ticker,
+    User,
+    VigorSeries,
+    VigorSnapshot,
+)
 
 
 def _ticker(db: Session, symbol: str) -> None:
@@ -329,7 +337,7 @@ def test_seed_creates_curated_baskets_visible_to_every_user(
 
     result = seed_baskets(db_session, specs)
 
-    assert result == (2, 0)
+    assert result == (2, 0, 0)
     for headers in (auth_headers, other_headers):
         curated = _curated(client, headers)
         assert set(curated) == {"tech-ai", "ibex"}
@@ -347,8 +355,8 @@ def test_reseeding_updates_names_and_members_by_slug_without_duplicating(
     unchanged = seed_baskets(db_session, [{"slug": "tech-ai", "name": "Tech", "members": ["NVDA", "MSFT"]}])
     changed = seed_baskets(db_session, [{"slug": "tech-ai", "name": "Tech & AI", "members": ["NVDA", "AMD"]}])
 
-    assert unchanged == (0, 0)
-    assert changed == (0, 1)
+    assert unchanged == (0, 0, 0)
+    assert changed == (0, 1, 0)
     curated = _curated(client, auth_headers)
     assert list(curated) == ["tech-ai"]
     assert curated["tech-ai"]["id"] == before["id"]
@@ -356,13 +364,74 @@ def test_reseeding_updates_names_and_members_by_slug_without_duplicating(
     assert sorted(curated["tech-ai"]["members"]) == ["AMD", "NVDA"]
 
 
+def _history(db: Session, basket: Basket) -> None:
+    """Store a one-day Vigor history for `basket`."""
+    series = VigorSeries(
+        kind="basket",
+        key=str(basket.id),
+        fingerprint="f",
+        bounds_version="v",
+        first_day=MON,
+        last_day=MON,
+        computed_at=datetime.now(timezone.utc),
+    )
+    db.add(series)
+    db.flush()
+    db.add(VigorSnapshot(series_id=series.id, day=MON, score=0.5, as_of=MON))
+    db.commit()
+
+
+def _history_keys(db: Session) -> set[str]:
+    return {s.key for s in db.query(VigorSeries).filter_by(kind="basket")}
+
+
+def test_reseeding_deletes_curated_baskets_whose_slug_left_the_file_with_their_history(
+    client: TestClient, db_session: Session, auth_headers: dict[str, str]
+) -> None:
+    seed_baskets(
+        db_session,
+        [
+            {"slug": "tech-ai", "name": "Tech & AI", "members": ["NVDA", "MSFT"]},
+            {"slug": "ibex", "name": "IBEX", "members": ["SAN.MC"]},
+        ],
+    )
+    curated = _curated(client, auth_headers)
+    for basket in db_session.query(Basket):
+        _history(db_session, basket)
+
+    result = seed_baskets(db_session, [{"slug": "ibex", "name": "IBEX", "members": ["SAN.MC"]}])
+
+    assert result == (0, 0, 1)
+    assert set(_curated(client, auth_headers)) == {"ibex"}
+    assert db_session.query(BasketMember).filter_by(basket_id=curated["tech-ai"]["id"]).count() == 0
+    assert _history_keys(db_session) == {str(curated["ibex"]["id"])}
+    assert db_session.query(VigorSnapshot).count() == 1
+    assert seed_baskets(db_session, [{"slug": "ibex", "name": "IBEX", "members": ["SAN.MC"]}]) == (0, 0, 0)
+
+
+def test_reseeding_leaves_personal_baskets_and_their_history_alone(
+    client: TestClient, db_session: Session, sample_user: User, auth_headers: dict[str, str]
+) -> None:
+    seed_baskets(db_session, [{"slug": "tech-ai", "name": "Tech & AI", "members": ["NVDA", "MSFT"]}])
+    mine = _basket(db_session, "Tech & AI", ["NVDA", "MSFT"], owner=sample_user)  # e.g. an earlier copy
+    _history(db_session, mine)
+
+    result = seed_baskets(db_session, [])
+
+    assert result == (0, 0, 1)
+    baskets = client.get("/api/baskets", headers=auth_headers).json()["baskets"]
+    assert [(b["id"], b["kind"]) for b in baskets] == [(mine.id, "personal")]
+    assert sorted(baskets[0]["members"]) == ["MSFT", "NVDA"]
+    assert _history_keys(db_session) == {str(mine.id)}
+
+
 def test_the_shipped_seed_file_applies_idempotently(
     client: TestClient, db_session: Session, auth_headers: dict[str, str]
 ) -> None:
     specs = load_curated_baskets()
 
-    assert seed_baskets(db_session) == (len(specs), 0)
-    assert seed_baskets(db_session) == (0, 0)
+    assert seed_baskets(db_session) == (len(specs), 0, 0)
+    assert seed_baskets(db_session) == (0, 0, 0)
     curated = _curated(client, auth_headers)
     assert set(curated) == {spec["slug"] for spec in specs}
     for spec in specs:
@@ -384,4 +453,4 @@ def test_the_shipped_seed_file_is_well_formed() -> None:
         assert spec["name"].strip() and spec["description"].strip()
         assert spec["members"], spec["slug"]
         assert len(spec["members"]) == len(set(spec["members"])), spec["slug"]
-        assert all(re.fullmatch(r"[A-Z0-9.\-]+", s) for s in spec["members"]), spec["slug"]
+        assert all(re.fullmatch(r"[A-Z0-9.&\-]+", s) for s in spec["members"]), spec["slug"]

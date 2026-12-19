@@ -14,6 +14,7 @@ import {
   emphasisOf,
   layoutLabels,
   rankingView,
+  subsetHistory,
   toggleHighlight,
   topN,
   type Emphasis,
@@ -101,13 +102,20 @@ interface VigorRankingChartProps {
   /** Remembers this chart's window and ordering: `asistrader:vigor-ranking:<key>:…`. */
   storageKey: string
   emptyText: string
+  /**
+   * The ids (`seriesId`) of the series to show, re-ranked among themselves
+   * day by day; every series, with the history's own ranks, when null or absent.
+   */
+  subset?: ReadonlySet<string> | null
 }
 
 /**
  * A bump chart of a Vigor ranking over time (BCR, TTRR): rank 1 on top,
  * today on the right edge, one line per series with its name on the right at
  * today's rank. Names toggle a highlight; the top 10 show until "show more".
- * The window and the ordering of the names are remembered per chart.
+ * The window and the ordering of the names are remembered per chart. Given a
+ * subset, only those series show, ranked 1…N among themselves, and the chart
+ * says how many of all the series it shows.
  */
 export function VigorRankingChart({
   history,
@@ -117,6 +125,7 @@ export function VigorRankingChart({
   note,
   storageKey,
   emptyText,
+  subset = null,
 }: VigorRankingChartProps) {
   const [win, setWin] = usePersistedChoice(
     `vigor-ranking:${storageKey}:window`,
@@ -127,14 +136,16 @@ export function VigorRankingChart({
   const [highlighted, setHighlighted] = useState<string[]>([])
   const [showAll, setShowAll] = useState(false)
 
-  const view = useMemo(() => (history ? rankingView(history, win, order) : null), [history, win, order])
+  const scoped = useMemo(() => (history && subset ? subsetHistory(history, subset) : history), [history, subset])
+  const view = useMemo(() => (scoped ? rankingView(scoped, win, order) : null), [scoped, win, order])
   const shown = view ? topN(view.ranked, showAll ? null : DEFAULT_TOP) : []
   const hasBenchmarks = shown.some((s) => s.kind === 'benchmark')
 
   let body
   if (error && !view) body = <p className={styles.error}>{error}</p>
   else if (!view) body = <p className={chartStyles.empty}>{loading ? 'Loading…' : emptyText}</p>
-  else if (view.ranked.length === 0) body = <p className={chartStyles.empty}>{emptyText}</p>
+  else if (view.ranked.length === 0)
+    body = <p className={chartStyles.empty}>{subset ? 'Nothing to rank among the filtered series.' : emptyText}</p>
   else
     body = (
       <BumpPlot
@@ -173,6 +184,11 @@ export function VigorRankingChart({
           <button type="button" className={styles.linkButton} onClick={() => setHighlighted([])}>
             Clear highlight
           </button>
+        )}
+        {subset && history && scoped && (
+          <span className={styles.muted}>
+            Showing {scoped.series.length} of {history.series.length}, ranked among themselves
+          </span>
         )}
         {loading && view && <span className={styles.muted}>Updating…</span>}
       </div>
