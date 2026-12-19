@@ -3,14 +3,18 @@ import { buildTickerIndicators } from '../../../domain/radar/indicatorBuild'
 import type { TickerIndicators } from '../../../domain/radar/types'
 import { MEASURE_COLUMNS } from '../measureColumns'
 import {
+  choiceOptions,
+  describeChoice,
   describeThreshold,
   filterRows,
   fromInputValue,
   hasActiveFilters,
+  matchesChoice,
   matchesThreshold,
   measureFields,
   parseRowFilters,
   toInputValue,
+  type ChoiceField,
   type FilterField,
   type RowFilters,
 } from '../rowFilters'
@@ -44,7 +48,7 @@ const ROWS = [
   row('EEE', 'Echo', undefined), // not measured at all
 ]
 
-const filters = (partial: Partial<RowFilters>): RowFilters => ({ thresholds: [], search: '', ...partial })
+const filters = (partial: Partial<RowFilters>): RowFilters => ({ thresholds: [], choices: [], search: '', ...partial })
 
 describe('filterRows', () => {
   it('keeps every row, in order, when nothing filters', () => {
@@ -127,8 +131,36 @@ describe('parseRowFilters', () => {
   const keys = new Set(FIELDS.map((f: FilterField<Row>) => f.key))
 
   it('keeps valid filters', () => {
-    const saved = { thresholds: [{ field: 'rsi', op: '<', value: 70 }], search: 'abc' }
+    const saved = { thresholds: [{ field: 'rsi', op: '<', value: 70 }], choices: [], search: 'abc' }
     expect(parseRowFilters(saved, keys)).toEqual(saved)
+  })
+
+  it('reads filters saved before "is one of" existed', () => {
+    const saved = { thresholds: [{ field: 'rsi', op: '<', value: 70 }], search: 'abc' }
+    expect(parseRowFilters(saved, keys)).toEqual({ ...saved, choices: [] })
+  })
+
+  it('keeps valid "is one of" filters and drops unknown fields, empty selections and non-strings', () => {
+    const saved = {
+      thresholds: [],
+      choices: [
+        { field: 'market', values: ['ES', 'US'] },
+        { field: 'gone', values: ['X'] },
+        { field: 'market', values: [] },
+        { field: 'kind', values: ['curated', 3, null] },
+        { field: 'kind', values: 'curated' },
+        null,
+      ],
+      search: '',
+    }
+    expect(parseRowFilters(saved, keys, new Set(['market', 'kind']))).toEqual({
+      thresholds: [],
+      choices: [
+        { field: 'market', values: ['ES', 'US'] },
+        { field: 'kind', values: ['curated'] },
+      ],
+      search: '',
+    })
   })
 
   it('drops unknown fields and malformed thresholds, keeping the rest', () => {
@@ -150,13 +182,70 @@ describe('parseRowFilters', () => {
         { field: 'rsi', op: '<', value: 70 },
         { field: 'momentum', op: '>', value: 0 },
       ],
+      choices: [],
       search: '',
     })
   })
 
   it('starts unfiltered from anything that is not a filter object', () => {
     for (const raw of [null, 'x', 3, [], { thresholds: 'rsi' }]) {
-      expect(parseRowFilters(raw, keys)).toEqual({ thresholds: [], search: '' })
+      expect(parseRowFilters(raw, keys)).toEqual({ thresholds: [], choices: [], search: '' })
     }
+  })
+})
+
+describe('"is one of" filters', () => {
+  interface Listed {
+    name: string
+    markets: string[]
+  }
+  const MARKET: ChoiceField<Listed> = {
+    key: 'market',
+    label: 'Market',
+    values: (row) => row.markets,
+    labelOf: (code) => ({ ES: 'Spain', US: 'United States', JP: 'Japan' })[code] ?? code,
+  }
+  const spain = { name: 'Spain', markets: ['ES'] }
+  const power = { name: 'Power', markets: ['US', 'ES', 'JP'] }
+  const usJp = { name: 'US-JP', markets: ['US', 'JP'] }
+  const unknown = { name: 'Unknown', markets: [] }
+  const rows = [spain, power, usJp, unknown]
+  const only = (...values: string[]) => ({ field: 'market', values })
+  const names = (filter: { field: string; values: string[] }) =>
+    filterRows(rows, { thresholds: [], choices: [filter], search: '' }, [], () => [], [MARKET]).map((r) => r.name)
+
+  it('keeps a single-Market row when its Market is selected', () => {
+    expect(matchesChoice(['ES'], only('ES'))).toBe(true)
+    expect(matchesChoice(['ES'], only('US'))).toBe(false)
+  })
+
+  it('keeps a mixed row only when every one of its Markets is selected', () => {
+    expect(names(only('ES'))).toEqual(['Spain'])
+    expect(names(only('US', 'JP'))).toEqual(['US-JP'])
+    expect(names(only('ES', 'US', 'JP'))).toEqual(['Spain', 'Power', 'US-JP'])
+  })
+
+  it('never keeps a row with no known value', () => {
+    expect(matchesChoice([], only('ES', 'US'))).toBe(false)
+  })
+
+  it('combines with thresholds and search (AND), and counts as active', () => {
+    const filters: RowFilters = { thresholds: [], choices: [only('ES', 'US', 'JP')], search: 'pow' }
+    expect(hasActiveFilters({ thresholds: [], choices: [only('ES')], search: '' })).toBe(true)
+    expect(filterRows(rows, filters, [], (r) => [r.name], [MARKET]).map((r) => r.name)).toEqual(['Power'])
+  })
+
+  it('ignores a filter on a field the table does not offer', () => {
+    const filters: RowFilters = { thresholds: [], choices: [{ field: 'gone', values: ['x'] }], search: '' }
+    expect(filterRows(rows, filters, [], () => [], [MARKET])).toHaveLength(4)
+  })
+
+  it('offers every distinct value across the rows, ordered by label', () => {
+    expect(choiceOptions(rows, MARKET)).toEqual(['JP', 'ES', 'US'])
+  })
+
+  it('describes a chip by label, counting values beyond the first three', () => {
+    expect(describeChoice(only('ES', 'US'), MARKET)).toBe('Market: Spain, United States')
+    expect(describeChoice(only('ES', 'US', 'JP', 'DE', 'FR'), MARKET)).toBe('Market: Spain, United States, Japan +2')
   })
 })
