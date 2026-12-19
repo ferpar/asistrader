@@ -1,0 +1,25 @@
+/* Target Pace cells: the state's colour, the range in days. */
+.cell {
+  white-space: nowrap;
+}
+
+.ahead,
+.reached {
+  color: var(--color-success);
+}
+
+.reached {
+  font-weight: 600;
+}
+
+.onPace {
+  color: var(--color-text);
+}
+
+.behind {
+  color: var(--color-warning-dark);
+}
+
+.receding {
+  color: var(--color-error);
+}
