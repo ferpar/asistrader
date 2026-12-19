@@ -1,5 +1,5 @@
-import type { IBasketRepository } from './IBasketRepository'
-import type { Basket, BasketMember } from './types'
+import type { BasketChanges, IBasketRepository } from './IBasketRepository'
+import type { Basket, BasketMember, BasketStyle } from './types'
 import type { LevelPoint } from '../shared/rebase'
 import type {
   BasketCopyRequest,
@@ -8,11 +8,12 @@ import type {
   BasketListResponse,
   BasketMemberAddRequest,
   BasketMembersResponse,
+  BasketStyleListResponse,
   BasketUpdateRequest,
   BulkBasketIndexResponse,
 } from '../../types/basket'
 import type { CloseSeriesDTO } from '../../types/radar'
-import { mapBasket, mapBasketIndex, mapBasketMember } from './mappers'
+import { mapBasket, mapBasketIndex, mapBasketMember, mapBasketStyle } from './mappers'
 import { buildHeaders, failure } from '../shared/httpHelpers'
 import { fetchWithTimeout, MARKET_DATA_TIMEOUT_MS } from '../../api/http'
 
@@ -32,6 +33,17 @@ export class HttpBasketRepository implements IBasketRepository {
     }
     const result: BasketListResponse = await response.json()
     return result.baskets.map(mapBasket)
+  }
+
+  async fetchStyles(): Promise<BasketStyle[]> {
+    const response = await fetch(`${this.baseUrl}/api/baskets/styles`, {
+      headers: buildHeaders(this.getToken),
+    })
+    if (!response.ok) {
+      throw new Error(`Failed to fetch Styles: ${response.statusText}`)
+    }
+    const result: BasketStyleListResponse = await response.json()
+    return result.styles.map(mapBasketStyle)
   }
 
   async fetchBasketIndexes(startDate: string): Promise<{
@@ -119,9 +131,9 @@ export class HttpBasketRepository implements IBasketRepository {
     return this.send('', 'POST', body, 'Failed to create Basket')
   }
 
-  renameBasket(id: number, name: string): Promise<Basket> {
-    const body: BasketUpdateRequest = { name }
-    return this.send(`/${id}`, 'PATCH', body, 'Failed to rename Basket')
+  updateBasket(id: number, changes: BasketChanges): Promise<Basket> {
+    const body: BasketUpdateRequest = { ...changes }
+    return this.send(`/${id}`, 'PATCH', body, 'Failed to update Basket')
   }
 
   deleteBasket(id: number): Promise<void> {

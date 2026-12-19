@@ -44,6 +44,7 @@ const TABLES = [
             markets: { known: [], unknown: 3 },
             indicators: buildTickerIndicators('B1', [], null),
             description: null,
+            style: null,
           },
         ]}
         onOpen={() => {}}

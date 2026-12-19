@@ -3,7 +3,7 @@
 
 Curated Baskets have no admin UI: the JSON file next to this module is their
 source of truth. Each entry is reconciled **by slug** — created if missing,
-otherwise its name, description and members are brought in line with the
+otherwise its name, description, Style and members are brought in line with the
 file — so it is safe to run on every container start:
 
     python -m asistrader.db.seed_baskets
@@ -29,6 +29,7 @@ from typing import NamedTuple
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session, sessionmaker
 
+from asistrader.models.basket_style import BasketStyle
 from asistrader.models.db import Base, Basket, BasketKind, BasketMember, Ticker
 from asistrader.services.vigor import history
 
@@ -41,13 +42,17 @@ DATABASE_URL = os.getenv(
 
 
 def load_curated_baskets(path: Path = SEED_FILE) -> list[dict]:
-    """The Curated Basket specs: {slug, name, description?, members: [symbol]}."""
+    """The Curated Basket specs: {slug, name, description?, style?, members: [symbol]}.
+
+    `style` is a BasketStyle value; a Basket without one (the country ones)
+    has no Style.
+    """
     return json.loads(path.read_text())["baskets"]
 
 
 class SeedResult(NamedTuple):
     created: int  # Curated Baskets inserted because no row had that slug
-    updated: int  # existing ones whose name, description or members changed
+    updated: int  # existing ones whose name, description, Style or members changed
     deleted: int  # Curated Baskets whose slug left the file
 
 
@@ -68,6 +73,7 @@ def seed_baskets(session: Session, specs: list[dict] | None = None) -> SeedResul
     for spec in specs:
         members = list(dict.fromkeys(spec["members"]))  # dedupe, keep order
         description = spec.get("description")
+        style = BasketStyle(spec["style"]).value if spec.get("style") else None
         basket = session.query(Basket).filter_by(slug=spec["slug"]).first()
         if basket is None:
             session.add(
@@ -77,6 +83,7 @@ def seed_baskets(session: Session, specs: list[dict] | None = None) -> SeedResul
                     slug=spec["slug"],
                     name=spec["name"],
                     description=description,
+                    style=style,
                     members=[BasketMember(ticker=s) for s in members],
                 )
             )
@@ -84,9 +91,10 @@ def seed_baskets(session: Session, specs: list[dict] | None = None) -> SeedResul
             continue
 
         changed = False
-        if basket.name != spec["name"] or basket.description != description:
+        if (basket.name, basket.description, basket.style) != (spec["name"], description, style):
             basket.name = spec["name"]
             basket.description = description
+            basket.style = style
             changed = True
         current = {m.ticker for m in basket.members}
         wanted = set(members)

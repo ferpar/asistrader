@@ -1,9 +1,9 @@
 """Basket API endpoints.
 
 Every endpoint is scoped to what the authenticated user can see. Writes
-(create, rename, delete, copy, add/remove member) only ever touch the user's
-own Personal Baskets: Curated Baskets answer 403 to any write, and another
-user's Personal Basket answers 404 so its existence never leaks.
+(create, rename, set Style, delete, copy, add/remove member) only ever touch
+the user's own Personal Baskets: Curated Baskets answer 403 to any write, and
+another user's Personal Basket answers 404 so its existence never leaks.
 """
 
 from collections.abc import Iterator
@@ -16,6 +16,7 @@ from sqlalchemy.orm import Session
 
 from asistrader.auth.dependencies import get_current_user
 from asistrader.db.database import get_db
+from asistrader.models.basket_style import STYLES, BasketStyle
 from asistrader.models.db import Basket, User
 from asistrader.models.schemas import (
     BasketCopyRequest,
@@ -25,6 +26,8 @@ from asistrader.models.schemas import (
     BasketMemberSchema,
     BasketMembersResponse,
     BasketSchema,
+    BasketStyleListResponse,
+    BasketStyleSchema,
     BasketUpdateRequest,
     BulkMarketDataResponse,
     HoldingPortfolioSchema,
@@ -81,6 +84,7 @@ def _schema(basket: Basket) -> BasketSchema:
         name=basket.name,
         description=basket.description,
         slug=basket.slug,
+        style=BasketStyleSchema.of(BasketStyle(basket.style)) if basket.style else None,
         members=[m.ticker for m in basket.members],
         member_markets={
             m.ticker: m.ticker_rel.listing_country if m.ticker_rel else None for m in basket.members
@@ -110,6 +114,17 @@ def create_basket(
             db, current_user.id, request.name, request.description
         )
     return _schema(basket)
+
+
+# Declared before /{basket_id} so "styles" is never parsed as a Basket id.
+@router.get("/styles", response_model=BasketStyleListResponse)
+def list_styles(current_user: User = Depends(get_current_user)) -> BasketStyleListResponse:
+    """The five Styles a Basket may carry, with their drivers and sensitivities.
+
+    A fixed set (users can't add one), served so pickers and hovers read the
+    same words as the backend.
+    """
+    return BasketStyleListResponse(styles=[BasketStyleSchema.of(s) for s in STYLES])
 
 
 # Declared before /{basket_id} so "index" is never parsed as a Basket id.
@@ -191,7 +206,7 @@ def update_basket(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ) -> BasketSchema:
-    """Rename a Personal Basket or change its description."""
+    """Rename a Personal Basket, change its description or set or clear its Style."""
     with _write_errors():
         basket = basket_service.update_personal_basket(
             db, current_user.id, basket_id, request.model_dump(exclude_unset=True)

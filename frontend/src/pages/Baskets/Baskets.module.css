@@ -159,6 +159,13 @@
   background-color: var(--color-surface);
 }
 
+/* A Style name: dotted underline hints at the driver and sensitivities on hover. */
+.style {
+  cursor: help;
+  text-decoration: underline dotted;
+  text-underline-offset: 3px;
+}
+
 
 .rowActions {
   text-align: right;
