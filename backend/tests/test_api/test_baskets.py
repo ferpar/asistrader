@@ -120,7 +120,7 @@ def test_another_users_personal_basket_is_not_found(
     theirs = _basket(db_session, "Their picks", ["MSFT"], owner=other_user)
 
     assert client.get(f"/api/baskets/{theirs.id}", headers=auth_headers).status_code == 404
-    assert client.get(f"/api/baskets/{theirs.id}/index", headers=auth_headers).status_code == 404
+    assert client.get(f"/api/baskets/{theirs.id}/index?start_date=2025-01-01", headers=auth_headers).status_code == 404
 
 
 def test_curated_baskets_are_readable_by_every_user(
@@ -169,7 +169,8 @@ NEXT_MON = date(2025, 1, 13)
 
 
 def _index(client: TestClient, headers: dict[str, str], basket_id: int) -> dict[str, list]:
-    response = client.get(f"/api/baskets/{basket_id}/index", headers=headers)
+    """The Basket Index from before the test's closes, so all of them."""
+    response = client.get(f"/api/baskets/{basket_id}/index?start_date=2025-01-01", headers=headers)
     assert response.status_code == 200
     return response.json()
 
@@ -282,7 +283,7 @@ def test_bulk_index_returns_every_visible_basket_in_the_columnar_shape(
     mine = _basket(db_session, "Mine", ["AAA", "BBB"], owner=sample_user)
     theirs = _basket(db_session, "Theirs", ["BBB"], owner=other_user)
 
-    response = client.get("/api/baskets/index", headers=auth_headers)
+    response = client.get("/api/baskets/index?start_date=2025-01-01", headers=auth_headers)
 
     assert response.status_code == 200
     body = response.json()

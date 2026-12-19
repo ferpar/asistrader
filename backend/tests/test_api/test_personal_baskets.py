@@ -298,7 +298,9 @@ def test_adding_an_unknown_symbol_creates_the_ticker_and_loads_its_history(
     rhm = next(t for t in tickers if t["symbol"] == "RHM.DE")
     assert rhm["name"] == "Rheinmetall"
     assert rhm["currency"] == "EUR"
-    index = client.get(f"/api/baskets/{basket['id']}/index", headers=auth_headers).json()
+    index = client.get(
+        f"/api/baskets/{basket['id']}/index", params={"start_date": "2026-11-19"}, headers=auth_headers
+    ).json()
     assert index["dates"] == ["2026-11-19", "2026-11-20"]
     assert index["close"][-1] == pytest.approx(100 * 608.0 / 598.0)
 

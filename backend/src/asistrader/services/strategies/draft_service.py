@@ -11,15 +11,18 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
+from datetime import date, timedelta
 
 import numpy as np
 from sqlalchemy.orm import Session
 
 from asistrader import market_data
-from asistrader.market_data import Quotes
+from asistrader.market_data import Bar, Quotes
 from asistrader.models.db import Strategy, SweepResultCache
 
 from .candidate_sweep import (
+    DAYS_PER_LOOKBACK_YEAR,
     Candidate,
     CandidateSweepConfig,
     draft_prices_for_candidate,
@@ -214,12 +217,32 @@ def _apply_live_price(payload: dict, quotes: Quotes) -> dict:
     return payload
 
 
+#: Calendar days added to a warm-up of N sessions (beyond N·7/5, the
+#: weekends) for holidays and the odd missing bar.
+WARMUP_SLACK_DAYS = 30
+
+
+def history_start(last_bar: date, lookback_years: int, warmup_bars: int) -> date:
+    """The first day of bars a draft reads: its lookback, counted back from
+    the last stored bar as the sweep counts it, plus `warmup_bars` sessions
+    before it, so the sweep's first entry in the lookback has the trailing
+    windows its indicators read. A draft never reads the whole stored history:
+    bars before this day can't change its suggestions."""
+    lookback = lookback_years * DAYS_PER_LOOKBACK_YEAR
+    warmup = math.ceil(warmup_bars * 7 / 5) + WARMUP_SLACK_DAYS
+    return last_bar - timedelta(days=min(lookback + warmup, (last_bar - date.min).days))
+
+
+def _read_bars(db: Session, ticker: str, start: date) -> list[Bar]:
+    """`ticker`'s complete bars (open, high, low and close all present) from `start`."""
+    rows = market_data.bars(db).get_bars([ticker], start=start)[ticker.upper()]
+    return [r for r in rows if None not in (r.open, r.high, r.low, r.close)]
+
+
 def _compute(db, ticker, sweep_cfg, rec_cfg, side, order_type, breakeven, last_bar) -> dict:
-    rows = market_data.bars(db).get_bars([ticker])[ticker.upper()]
-    bars = [
-        r for r in rows
-        if None not in (r.open, r.high, r.low, r.close)
-    ]
+    # The sweep's first entries need `speed_period` sessions behind them.
+    start = history_start(last_bar, sweep_cfg.lookback_years, sweep_cfg.speed_period)
+    bars = _read_bars(db, ticker, start)
     base = {
         "breakeven_win_rate": breakeven,
         "ticker": ticker,
@@ -367,8 +390,7 @@ def _resolve_dm(
 
 
 def _compute_dm(db, ticker, cfg: CandidateSweepConfig, rec_cfg, side, order_type, breakeven, last_bar) -> dict:
-    rows = market_data.bars(db).get_bars([ticker])[ticker.upper()]
-    bars = [r for r in rows if None not in (r.open, r.high, r.low, r.close)]
+    bars = _read_bars(db, ticker, history_start(last_bar, cfg.lookback_years, cfg.min_warmup))
     base = {
         "breakeven_win_rate": breakeven,
         "ticker": ticker,

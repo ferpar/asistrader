@@ -173,7 +173,7 @@ def test_a_basket_index_measures_the_services_adjusted_closes(
     db_session.commit()
 
     in_yahoo_mode, in_service_mode = _both_modes(
-        mode, lambda: _ok(client.get(f"/api/baskets/{basket.id}/index"))
+        mode, lambda: _ok(client.get(f"/api/baskets/{basket.id}/index", params={"start_date": DAYS[0].isoformat()}))
     )
 
     assert in_service_mode == in_yahoo_mode
@@ -249,7 +249,7 @@ def test_a_new_basket_member_shows_its_history_straight_away(
     assert db_session.get(Ticker, "NEWCO").name == "New Co"
     stored = _ok(client.get("/api/market-data/NEWCO"))
     assert [row["date"] for row in stored["data"]] == [b.date.isoformat() for b in listed]
-    index = _ok(client.get(f"/api/baskets/{basket_id}/index"))
+    index = _ok(client.get(f"/api/baskets/{basket_id}/index", params={"start_date": listed[0].date.isoformat()}))
     assert len(index["dates"]) == len(listed)
 
 
