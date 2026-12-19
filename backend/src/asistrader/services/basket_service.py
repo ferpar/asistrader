@@ -87,7 +87,7 @@ def get_visible_basket(db: Session, user_id: int, basket_id: int) -> Basket:
 # reconciles by, and the unique constraint allows any number of NULLs.
 
 
-def _ensure_name_free(
+def ensure_name_free(
     db: Session, user_id: int, name: str, exclude_id: int | None = None
 ) -> None:
     """Personal Basket names are unique per owner, ignoring case.
@@ -106,7 +106,7 @@ def _ensure_name_free(
 def create_personal_basket(
     db: Session, user_id: int, name: str, description: str | None = None
 ) -> Basket:
-    _ensure_name_free(db, user_id, name)
+    ensure_name_free(db, user_id, name)
     basket = Basket(
         kind=BasketKind.PERSONAL.value,
         owner_user_id=user_id,
@@ -129,7 +129,7 @@ def copy_basket(
     """
     source = get_visible_basket(db, user_id, basket_id)
     name = name or f"{source.name} (copy)"
-    _ensure_name_free(db, user_id, name)
+    ensure_name_free(db, user_id, name)
     copy = Basket(
         kind=BasketKind.PERSONAL.value,
         owner_user_id=user_id,
@@ -143,7 +143,7 @@ def copy_basket(
     return copy
 
 
-def _own_personal(db: Session, user_id: int, basket_id: int) -> Basket:
+def own_personal_basket(db: Session, user_id: int, basket_id: int) -> Basket:
     """A visible Basket the user may change: one of their Personal Baskets.
 
     Curated Baskets are visible to everyone, so refusing them can say why;
@@ -159,9 +159,9 @@ def update_personal_basket(
     db: Session, user_id: int, basket_id: int, fields: dict
 ) -> Basket:
     """Apply the given fields (`name`, `description`) to the user's Personal Basket."""
-    basket = _own_personal(db, user_id, basket_id)
+    basket = own_personal_basket(db, user_id, basket_id)
     if fields.get("name") is not None:
-        _ensure_name_free(db, user_id, fields["name"], exclude_id=basket.id)
+        ensure_name_free(db, user_id, fields["name"], exclude_id=basket.id)
         basket.name = fields["name"]
     if "description" in fields:
         basket.description = fields["description"]
@@ -171,7 +171,7 @@ def update_personal_basket(
 
 
 def delete_personal_basket(db: Session, user_id: int, basket_id: int) -> None:
-    db.delete(_own_personal(db, user_id, basket_id))
+    db.delete(own_personal_basket(db, user_id, basket_id))
     db.commit()
 
 
@@ -181,7 +181,7 @@ def add_member(db: Session, user_id: int, basket_id: int, symbol: str) -> Basket
     A symbol AsisTrader doesn't know yet is validated on Yahoo, created and
     its history loaded (`TickerValidationError` when Yahoo doesn't know it).
     """
-    basket = _own_personal(db, user_id, basket_id)
+    basket = own_personal_basket(db, user_id, basket_id)
     symbol = symbol.strip().upper()
     if any(m.ticker == symbol for m in basket.members):
         raise BasketMemberExistsError(f"{symbol} is already a member of Basket {basket_id}")
@@ -196,7 +196,7 @@ def add_member(db: Session, user_id: int, basket_id: int, symbol: str) -> Basket
 
 def remove_member(db: Session, user_id: int, basket_id: int, symbol: str) -> None:
     """Drop a ticker from the user's Personal Basket; the ticker itself stays."""
-    basket = _own_personal(db, user_id, basket_id)
+    basket = own_personal_basket(db, user_id, basket_id)
     symbol = symbol.strip().upper()
     member = next((m for m in basket.members if m.ticker == symbol), None)
     if member is None:

@@ -401,6 +401,60 @@ class BasketUpdateRequest(BaseModel):
     description: str | None = None
 
 
+class BasketImportRequest(BaseModel):
+    """Instruments to import into a Personal Basket, as text (a file's
+    contents or pasted): Yahoo symbols (`SAN.MC`) or TradingView Codes
+    (`BME:SAN`) separated by commas, semicolons, whitespace or newlines."""
+
+    text: str = Field(max_length=100_000)
+
+
+class BasketImportCreateRequest(BasketImportRequest):
+    """Create a Personal Basket from an import."""
+
+    name: BasketName
+    description: str | None = None
+
+
+class BasketImportEntrySchema(BaseModel):
+    """One entry of an import, as resolved. `ok` will be added, `duplicate`
+    is skipped (already a member, or listed earlier), `unknown` and
+    `ambiguous` refuse the import. `symbol`, `name` and `market` (ISO-2) are
+    the listing it resolved to; `new` marks an instrument created with its
+    history on import; `candidates` are an ambiguous entry's listings."""
+
+    input: str
+    status: Literal["ok", "duplicate", "unknown", "ambiguous"]
+    symbol: str | None = None
+    name: str | None = None
+    market: str | None = None
+    new: bool = False
+    candidates: list[str] = []
+    reason: str | None = None
+
+
+class BasketImportPreviewResponse(BaseModel):
+    """What an import would do; nothing is written. It can go ahead when
+    `blocked` (unknown or ambiguous entries) is 0."""
+
+    entries: list[BasketImportEntrySchema]
+    to_add: int
+    skipped: int
+    blocked: int
+
+
+class BasketImportResponse(BaseModel):
+    """What an import did. All or nothing: with any `blocked` entry nothing is
+    written and `basket` is null; otherwise `added` members joined `basket`
+    and `skipped` duplicates were left out."""
+
+    entries: list[BasketImportEntrySchema]
+    added: int
+    skipped: int
+    blocked: int
+    basket: BasketSchema | None = None
+
+
 class TickerSchema(BaseModel):
     """Schema for ticker data."""
 
