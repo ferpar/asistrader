@@ -6,7 +6,8 @@ import { buildTickerIndicators } from '../src/domain/radar/indicatorBuild'
 import type { Portfolio, PortfolioTransaction } from '../src/domain/portfolio/types'
 import type { BasketMember, RankingRow } from '../src/domain/basket/types'
 import { TransactionsTable, TRANSACTION_ROW_LIMIT } from '../src/pages/Portfolio/TransactionsTable'
-import { BasketRankingTable, RANKING_ROW_LIMIT } from '../src/pages/Baskets/BasketRankingTable'
+import { RANKING_ROW_LIMIT } from '../src/pages/Baskets/BasketRankingTable'
+import { FilteredBasketRankingTable } from '../src/pages/Baskets/testing/FilteredBasketRankingTable'
 import { BasketMembersTable, MEMBER_ROW_LIMIT } from '../src/pages/Baskets/BasketMembersTable'
 
 const bodyRows = () => within(screen.getAllByRole('rowgroup')[1]).getAllByRole('row')
@@ -79,7 +80,7 @@ describe('Basket ranking table', () => {
       markets: { known: [], unknown: 3 },
       indicators: buildTickerIndicators(`B${i + 1}`, [], null),
     }))
-    render(<BasketRankingTable rows={rows} onOpen={() => {}} />)
+    render(<FilteredBasketRankingTable rows={rows} onOpen={() => {}} />)
 
     expect(bodyRows()).toHaveLength(RANKING_ROW_LIMIT)
     fireEvent.click(screen.getByRole('button', { name: 'Show all 30' }))

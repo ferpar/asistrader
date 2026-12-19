@@ -7,7 +7,8 @@ import { emptyConvictionStore } from '../../../domain/conviction/testing/InMemor
 import { buildTickerIndicators } from '../../../domain/radar/indicatorBuild'
 import type { TickerIndicators } from '../../../domain/radar/types'
 import type { BasketMember, RankingRow } from '../../../domain/basket/types'
-import { BasketRankingTable, RANKING_ROW_LIMIT } from '../../../pages/Baskets/BasketRankingTable'
+import { RANKING_ROW_LIMIT } from '../../../pages/Baskets/BasketRankingTable'
+import { FilteredBasketRankingTable } from '../../../pages/Baskets/testing/FilteredBasketRankingTable'
 import { BasketMembersTable } from '../../../pages/Baskets/BasketMembersTable'
 import { rowFiltersStorageKey } from '../useRowFilters'
 import { vigorOf } from '../../../domain/vigor/testing/fixtures'
@@ -73,7 +74,7 @@ function editFilter(column: string, op: '>' | '<', value: string) {
   fireEvent.click(within(editor).getByRole('button', { name: 'Apply' }))
 }
 
-const renderRanking = () => render(<BasketRankingTable rows={RANKING} onOpen={() => {}} />)
+const renderRanking = () => render(<FilteredBasketRankingTable rows={RANKING} onOpen={() => {}} />)
 
 describe('Filter bar on the Basket ranking', () => {
   // Filters are saved in localStorage; start each test unfiltered.
@@ -208,7 +209,7 @@ describe('"Is one of" filters on the Basket ranking', () => {
     { ...base, kind: 'personal', id: 3, name: 'Mine', markets: { known: [{ code: 'US', members: 1 }], unknown: 1 } },
     { ...base, kind: 'personal', id: 4, name: 'Unlisted', markets: { known: [], unknown: 2 } },
   ]
-  const render4 = () => render(<BasketRankingTable rows={rows} onOpen={() => {}} />)
+  const render4 = () => render(<FilteredBasketRankingTable rows={rows} onOpen={() => {}} />)
 
   function pick(column: string, values: string[]) {
     fireEvent.click(within(filterBar()).getByRole('button', { name: '+ Filter' }))

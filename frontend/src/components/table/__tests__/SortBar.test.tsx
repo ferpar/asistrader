@@ -9,7 +9,7 @@ import type { RankingRow } from '../../../domain/basket/types'
 import type { AssetClassSubtotal, Holding } from '../../../domain/portfolio/types'
 import { Decimal } from '../../../domain/shared/Decimal'
 import { HoldingsTable } from '../../../pages/Portfolio/HoldingsTable'
-import { BasketRankingTable } from '../../../pages/Baskets/BasketRankingTable'
+import { FilteredBasketRankingTable } from '../../../pages/Baskets/testing/FilteredBasketRankingTable'
 import { BasketMembersTable } from '../../../pages/Baskets/BasketMembersTable'
 import { SORT_BAR_HINT } from '../SortBar'
 
@@ -90,7 +90,7 @@ const TABLES = [
     key: 'basketRanking',
     defaultLevels: ['Momentum ▼'],
     column: 'Members',
-    table: () => <BasketRankingTable rows={[curated(1, 'Tech', 3)]} onOpen={() => {}} />,
+    table: () => <FilteredBasketRankingTable rows={[curated(1, 'Tech', 3)]} onOpen={() => {}} />,
   },
   {
     name: 'Basket members',
@@ -188,7 +188,7 @@ describe('Sort bar editing the Basket ranking', () => {
 
   /** Members ▲ › Basket ▲: Beta (1), then Alpha and Gamma (3) by name. */
   function renderSorted() {
-    render(<BasketRankingTable rows={ROWS} onOpen={() => {}} />)
+    render(<FilteredBasketRankingTable rows={ROWS} onOpen={() => {}} />)
     click('Members')
     click('Basket', true)
     expect(levels()).toEqual(['Members ▲', 'Basket ▲'])

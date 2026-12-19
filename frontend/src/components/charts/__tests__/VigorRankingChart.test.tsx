@@ -95,6 +95,44 @@ describe('VigorRankingChart', () => {
     expect(label('B1')).toHaveAttribute('title', 'B1: rank 1 today, 8.3 on 20-day average')
   })
 
+  it('shows every series with its own ranks, and no count, without a subset', () => {
+    renderChart()
+    expect(names()[0].textContent).toBe('1B1')
+    expect(screen.queryByText(/^Showing \d+ of/)).not.toBeInTheDocument()
+  })
+
+  it('shows only a subset, re-ranked among itself, and says how many of all it shows', () => {
+    render(
+      <VigorRankingChart
+        history={HISTORY}
+        loading={false}
+        error={null}
+        title="BCR"
+        storageKey="bcr"
+        emptyText="Nothing ranked."
+        subset={new Set(['basket:5', 'basket:3', 'benchmark:^GSPC'])}
+      />,
+    )
+    expect(names().map((b) => b.textContent)).toEqual(['1B3', '2B5', '3S&P 500'])
+    expect(screen.getByText('Showing 3 of 13, ranked among themselves')).toBeInTheDocument()
+  })
+
+  it('says nothing is left to rank when the subset is empty', () => {
+    render(
+      <VigorRankingChart
+        history={HISTORY}
+        loading={false}
+        error={null}
+        title="BCR"
+        storageKey="bcr"
+        emptyText="Nothing ranked."
+        subset={new Set()}
+      />,
+    )
+    expect(screen.getByText('Nothing to rank among the filtered series.')).toBeInTheDocument()
+    expect(screen.getByText('Showing 0 of 13, ranked among themselves')).toBeInTheDocument()
+  })
+
   it('shows the empty text without a ranking', () => {
     render(
       <VigorRankingChart
