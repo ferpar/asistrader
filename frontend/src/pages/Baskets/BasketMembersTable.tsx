@@ -27,6 +27,13 @@ import { MeasureCells, MeasureHeaders } from '../../components/table/MeasureCell
 import { VigorCell, VigorHeader } from '../../components/table/VigorCell'
 import { VIGOR_KEY, VIGOR_LABEL, vigorField, vigorScore } from '../../components/table/vigorColumn'
 import { ConvictionCell } from '../../components/table/ConvictionCell'
+import { TargetPaceCell } from '../../components/table/TargetPaceCell'
+import {
+  CALENDAR_TARGET_PACE_TITLE,
+  TARGET_PACE_KEY,
+  TARGET_PACE_LABEL,
+  targetPaceChoiceField,
+} from '../../components/table/targetPaceColumn'
 import { ExchangeCell, MarketCell } from '../../components/table/ListingCells'
 import {
   EXCHANGE_LABEL,
@@ -44,10 +51,21 @@ import {
   convictionField,
 } from '../../components/table/convictionColumn'
 import { isMeasureKey, MEASURE_LABELS, measureValue, type MeasureKey } from '../../components/table/measureColumns'
+import { targetPaceSortValue, type TargetPace } from '../../domain/targetPace/targetPace'
+import { calendarTargetPace } from '../../domain/targetPace/calendarYear'
+import { localTodayIso } from '../../utils/dateOnly'
 import styles from './Baskets.module.css'
 import detail from './BasketDetail.module.css'
 
-type MemberKey = 'symbol' | 'exchange' | 'market' | 'held' | 'conviction' | typeof VIGOR_KEY | MeasureKey
+type MemberKey =
+  | 'symbol'
+  | 'exchange'
+  | 'market'
+  | 'held'
+  | typeof TARGET_PACE_KEY
+  | 'conviction'
+  | typeof VIGOR_KEY
+  | MeasureKey
 
 /** Every sortable column's header label, for the sort bar (and the saved order's check). */
 const SORT_LABELS: Record<MemberKey, string> = {
@@ -55,6 +73,7 @@ const SORT_LABELS: Record<MemberKey, string> = {
   exchange: EXCHANGE_LABEL,
   market: MARKET_LABEL,
   held: 'Held in',
+  [TARGET_PACE_KEY]: TARGET_PACE_LABEL,
   conviction: CONVICTION_LABEL,
   [VIGOR_KEY]: VIGOR_LABEL,
   ...MEASURE_LABELS,
@@ -76,20 +95,28 @@ interface Row {
   conviction: ConvictionValue | null
   /** The member's facts (ISIN, TradingView Code, ...); undefined while not loaded. */
   ticker: Ticker | undefined
+  /** Its Target Pace on the calendar year against the user's Yearly Target; null while unmeasured or when it can't be told. */
+  pace: TargetPace | null
+  /** Why `pace` is null once measured. */
+  paceReason: string | null
 }
 
 /**
  * Filterable on Conviction, Vigor and the shared measures, and with "is one
- * of" on Exchange and Market (a member whose Exchange or Market isn't known
- * never matches those); the search reads the ticker, name, ISIN and
- * TradingView Code.
+ * of" on Exchange, Market (a member whose Exchange or Market isn't known
+ * never matches those) and the Target Pace state; the search reads the
+ * ticker, name, ISIN and TradingView Code.
  */
 const FILTER_FIELDS = [
   convictionField((row: Row) => row.conviction),
   vigorField((row: Row) => row.vigor),
   ...measureFields((row: Row) => row.indicators),
 ]
-const CHOICE_FIELDS = [exchangeField((row: Row) => row.ticker), marketField((row: Row) => row.ticker)]
+const CHOICE_FIELDS = [
+  exchangeField((row: Row) => row.ticker),
+  marketField((row: Row) => row.ticker),
+  targetPaceChoiceField((row: Row) => row.pace),
+]
 const filterText = (row: Row) => [row.member.symbol, row.member.name, ...identifiersOf(row.ticker)]
 
 function rowValue(row: Row, key: MemberKey): Sortable {
@@ -97,6 +124,7 @@ function rowValue(row: Row, key: MemberKey): Sortable {
   if (key === 'symbol') return row.member.symbol
   if (key === 'exchange') return exchangeValue(row.ticker)
   if (key === 'market') return marketValue(row.ticker)
+  if (key === TARGET_PACE_KEY) return targetPaceSortValue(row.pace)
   if (key === 'conviction') return row.conviction
   if (key === VIGOR_KEY) return vigorScore(row.vigor)
   return row.member.heldIn.length
@@ -108,12 +136,21 @@ function emptyTitle(row: Row): string {
   return row.indicators?.error ?? 'Not enough price history'
 }
 
+function paceTitle(row: Row): string {
+  if (row.status !== 'ready') return emptyTitle(row)
+  return row.indicators?.error ?? row.paceReason ?? 'Not enough price history'
+}
+
 /**
  * A Basket's members ranked by the same measures as the Basket ranking, plus
  * each member's Vigor (from the VigorStore, breakdown on hover). The
  * measures are each member's ticker indicator set from the IndicatorStore, so
  * they match the radar card; "Held in" lists the user's Portfolios holding it,
  * and Conviction is the user's own rating, edited inline (shared with Holdings).
+ * Target Pace measures each member against the user's Yearly Target on the
+ * calendar year (domain/targetPace/calendarYear: from the year's first close,
+ * due on 31 December), as the Basket ranking does; sorted by days ahead,
+ * filtered "is one of" on its state.
  * Exchange and Market, next to the Ticker, tell where each member is listed.
  * Every column sorts (Momentum Score by default); shift-click adds a tie-breaker.
  * The filter bar narrows the rows (measure thresholds, Exchange and Market, a
@@ -122,9 +159,12 @@ function emptyTitle(row: Row): string {
  */
 export const BasketMembersTable = observer(function BasketMembersTable({
   members,
+  yearlyTarget,
   onOpenPortfolio,
 }: {
   members: BasketMember[]
+  /** The user's Yearly Target (0.3 = 30%), which Target Pace measures against. */
+  yearlyTarget: number
   onOpenPortfolio: (id: number) => void
 }) {
   const indicatorStore = useIndicatorStore()
@@ -139,8 +179,10 @@ export const BasketMembersTable = observer(function BasketMembersTable({
   const rows = useMemo<Row[]>(() => {
     const bySymbol = new Map(indicators.map((ind) => [ind.symbol.toUpperCase(), ind]))
     const tickerBySymbol = new Map(tickers.map((t) => [t.symbol.toUpperCase(), t]))
+    const asOf = localTodayIso()
     return members.map((member) => {
       const ind = bySymbol.get(member.symbol.toUpperCase())
+      const target = ind ? calendarTargetPace(ind.datedCloses, yearlyTarget, asOf) : null
       return {
         member,
         indicators: ind,
@@ -148,9 +190,11 @@ export const BasketMembersTable = observer(function BasketMembersTable({
         status: ind ? 'ready' : loading ? 'loading' : 'missing',
         conviction: convictions[member.symbol.toUpperCase()]?.value ?? null,
         ticker: tickerBySymbol.get(member.symbol.toUpperCase()),
+        pace: target?.pace ?? null,
+        paceReason: target?.reason ?? null,
       }
     })
-  }, [members, indicators, loading, convictions, vigor, tickers])
+  }, [members, indicators, loading, convictions, vigor, tickers, yearlyTarget])
 
   const sort = useMultiSort<MemberKey>([{ key: 'momentum', dir: 'desc' }], SORT_PERSIST)
   const filter = useRowFilters('basketMembers', rows, FILTER_FIELDS, filterText, CHOICE_FIELDS)
@@ -181,6 +225,7 @@ export const BasketMembersTable = observer(function BasketMembersTable({
             {th(EXCHANGE_LABEL, 'exchange', EXCHANGE_TITLE, false)}
             {th(MARKET_LABEL, 'market', MARKET_TITLE, false)}
             {th('Held in', 'held', 'Your Portfolios that currently hold it; sorts by how many', false)}
+            {th(TARGET_PACE_LABEL, TARGET_PACE_KEY, CALENDAR_TARGET_PACE_TITLE)}
             {th(CONVICTION_LABEL, 'conviction', CONVICTION_TITLE)}
             <VigorHeader sort={sort} />
             <MeasureHeaders sort={sort} />
@@ -216,6 +261,13 @@ export const BasketMembersTable = observer(function BasketMembersTable({
                     </span>
                   )}
                 </td>
+                <TargetPaceCell
+                  pace={row.pace}
+                  loading={row.status === 'loading'}
+                  emptyTitle={paceTitle(row)}
+                  className={styles.num}
+                  emptyClassName={detail.muted}
+                />
                 <ConvictionCell symbol={member.symbol} />
                 <VigorCell vigor={row.vigor} emptyClassName={detail.muted} loading={vigorLoading || loading} />
                 <MeasureCells

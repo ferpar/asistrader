@@ -12,8 +12,10 @@ import { computeDaysToTarget, type DayEstimate } from '../../utils/timelineExpec
  * The computation is pluggable on its year: `computeTargetPace` takes a
  * `TargetYear` (where the year starts, at what price, and when it is due)
  * from whoever owns the clock. A Holding's year runs from its cost-weighted
- * open date and re-anchors on each anniversary (`holdingTargetYear`); an
- * instrument not held will run on the calendar year.
+ * open date and re-anchors on each anniversary (`holdingTargetYear`);
+ * anything not held (a Basket member, a Basket on its Basket Index, a
+ * Benchmark) runs on the calendar year (`calendarTargetYear`), so they all
+ * compare directly.
  *
  *   target   = year.startPrice × (1 + yearlyTarget)
  *   reached  when the last close ≥ target
@@ -184,6 +186,26 @@ export function computeTargetPace(
   const hi = Math.round(Math.max(...margins))
   const state: TargetPaceState = lo > 0 ? 'ahead' : hi < 0 ? 'behind' : 'on-pace'
   return { ...base, state, eta50, eta200, lo, hi }
+}
+
+/** A Target Pace, or why there is none. */
+export type TargetPaceOrReason = { pace: TargetPace; reason: null } | { pace: null; reason: string }
+
+/** `computeTargetPace` with a reason when the history is too short for it. */
+export function targetPaceOrReason(
+  closes: readonly DatedClose[],
+  year: TargetYear,
+  yearlyTarget: number,
+  asOf: string,
+): TargetPaceOrReason {
+  const pace = computeTargetPace(closes, year, yearlyTarget, asOf)
+  if (!pace) {
+    return {
+      pace: null,
+      reason: `Not enough price history: Target Pace needs ${TARGET_PACE_SESSIONS.short} sessions`,
+    }
+  }
+  return { pace, reason: null }
 }
 
 /** Whether one speed recedes while the range comes from the other. */

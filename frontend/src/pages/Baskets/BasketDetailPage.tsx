@@ -4,6 +4,7 @@ import {
   useBasketDetailStore,
   useBasketStore,
   useBenchmarkOverlayStore,
+  useFundStore,
   useRouterStore,
 } from '../../container/ContainerContext'
 import { RebasedLineChart, type LevelSeries } from '../../components/charts/RebasedLineChart'
@@ -23,6 +24,7 @@ export const BasketDetailPage = observer(function BasketDetailPage({ basketId }:
   const basketStore = useBasketStore()
   const benchmarkStore = useBenchmarkOverlayStore()
   const router = useRouterStore()
+  const yearlyTarget = useFundStore().yearlyTarget$.get()
   const { selection, toggle, setByPickOrder } = useOverlaySelection()
   const [editingMembers, setEditingMembers] = useState(false)
 
@@ -110,6 +112,7 @@ export const BasketDetailPage = observer(function BasketDetailPage({ basketId }:
         <h3>Members</h3>
         <BasketMembersTable
           members={members}
+          yearlyTarget={yearlyTarget}
           onOpenPortfolio={(id) => router.navigate(`/portfolio/portfolios/${id}`)}
         />
       </div>

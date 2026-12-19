@@ -296,7 +296,7 @@ describe('Filter bar on the Basket members', () => {
     } as unknown as AppContainer
     return render(
       <ContainerProvider container={container}>
-        <BasketMembersTable members={members} onOpenPortfolio={() => {}} />
+        <BasketMembersTable yearlyTarget={0.3} members={members} onOpenPortfolio={() => {}} />
       </ContainerProvider>,
     )
   }

@@ -60,6 +60,7 @@ function renderPage(rows: RankingRow[] = ROWS) {
       loadRanking: vi.fn(),
     },
     routerStore: { navigate: vi.fn() },
+    fundStore: { yearlyTarget$: observable(0.3) },
     vigorRankingStore: {
       load: vi.fn(),
       ranking: () => ({ history: HISTORY, loading: false, error: null }),

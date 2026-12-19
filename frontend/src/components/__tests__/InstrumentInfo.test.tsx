@@ -235,7 +235,7 @@ describe('the ⓘ and the search in the tables', () => {
     ]
     render(
       <ContainerProvider container={containerWith([SAN, ITX, NEW])}>
-        <BasketMembersTable members={members} onOpenPortfolio={() => {}} />
+        <BasketMembersTable yearlyTarget={0.3} members={members} onOpenPortfolio={() => {}} />
       </ContainerProvider>,
     )
     fireEvent.click(screen.getByRole('button', { name: 'About ITX.MC' }))
