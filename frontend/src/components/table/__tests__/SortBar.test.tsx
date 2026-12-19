@@ -80,6 +80,7 @@ const TABLES = [
           holdings={[holding('SPY', 300, 'etf'), holding('QQQ', 200, 'etf')]}
           assetClasses={[group('etf', ['SPY', 'QQQ'])]}
           currency="USD"
+          yearlyTarget={0.3}
           onOverride={async () => {}}
         />
       </ContainerProvider>
@@ -248,6 +249,7 @@ describe('Sort bar on grouped Holdings', () => {
           ]}
           assetClasses={[group('domestic_stock', ['AAPL', 'MSFT']), group('etf', ['SPY', 'QQQ'])]}
           currency="USD"
+          yearlyTarget={0.3}
           onOverride={async () => {}}
         />
       </ContainerProvider>,

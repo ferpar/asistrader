@@ -8,6 +8,7 @@ import { computeBalance } from './computeBalance'
 
 const DEFAULT_BASE_CURRENCY = 'USD'
 const DEFAULT_HOME_MARKET = 'ES'
+const DEFAULT_YEARLY_TARGET = 0.3
 
 /**
  * Build a cheap key over the inputs that matter for balance computation.
@@ -34,6 +35,8 @@ export class FundStore {
   readonly detectionMarginPct$ = observable<number>(0.005)
   /** ISO-2 country whose listings count as Domestic Stock. */
   readonly homeMarket$ = observable<string>(DEFAULT_HOME_MARKET)
+  /** Yearly Target: the return expected within a year, as a fraction (0.3 = 30%). */
+  readonly yearlyTarget$ = observable<number>(DEFAULT_YEARLY_TARGET)
   readonly fxLoaded$ = observable(false)
 
   /** Latest balance result. `null` until the first compute lands. */
@@ -110,6 +113,7 @@ export class FundStore {
         this.detectionMarginPct$.set(settings.detection_margin_pct)
       }
       this.homeMarket$.set(settings.home_market || DEFAULT_HOME_MARKET)
+      this.yearlyTarget$.set(settings.yearly_target || DEFAULT_YEARLY_TARGET)
     } catch {
       // Use defaults
     }
@@ -148,6 +152,11 @@ export class FundStore {
   async updateHomeMarket(homeMarket: string): Promise<void> {
     const settings = await this.repo.updateSettings({ home_market: homeMarket })
     this.homeMarket$.set(settings.home_market)
+  }
+
+  async updateYearlyTarget(yearlyTarget: number): Promise<void> {
+    const settings = await this.repo.updateSettings({ yearly_target: yearlyTarget })
+    this.yearlyTarget$.set(settings.yearly_target)
   }
 
   async updateBaseCurrency(baseCurrency: string): Promise<void> {

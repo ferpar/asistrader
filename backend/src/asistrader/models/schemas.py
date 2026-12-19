@@ -1282,6 +1282,8 @@ class RiskSettingsRequest(BaseModel):
     detection_margin_pct: float | None = Field(default=None, gt=0, le=0.1)
     # ISO 3166-1 alpha-2 country code, case-insensitive ("es" → "ES").
     home_market: str | None = Field(default=None, pattern=r"^[A-Za-z]{2}$")
+    # Yearly Target as a fraction (0.3 = 30%): above 0, at most 1000%.
+    yearly_target: float | None = Field(default=None, gt=0, le=10.0)
 
 
 class RiskSettingsResponse(BaseModel):
@@ -1291,6 +1293,7 @@ class RiskSettingsResponse(BaseModel):
     base_currency: str
     detection_margin_pct: float
     home_market: str
+    yearly_target: float
 
 
 class RepairCurrenciesResponse(BaseModel):

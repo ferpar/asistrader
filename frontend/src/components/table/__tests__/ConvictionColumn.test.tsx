@@ -62,7 +62,7 @@ async function setup() {
     render(
       <ContainerProvider container={container}>
         <section aria-label="Holdings">
-          <HoldingsTable holdings={HOLDINGS} assetClasses={[GROUP]} currency="USD" onOverride={vi.fn(async () => {})} />
+          <HoldingsTable holdings={HOLDINGS} assetClasses={[GROUP]} currency="USD" yearlyTarget={0.3} onOverride={vi.fn(async () => {})} />
         </section>
         <section aria-label="Members">
           <BasketMembersTable members={MEMBERS} onOpenPortfolio={() => {}} />
