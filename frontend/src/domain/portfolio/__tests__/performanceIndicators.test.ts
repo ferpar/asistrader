@@ -19,6 +19,8 @@ function history(n: number, level: (i: number) => number): PortfolioHistory {
     totalGain: i,
     weightedDaysOpen: i,
     performanceIndex: level(i),
+    simpleTir: null,
+    xirr: null,
   }))
   return { currency: 'EUR', rows }
 }

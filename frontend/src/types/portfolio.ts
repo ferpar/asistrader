@@ -80,6 +80,8 @@ export interface PortfolioHistoryDTO {
   total_gain: number[]
   weighted_days_open: (number | null)[]
   performance_index: number[]
+  simple_tir: (number | null)[]
+  xirr: (number | null)[]
 }
 
 export interface PortfolioImportRequest {

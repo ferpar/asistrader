@@ -1581,7 +1581,10 @@ class PortfolioHistorySchema(BaseModel):
     cost minus Sell proceeds; it carries flat when Value_{t−1} is 0. It
     measures the Holdings only: `cash` (at the close, ADR 0007) never enters
     it, and `total_value` is `portfolio_value` + `cash`. `implicit_funding`
-    is the Implicit Funding accumulated up to that day, apart from Deposits."""
+    is the Implicit Funding accumulated up to that day, apart from Deposits.
+    `simple_tir` and `xirr` are the summary's KPIs as they were on that day
+    (so the last row's equal the summary's on a business day); `xirr` is null
+    until the first Buy is 30 days old, and either is null when undefined."""
 
     currency: str
     dates: list[date]
@@ -1596,6 +1599,8 @@ class PortfolioHistorySchema(BaseModel):
     total_gain: list[float]
     weighted_days_open: list[float | None]
     performance_index: list[float]
+    simple_tir: list[float | None]
+    xirr: list[float | None]
 
     model_config = {"from_attributes": True}
 

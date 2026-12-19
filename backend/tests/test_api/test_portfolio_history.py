@@ -15,7 +15,13 @@ from sqlalchemy.orm import Session
 
 from asistrader.auth.jwt import create_access_token
 from asistrader.auth.password import hash_password
-from asistrader.models.db import FxRate, MarketData, Ticker, User
+from asistrader.models.db import FxRate, MarketData, Portfolio, Ticker, User
+from asistrader.services.daily_series import business_days
+from asistrader.services.portfolio_computation_service import (
+    compute_summary,
+    portfolio_xirr,
+    replay,
+)
 
 pytestmark = pytest.mark.usefixtures("signed_in")
 
@@ -424,3 +430,124 @@ class TestPerformanceIndex:
         history = _history(client, pid, **{"from": "2024-01-03", "to": "2024-01-04"})
 
         assert history["performance_index"] == pytest.approx([110.0, 121.0])
+
+
+class TestReturns:
+    """Each row's Simple TIR and XIRR are the summary's KPIs as of that day."""
+
+    def test_xirr_annualises_the_buys_and_sells_against_the_days_value(
+        self, client: TestClient, db_session: Session
+    ) -> None:
+        _seed_ticker(
+            db_session, "SPY", "USD", {date(2023, 1, 2): 100.0, date(2024, 1, 2): 110.0}
+        )
+        pid = _create_portfolio(client, "US", "USD")
+        _record(client, pid, "buy", date="2023-01-02", ticker="SPY", units=10, price=100.0)
+
+        row = _row(_history(client, pid, to="2024-01-02"), "2024-01-02")
+
+        # −1000 on 2023-01-02, worth 1100 365 days later: +10%.
+        assert row["xirr"] == pytest.approx(0.1, abs=1e-9)
+
+    def test_xirr_is_null_until_the_first_buy_is_thirty_days_old(
+        self, client: TestClient, db_session: Session
+    ) -> None:
+        _seed_ticker(db_session, "SPY", "USD", {date(2024, 1, 16): 100.0})
+        pid = _create_portfolio(client, "US", "USD")
+        # A Deposit is no cash flow of the XIRR: the age counts from the Buy.
+        _record(client, pid, "deposit", date="2024-01-02", amount=5000.0)
+        _record(client, pid, "buy", date="2024-01-16", ticker="SPY", units=10, price=100.0)
+
+        history = _history(client, pid, to="2024-02-16")
+
+        # 2024-02-14 is 29 days after the Buy, 2024-02-15 30.
+        assert _row(history, "2024-02-14")["xirr"] is None
+        assert all(x is None for x in history["xirr"][: history["dates"].index("2024-02-15")])
+        assert _row(history, "2024-02-15")["xirr"] == pytest.approx(0.0, abs=1e-9)
+        assert _row(history, "2024-02-16")["xirr"] == pytest.approx(0.0, abs=1e-9)
+
+    def test_each_days_xirr_is_the_single_figure_computation_as_of_that_day(
+        self, client: TestClient, db_session: Session
+    ) -> None:
+        days = list(business_days(date(2024, 1, 2), date(2024, 9, 30)))
+        _seed_ticker(
+            db_session, "SPY", "USD", {d: 100.0 * (1.001**i) for i, d in enumerate(days)}
+        )
+        _seed_ticker(
+            db_session,
+            "QQQ",
+            "USD",
+            {d: 50.0 * (1 + 0.2 * ((i % 40) / 40 - 0.5)) for i, d in enumerate(days)},
+        )
+        pid = _create_portfolio(client, "US", "USD")
+        _record(client, pid, "buy", date="2024-01-02", ticker="SPY", units=10, price=100.0,
+                fees=5.0)
+        _record(client, pid, "buy", date="2024-02-20", ticker="QQQ", units=40, price=48.0)
+        _record(client, pid, "sell", date="2024-04-10", ticker="SPY", units=4, price=110.0,
+                fees=3.0)
+        _record(client, pid, "buy", date="2024-06-03", ticker="SPY", units=6, price=115.0)
+        _record(client, pid, "sell", date="2024-08-01", ticker="QQQ", units=40, price=52.0)
+
+        history = _history(client, pid, to="2024-09-30")
+
+        ledger = replay(db_session, db_session.get(Portfolio, pid))
+        expected = [
+            None
+            if (date.fromisoformat(d) - date(2024, 1, 2)).days < 30
+            # No guess: a cold bisection, as the summary solves it.
+            else portfolio_xirr(ledger.cash_flows, date.fromisoformat(d), value)
+            for d, value in zip(history["dates"], history["portfolio_value"])
+        ]
+        assert sum(x is not None for x in expected) > 100
+        for d, got, want in zip(history["dates"], history["xirr"], expected):
+            assert (got is None) == (want is None), d
+            if want is not None:
+                assert got == pytest.approx(want, abs=1e-9), d
+
+    def test_simple_tir_annualises_the_relative_unrealized_gain_over_weighted_days_open(
+        self, client: TestClient, db_session: Session
+    ) -> None:
+        _seed_ticker(
+            db_session, "SPY", "USD", {date(2024, 1, 2): 100.0, date(2024, 1, 12): 110.0}
+        )
+        pid = _create_portfolio(client, "US", "USD")
+        _record(client, pid, "buy", date="2024-01-02", ticker="SPY", units=10, price=100.0)
+
+        history = _history(client, pid, to="2024-01-12")
+
+        # Day 0: no Weighted Days Open to annualise over.
+        assert history["simple_tir"][0] is None
+        # +10% over 10 days.
+        assert _row(history, "2024-01-12")["simple_tir"] == pytest.approx(0.1 / 10 * 365)
+
+    def test_the_last_row_equals_the_summary_on_its_day(
+        self, client: TestClient, db_session: Session
+    ) -> None:
+        last_business_day = date.today()
+        while last_business_day.weekday() >= 5:
+            last_business_day -= timedelta(days=1)
+        first = last_business_day - timedelta(days=400)
+        _seed_ticker(
+            db_session,
+            "SPY",
+            "USD",
+            {first: 100.0, first + timedelta(days=200): 90.0, last_business_day: 125.0},
+        )
+        pid = _create_portfolio(client, "US", "USD")
+        _record(client, pid, "buy", date=first.isoformat(), ticker="SPY", units=10,
+                price=100.0, fees=4.0)
+        _record(client, pid, "sell", date=(first + timedelta(days=200)).isoformat(),
+                ticker="SPY", units=3, price=90.0)
+        _record(client, pid, "buy", date=(first + timedelta(days=300)).isoformat(),
+                ticker="SPY", units=5, price=105.0)
+
+        history = _history(client, pid)
+        summary = compute_summary(
+            db_session, db_session.get(Portfolio, pid), as_of=last_business_day
+        )
+
+        last = _row(history, last_business_day.isoformat())
+        assert history["dates"][-1] == last_business_day.isoformat()
+        assert summary.xirr is not None
+        assert last["xirr"] == pytest.approx(summary.xirr, abs=1e-9)
+        assert last["simple_tir"] == pytest.approx(summary.simple_tir)
