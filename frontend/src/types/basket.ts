@@ -61,3 +61,43 @@ export interface BasketCopyRequest {
 export interface BasketMemberAddRequest {
   symbol: string
 }
+
+/** Instruments to import, as text: Yahoo symbols or TradingView Codes. */
+export interface BasketImportRequest {
+  text: string
+}
+
+/** Create a Personal Basket from an import. */
+export interface BasketImportCreateRequest extends BasketImportRequest {
+  name: string
+  description?: string | null
+}
+
+export type BasketImportStatusDTO = 'ok' | 'duplicate' | 'unknown' | 'ambiguous'
+
+export interface BasketImportEntryDTO {
+  input: string
+  status: BasketImportStatusDTO
+  symbol: string | null
+  name: string | null
+  market: string | null
+  new: boolean
+  candidates: string[]
+  reason: string | null
+}
+
+export interface BasketImportPreviewResponse {
+  entries: BasketImportEntryDTO[]
+  to_add: number
+  skipped: number
+  blocked: number
+}
+
+/** What an import did; `basket` is null when an unresolved entry refused it. */
+export interface BasketImportResponse {
+  entries: BasketImportEntryDTO[]
+  added: number
+  skipped: number
+  blocked: number
+  basket: BasketDTO | null
+}

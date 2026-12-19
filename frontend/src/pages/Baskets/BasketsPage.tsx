@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react'
 import { observer } from '@legendapp/state/react'
-import { useBasketStore, useRouterStore } from '../../container/ContainerContext'
+import { useBasketStore, useRouterStore, useTickerStore } from '../../container/ContainerContext'
 import { BasketRankingTable, useBasketRankingFilters } from './BasketRankingTable'
 import { BasketDetailPage } from './BasketDetailPage'
 import { BasketNameDialog } from './BasketNameDialog'
 import { BasketMembersDialog } from './BasketMembersDialog'
+import { BasketImportDialog } from './BasketImportDialog'
 import { BcrChart } from './BcrChart'
 import styles from './Baskets.module.css'
 
@@ -32,6 +33,7 @@ export function BasketsPage({ basketId }: BasketsPageProps) {
 /** Which Basket dialog is open on the ranking page, if any. */
 type Dialog =
   | { type: 'create' }
+  | { type: 'import' }
   | { type: 'rename'; id: number; name: string }
   | { type: 'copy'; id: number; name: string }
   | { type: 'members'; id: number }
@@ -39,6 +41,7 @@ type Dialog =
 const BasketRanking = observer(function BasketRanking() {
   const basketStore = useBasketStore()
   const routerStore = useRouterStore()
+  const tickerStore = useTickerStore()
   const rows = basketStore.rows$.get()
   const loading = basketStore.loading$.get()
   const error = basketStore.error$.get()
@@ -80,9 +83,14 @@ const BasketRanking = observer(function BasketRanking() {
       <div className={styles.header}>
         <h2>Baskets</h2>
         {loading && <span className={styles.hint}>Loading…</span>}
-        <button type="button" className={styles.newButton} onClick={() => setDialog({ type: 'create' })}>
-          New Basket
-        </button>
+        <span className={styles.headerActions}>
+          <button type="button" onClick={() => setDialog({ type: 'import' })}>
+            Import Basket
+          </button>
+          <button type="button" onClick={() => setDialog({ type: 'create' })}>
+            New Basket
+          </button>
+        </span>
       </div>
       <p className={styles.hint}>
         Each Basket is measured on its equal-weighted Basket Index (adjusted closes, chained from 100), the same way the
@@ -125,6 +133,18 @@ const BasketRanking = observer(function BasketRanking() {
           onSubmit={async (name) => {
             const basket = await basketStore.createBasket(name)
             setDialog({ type: 'members', id: basket.id })
+          }}
+        />
+      )}
+      {dialog?.type === 'import' && (
+        <BasketImportDialog
+          onClose={closeDialog}
+          onPreview={(text) => basketStore.previewImport(text)}
+          onImport={(text, { name, description }) => basketStore.importAsNewBasket(name, description, text)}
+          onImported={() => {
+            // New instruments may have been created: let the rest of the app see them.
+            tickerStore.loadTickers()
+            closeAndReload()
           }}
         />
       )}

@@ -8,10 +8,12 @@ interface BasketDialogProps {
   title: string
   onClose: () => void
   children: ReactNode
+  /** A wider dialog, for one that shows a table (the import preview). */
+  wide?: boolean
 }
 
 /** Modal shell for the Basket dialogs: overlay click and Escape close it. */
-export function BasketDialog({ title, onClose, children }: BasketDialogProps) {
+export function BasketDialog({ title, onClose, children, wide = false }: BasketDialogProps) {
   useEffect(() => {
     const handleEscape = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose()
@@ -24,7 +26,7 @@ export function BasketDialog({ title, onClose, children }: BasketDialogProps) {
     <div className={styles.overlay} onClick={onClose}>
       <FocusLock
         returnFocus
-        className={styles.dialog}
+        className={wide ? `${styles.dialog} ${styles.wide}` : styles.dialog}
         lockProps={{
           role: 'dialog',
           'aria-modal': true,
