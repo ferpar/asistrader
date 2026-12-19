@@ -27,6 +27,17 @@ import { MeasureCells, MeasureHeaders } from '../../components/table/MeasureCell
 import { VigorCell, VigorHeader } from '../../components/table/VigorCell'
 import { VIGOR_KEY, VIGOR_LABEL, vigorField, vigorScore } from '../../components/table/vigorColumn'
 import { ConvictionCell } from '../../components/table/ConvictionCell'
+import { ExchangeCell, MarketCell } from '../../components/table/ListingCells'
+import {
+  EXCHANGE_LABEL,
+  EXCHANGE_TITLE,
+  exchangeField,
+  exchangeValue,
+  MARKET_LABEL,
+  MARKET_TITLE,
+  marketField,
+  marketValue,
+} from '../../components/table/listingColumns'
 import {
   CONVICTION_LABEL,
   CONVICTION_TITLE,
@@ -36,11 +47,13 @@ import { isMeasureKey, MEASURE_LABELS, measureValue, type MeasureKey } from '../
 import styles from './Baskets.module.css'
 import detail from './BasketDetail.module.css'
 
-type MemberKey = 'symbol' | 'held' | 'conviction' | typeof VIGOR_KEY | MeasureKey
+type MemberKey = 'symbol' | 'exchange' | 'market' | 'held' | 'conviction' | typeof VIGOR_KEY | MeasureKey
 
 /** Every sortable column's header label, for the sort bar (and the saved order's check). */
 const SORT_LABELS: Record<MemberKey, string> = {
   symbol: 'Ticker',
+  exchange: EXCHANGE_LABEL,
+  market: MARKET_LABEL,
   held: 'Held in',
   conviction: CONVICTION_LABEL,
   [VIGOR_KEY]: VIGOR_LABEL,
@@ -66,19 +79,24 @@ interface Row {
 }
 
 /**
- * Filterable on Conviction, Vigor and the shared measures; the search reads
- * the ticker, name, ISIN and TradingView Code.
+ * Filterable on Conviction, Vigor and the shared measures, and with "is one
+ * of" on Exchange and Market (a member whose Exchange or Market isn't known
+ * never matches those); the search reads the ticker, name, ISIN and
+ * TradingView Code.
  */
 const FILTER_FIELDS = [
   convictionField((row: Row) => row.conviction),
   vigorField((row: Row) => row.vigor),
   ...measureFields((row: Row) => row.indicators),
 ]
+const CHOICE_FIELDS = [exchangeField((row: Row) => row.ticker), marketField((row: Row) => row.ticker)]
 const filterText = (row: Row) => [row.member.symbol, row.member.name, ...identifiersOf(row.ticker)]
 
 function rowValue(row: Row, key: MemberKey): Sortable {
   if (isMeasureKey(key)) return measureValue(row.indicators, key)
   if (key === 'symbol') return row.member.symbol
+  if (key === 'exchange') return exchangeValue(row.ticker)
+  if (key === 'market') return marketValue(row.ticker)
   if (key === 'conviction') return row.conviction
   if (key === VIGOR_KEY) return vigorScore(row.vigor)
   return row.member.heldIn.length
@@ -96,10 +114,11 @@ function emptyTitle(row: Row): string {
  * measures are each member's ticker indicator set from the IndicatorStore, so
  * they match the radar card; "Held in" lists the user's Portfolios holding it,
  * and Conviction is the user's own rating, edited inline (shared with Holdings).
+ * Exchange and Market, next to the Ticker, tell where each member is listed.
  * Every column sorts (Momentum Score by default); shift-click adds a tie-breaker.
- * The filter bar narrows the rows (measure thresholds, a search on ticker,
- * name, ISIN or TradingView Code) before they are sorted and capped. The ⓘ
- * after a ticker tells what it is.
+ * The filter bar narrows the rows (measure thresholds, Exchange and Market, a
+ * search on ticker, name, ISIN or TradingView Code) before they are sorted and
+ * capped. The ⓘ after a ticker tells what it is.
  */
 export const BasketMembersTable = observer(function BasketMembersTable({
   members,
@@ -134,7 +153,7 @@ export const BasketMembersTable = observer(function BasketMembersTable({
   }, [members, indicators, loading, convictions, vigor, tickers])
 
   const sort = useMultiSort<MemberKey>([{ key: 'momentum', dir: 'desc' }], SORT_PERSIST)
-  const filter = useRowFilters('basketMembers', rows, FILTER_FIELDS, filterText)
+  const filter = useRowFilters('basketMembers', rows, FILTER_FIELDS, filterText, CHOICE_FIELDS)
   const sorted = useSortedRows(filter.matching, sort.terms, rowValue)
   const top = useTopN(sorted, MEMBER_ROW_LIMIT)
   const docking = useTableDocking('basketMembers')
@@ -159,6 +178,8 @@ export const BasketMembersTable = observer(function BasketMembersTable({
         <thead>
           <tr>
             {th('Ticker', 'symbol', undefined, false, pinned)}
+            {th(EXCHANGE_LABEL, 'exchange', EXCHANGE_TITLE, false)}
+            {th(MARKET_LABEL, 'market', MARKET_TITLE, false)}
             {th('Held in', 'held', 'Your Portfolios that currently hold it; sorts by how many', false)}
             {th(CONVICTION_LABEL, 'conviction', CONVICTION_TITLE)}
             <VigorHeader sort={sort} />
@@ -175,6 +196,8 @@ export const BasketMembersTable = observer(function BasketMembersTable({
                   <InstrumentInfo symbol={member.symbol} name={member.name} details={detailsOf(row.ticker)} />
                   {member.name && <div className={detail.muted}>{member.name}</div>}
                 </td>
+                <ExchangeCell ticker={row.ticker} emptyClassName={detail.muted} />
+                <MarketCell ticker={row.ticker} emptyClassName={detail.muted} />
                 <td>
                   {member.heldIn.length === 0 ? (
                     <span className={detail.muted}>—</span>

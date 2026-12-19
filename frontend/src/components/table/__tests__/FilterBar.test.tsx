@@ -274,7 +274,8 @@ describe('Filter bar on the Basket members', () => {
     { symbol: 'NVDA', name: null, heldIn: [] },
   ]
 
-  function renderMembers() {
+  /** `tickers`: the members' facts (TradingView Code, Market); none loaded by default. */
+  function renderMembers(tickers: object[] = []) {
     const container = {
       indicatorStore: {
         indicators$: observable([
@@ -290,7 +291,7 @@ describe('Filter bar on the Basket members', () => {
         vigor$: observable({ AAPL: vigorOf(72), MSFT: vigorOf(31) }),
         loading$: observable(false),
       },
-      tickerStore: { tickers$: observable([]) },
+      tickerStore: { tickers$: observable(tickers) },
     } as unknown as AppContainer
     return render(
       <ContainerProvider container={container}>
@@ -333,5 +334,67 @@ describe('Filter bar on the Basket members', () => {
     expect(tickers()).toEqual(['MSFT', 'AAPL', 'NVDA'])
     fireEvent.click(header)
     expect(tickers()).toEqual(['AAPL', 'MSFT', 'NVDA'])
+  })
+
+  // AAPL on NASDAQ (US), MSFT on BMV (Mexico); NVDA's facts lack both.
+  const LISTED = [
+    { symbol: 'AAPL', tradingViewCode: 'NASDAQ:AAPL', listingCountry: 'US' },
+    { symbol: 'MSFT', tradingViewCode: 'BMV:MSFT', listingCountry: 'MX' },
+    { symbol: 'NVDA', tradingViewCode: null, listingCountry: null },
+  ]
+  const cellOf = (symbol: string, header: string) => {
+    const headers = screen.getAllByRole('columnheader').map((th) => th.textContent)
+    const row = screen.getByText(symbol).closest('tr') as HTMLElement
+    return within(row).getAllByRole('cell')[headers.findIndex((h) => h?.startsWith(header))].textContent
+  }
+
+  function pickMembers(column: string, values: string[]) {
+    fireEvent.click(within(filterBar()).getByRole('button', { name: '+ Filter' }))
+    const editor = screen.getByRole('form', { name: 'Edit filter' })
+    fireEvent.change(within(editor).getByLabelText('Filter column'), {
+      target: { value: within(editor).getByRole('option', { name: column }).getAttribute('value') },
+    })
+    for (const v of values) fireEvent.click(within(editor).getByRole('checkbox', { name: v }))
+    fireEvent.click(within(editor).getByRole('button', { name: 'Apply' }))
+  }
+
+  it('shows Exchange and Market next to the Ticker, — when unknown', () => {
+    renderMembers(LISTED)
+    const headers = screen.getAllByRole('columnheader').map((th) => th.textContent)
+    expect(headers.slice(0, 3)).toEqual(['Ticker', 'Exchange', 'Market'])
+    expect(cellOf('AAPL', 'Exchange')).toBe('NASDAQ')
+    expect(cellOf('AAPL', 'Market')).toBe('🇺🇸 US')
+    expect(cellOf('MSFT', 'Exchange')).toBe('BMV')
+    expect(cellOf('NVDA', 'Exchange')).toBe('—')
+    expect(cellOf('NVDA', 'Market')).toBe('—')
+  })
+
+  it('sorts by Exchange and by Market, unknown last', () => {
+    renderMembers(LISTED)
+    fireEvent.click(screen.getByRole('columnheader', { name: /^Exchange/ }))
+    expect(tickers()).toEqual(['MSFT', 'AAPL', 'NVDA'])
+    fireEvent.click(screen.getByRole('columnheader', { name: /^Market/ }))
+    expect(tickers()).toEqual(['MSFT', 'AAPL', 'NVDA'])
+    fireEvent.click(screen.getByRole('columnheader', { name: /^Market/ }))
+    expect(tickers()).toEqual(['AAPL', 'MSFT', 'NVDA'])
+  })
+
+  it('filters by Exchange and by Market ("is one of"), offering only the values present', () => {
+    renderMembers(LISTED)
+    pickMembers('Exchange', ['NASDAQ'])
+    expect(tickers()).toEqual(['AAPL'])
+    fireEvent.click(screen.getByRole('button', { name: /^Remove filter Exchange/ }))
+
+    fireEvent.click(within(filterBar()).getByRole('button', { name: '+ Filter' }))
+    const editor = screen.getByRole('form', { name: 'Edit filter' })
+    fireEvent.change(within(editor).getByLabelText('Filter column'), { target: { value: 'market' } })
+    expect(within(editor).getAllByRole('checkbox').map((c) => c.parentElement!.textContent)).toEqual([
+      'Mexico',
+      'United States',
+    ])
+    fireEvent.click(within(editor).getByRole('checkbox', { name: 'Mexico' }))
+    fireEvent.click(within(editor).getByRole('button', { name: 'Apply' }))
+    expect(tickers()).toEqual(['MSFT'])
+    expect(within(filterBar()).getByText('1 of 3')).toBeTruthy()
   })
 })

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   detailsOf,
+  exchangeOf,
   marketLabel,
   matchesInstrument,
   NO_DETAILS,
@@ -40,6 +41,22 @@ describe('matchesInstrument (ticker search)', () => {
 
   it('matches everything on a blank search', () => {
     expect(matchesInstrument('  ', SAN)).toBe(true)
+  })
+})
+
+describe('exchangeOf', () => {
+  it("reads the Exchange from the TradingView Code's prefix", () => {
+    expect(exchangeOf('BME:SAN')).toBe('BME')
+    expect(exchangeOf('NYSE:BRK.B')).toBe('NYSE')
+    expect(exchangeOf('xetr:SAP')).toBe('XETR')
+  })
+
+  it('is blank without a code, or when the code names no venue', () => {
+    expect(exchangeOf(null)).toBeNull()
+    expect(exchangeOf(undefined)).toBeNull()
+    expect(exchangeOf('')).toBeNull()
+    expect(exchangeOf('SAN')).toBeNull()
+    expect(exchangeOf(':SAN')).toBeNull()
   })
 })
 

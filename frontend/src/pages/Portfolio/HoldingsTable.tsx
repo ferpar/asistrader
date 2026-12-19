@@ -15,12 +15,23 @@ import { DockToggles, TableToolbar, ToolbarToggle } from '../../components/table
 import { useTableDocking } from '../../components/table/useTableDocking'
 import { useDockedHeaderHeight } from '../../components/table/useDockedHeaderHeight'
 import { FilterBar } from '../../components/table/FilterBar'
-import { measureFields, type FilterField } from '../../components/table/rowFilters'
+import { measureFields, type ChoiceField, type FilterField } from '../../components/table/rowFilters'
 import { useRowFilters } from '../../components/table/useRowFilters'
 import { MeasureCells, MeasureHeaders } from '../../components/table/MeasureCells'
 import { VigorCell, VigorHeader } from '../../components/table/VigorCell'
 import { VIGOR_KEY, VIGOR_LABEL, vigorField, vigorScore } from '../../components/table/vigorColumn'
 import { ConvictionCell } from '../../components/table/ConvictionCell'
+import { ExchangeCell, MarketCell } from '../../components/table/ListingCells'
+import {
+  EXCHANGE_LABEL,
+  EXCHANGE_TITLE,
+  exchangeField,
+  exchangeValue,
+  MARKET_LABEL,
+  MARKET_TITLE,
+  marketField,
+  marketValue,
+} from '../../components/table/listingColumns'
 import {
   CONVICTION_LABEL,
   CONVICTION_TITLE,
@@ -37,6 +48,7 @@ import { useMultiSort, useSortedRows, type Sortable } from '../../hooks/useMulti
 import { usePersistedBoolean } from '../../hooks/usePersistedBoolean'
 import {
   ASSET_CLASS_LABELS,
+  type AssetClass,
   type AssetClassChoice,
   type AssetClassSubtotal,
   type Holding,
@@ -54,6 +66,8 @@ import styles from './Portfolio.module.css'
 type SortKey =
   | 'ticker'
   | 'assetClass'
+  | 'exchange'
+  | 'market'
   | 'value'
   | 'weight'
   | 'daysOpen'
@@ -67,6 +81,8 @@ type SortKey =
 const SORT_LABELS: Record<SortKey, string> = {
   ticker: 'Ticker',
   assetClass: 'Class',
+  exchange: EXCHANGE_LABEL,
+  market: MARKET_LABEL,
   value: 'Value',
   weight: 'Weight',
   daysOpen: 'Days open',
@@ -129,6 +145,21 @@ const FILTER_FIELDS: FilterField<Row>[] = [
   ...measureFields((row: Row) => row.indicators),
 ]
 
+/**
+ * "Is one of" on Asset Class, Exchange and Market. A Holding whose Exchange or
+ * Market isn't known never matches those (its ticker's facts lack them).
+ */
+const CHOICE_FIELDS: ChoiceField<Row>[] = [
+  {
+    key: 'assetClass',
+    label: 'Asset Class',
+    values: (row) => [row.holding.assetClass],
+    labelOf: (assetClass) => ASSET_CLASS_LABELS[assetClass as AssetClass] ?? assetClass,
+  },
+  exchangeField((row: Row) => row.ticker),
+  marketField((row: Row) => row.ticker),
+]
+
 /** The search reads the ticker, name, ISIN and TradingView Code. */
 const filterText = (row: Row) => [row.holding.ticker, row.holding.name, ...identifiersOf(row.ticker)]
 
@@ -140,6 +171,10 @@ function rowValue(row: Row, key: SortKey): Sortable {
       return row.holding.ticker
     case 'assetClass':
       return ASSET_CLASS_LABELS[row.holding.assetClass]
+    case 'exchange':
+      return exchangeValue(row.ticker)
+    case 'market':
+      return marketValue(row.ticker)
     case 'value':
       return row.holding.value.toNumber()
     case 'weight':
@@ -173,12 +208,15 @@ function emptyTitle(row: Row): string {
  * hover) plus the shared measure columns (as on the Basket tables) from the
  * IndicatorStore (same values as the radar card).
  * Shift-click adds a tie-breaker. The Class column overrides a ticker's Asset
- * Class (global, as tickers are).
+ * Class (global, as tickers are). Exchange and Market, after the pinned
+ * Ticker and Class, tell where the instrument is listed (from its ticker's
+ * facts).
  * A Holding with two or more Lots expands into one sub-row per Lot, in the
  * Holding's columns (Last close showing the Lot's buy price instead).
- * The filter bar narrows the Holdings within each group (a group with none
- * left is hidden); the subtotals stay whole-group Portfolio figures, and the
- * group label reads "N of M Holdings" while filtering.
+ * The filter bar (thresholds, and "is one of" on Asset Class, Exchange and
+ * Market) narrows the Holdings within each group (a group with none left is
+ * hidden); the subtotals stay whole-group Portfolio figures, and the group
+ * label reads "N of M Holdings" while filtering.
  */
 export const HoldingsTable = observer(function HoldingsTable({
   holdings,
@@ -230,7 +268,7 @@ export const HoldingsTable = observer(function HoldingsTable({
     })
   }, [holdings, indicators, loading, convictions, vigor, tickers])
 
-  const filter = useRowFilters('holdings', rows, FILTER_FIELDS, filterText)
+  const filter = useRowFilters('holdings', rows, FILTER_FIELDS, filterText, CHOICE_FIELDS)
   const sort = useMultiSort<SortKey>([], SORT_PERSIST)
   const sorted = useSortedRows(filter.matching, sort.terms, rowValue)
 
@@ -303,6 +341,8 @@ export const HoldingsTable = observer(function HoldingsTable({
             ))}
           </select>
         </td>
+        <ExchangeCell ticker={row.ticker} emptyClassName={styles.muted} />
+        <MarketCell ticker={row.ticker} emptyClassName={styles.muted} />
         <td className={styles.num}>{fmtUnits(h.units)}</td>
         <td className={styles.num} title={fmtDate(h.lastPriceDate)}>
           {fmtPrice(h.lastPrice)} <span className={styles.muted}>{h.currency}</span>
@@ -345,6 +385,8 @@ export const HoldingsTable = observer(function HoldingsTable({
       <tr key={index} className={styles.lotRow}>
         <td className={`${styles.lotLabel} ${pin('pinnedTicker')}`}>Lot {fmtDate(lot.date)}</td>
         <td className={pin('pinnedClass')} />
+        {/* Exchange and Market are the Holding's. */}
+        <td colSpan={2} />
         <td className={styles.num}>{fmtUnits(lot.units)}</td>
         <td className={styles.num} title="Buy price">
           {fmtPrice(lot.buyPrice)} <span className={styles.muted}>{h.currency}</span>
@@ -376,7 +418,8 @@ export const HoldingsTable = observer(function HoldingsTable({
             {group.count} {group.count === 1 ? 'Holding' : 'Holdings'}
           </span>
         </td>
-        <td colSpan={2} />
+        {/* Exchange, Market, Units and Last close stay blank. */}
+        <td colSpan={4} />
         <td className={styles.num}>{fmtMoney(group.invested.toNumber(), currency)}</td>
         <td className={styles.num}>{fmtMoney(group.portfolioValue.toNumber(), currency)}</td>
         <td className={styles.num}>{fmtOptionalPct(group.weight)}</td>
@@ -419,6 +462,8 @@ export const HoldingsTable = observer(function HoldingsTable({
                 title="Sorts by Asset Class"
               />
             )}
+            <SortableTh label={EXCHANGE_LABEL} sortKey="exchange" sort={sort} title={EXCHANGE_TITLE} />
+            <SortableTh label={MARKET_LABEL} sortKey="market" sort={sort} title={MARKET_TITLE} />
             <th className={styles.num}>Units</th>
             <th className={styles.num}>Last close</th>
             <th className={styles.num} title="Invested: cost of the remaining Lots">Cost</th>
