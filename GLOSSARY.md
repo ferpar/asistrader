@@ -92,6 +92,10 @@ _Avoid_: Equity curve, NAV
 A named group of instruments measured as a single unit, to compare against other Baskets when deciding where to rotate capital. Either **Curated** (made by us, visible to all, read-only) or **Personal** (made and seen by one user).
 _Avoid_: Family, group, watchlist, theme
 
+**Style**:
+The economic behaviour a Basket bets on: Growth, Defensive, Cyclical, Commodities or Financial. Each Style has a driver (what moves it) and sensitivities (what it reacts to). Benchmarks have none.
+_Avoid_: Category, type, Interés
+
 **Basket Index**:
 The single price series that represents a Basket: its members' daily returns averaged with equal weight, chained from 100.
 
@@ -105,6 +109,13 @@ _Avoid_: TIR (reserved for Simple TIR and XIRR)
 **Vigor**:
 An absolute 0–100 score of the technical picture of a price series (an instrument, a Basket Index, a Benchmark or a Performance Index), from its trend rates, SMA structure, RSI divergence, RSI band and short-term change. A given Vigor means the same in every table and on every day.
 _Avoid_: Health (reserved for Open Health), technical score
+
+**Yearly Target**:
+A return a user expects within a year (30% unless they set another), with its deadline. For a Holding the year runs from its open date and starts again from the close on each anniversary; for anything not held it is the calendar year, from the year's first close.
+
+**Target Pace**:
+How many days ahead of or behind its Yearly Target's deadline an instrument, Holding, Basket or Benchmark would reach the target at its recent speed; or that it is receding or has reached it.
+_Avoid_: Drift (reserved for Trades)
 
 **BCR (Basket Chronological Reappraisal)**:
 The day-by-day ranking of Baskets and Benchmarks by Vigor over time.
@@ -127,6 +138,10 @@ _Avoid_: TradingView ticker, TV symbol
 **Market**:
 The country of an instrument's listing. A Basket's Market is the set of its members' Markets.
 _Avoid_: Mercado, country (alone)
+
+**Exchange**:
+The venue of an instrument's listing, as TradingView names it (the prefix of its TradingView Code, e.g. `BME`, `NASDAQ`).
+_Avoid_: Market (reserved for the country), bolsa
 
 **Conviction**:
 A user's own rating of an instrument, from -2 to +2, reached by manual analysis. Each change is dated; the latest counts.

@@ -91,10 +91,6 @@ tasks:
 7. Funds management:
     - after seeing how the Lots are used to compute the Holdings values, the next step has been to ask for the unrealized gain and for what happens as the Lots are sold, it was a great choice to use FIFO for the sales, we keep that 100%. Im seeing a pattern of wanting to audit more and more, for this i want us to use event sourcing similar to what we did in the funds management for the trading part. The idea is to have a source of truth instead of storing views, which is what the users would make us tend to do with their successive requests. In terms of what the initial funds would be... This raises the question of the inflow and outflow events, which would also need to exist (its a bit of pity that it introduces extra friction when creating a new portfolio)
 
-8. Add New Category for Instrument Groups based on the group analysis that we have in an excel
-
-9. S!! Increase time horizon for all instruments in tickbase
-10. S!! Start backups on S3 or similar for both tickbase and asistrader
 
 
 
@@ -113,3 +109,18 @@ So the proposal for a Tickbase script, run on demand, that fills in and checks t
 - ISIN comes from the official exchange files where they exist. Each one is cross-checked with OpenFIGI (ISIN + exchange → the expected ticker) and with the ISIN check digit.
 - Gaps (US stocks, indices, mismatches) are listed in the script's report and filled through the manual override.
 - Spot-checking TradingView codes: each code becomes a link that opens TradingView's chart. That's ordinary human use of the site, and the users will notice a broken link right away.
+
+
+1. Add New Category for Instrument Groups based on the group analysis that we have in an excel
+2. Add Exchange as a new column
+3. Add Kind as a filterable property on baskets
+4. Add Filtering to BCR
+    - at least kind and market
+4. Add Annualized TIR to the Performance graph
+5. Create a measure resembling the Drift indicator we have for trading
+6. Add CSV Import to Baskets
+    - when creating a new one
+    - to add to an already created one
+
+6. S!! Increase time horizon for all instruments in tickbase
+7. S!! Start backups on S3 or similar for both tickbase and asistrader
