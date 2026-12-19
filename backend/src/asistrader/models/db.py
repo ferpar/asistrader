@@ -534,7 +534,8 @@ class FundEvent(Base):
 
 
 class UserFundSettings(Base):
-    """Per-user fund settings (risk percentage, base/reporting currency)."""
+    """Per-user fund settings (risk percentage, base/reporting currency, Home
+    Market, Yearly Target)."""
 
     __tablename__ = "user_fund_settings"
 
@@ -552,6 +553,9 @@ class UserFundSettings(Base):
     # ISO 3166-1 alpha-2 country the user considers domestic: a stock listed
     # there is a Domestic Stock, any other stock an International Stock.
     home_market = Column(String(2), nullable=False, default="ES", server_default="ES")
+    # Yearly Target (GLOSSARY.md): the return the user expects within a year,
+    # as a fraction (0.3 = 30%); Target Pace measures Holdings against it.
+    yearly_target = Column(Float, nullable=False, default=0.3, server_default="0.3")
 
     user_rel = relationship("User", back_populates="fund_settings")
 

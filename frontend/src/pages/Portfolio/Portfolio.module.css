@@ -339,6 +339,21 @@
   color: var(--color-text-muted);
 }
 
+/* The per-user settings beside the Holdings heading (Yearly Target, Home Market). */
+.sectionSettings {
+  display: flex;
+  align-items: center;
+  gap: 1.25rem;
+  flex-wrap: wrap;
+}
+
+.yearlyTarget {
+  width: 4.5rem;
+  font-size: 0.85rem;
+  padding: 0.1rem 0.25rem;
+  text-align: right;
+}
+
 /* Basket membership chips in the Holdings table; each links to the Basket. */
 .basketLinks {
   display: inline-flex;

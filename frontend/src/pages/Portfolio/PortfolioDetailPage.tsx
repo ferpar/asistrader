@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { observer } from '@legendapp/state/react'
-import { usePortfolioStore, useRouterStore, useTickerStore } from '../../container/ContainerContext'
+import { useFundStore, usePortfolioStore, useRouterStore, useTickerStore } from '../../container/ContainerContext'
 import { fmtMoney, fmtXirr } from '../../components/portfolio/format'
 import { signClass } from '../../components/portfolio/signClass'
 import type { ClosedLot, PortfolioSummary, PortfolioTransaction } from '../../domain/portfolio/types'
@@ -10,6 +10,7 @@ import { ClosedLotsTable } from './ClosedLotsTable'
 import { CsvImport } from './CsvImport'
 import { HoldingsTable } from './HoldingsTable'
 import { HomeMarketSelect } from './HomeMarketSelect'
+import { YearlyTargetInput } from './YearlyTargetInput'
 import { MoneyChart } from './MoneyChart'
 import { PerformanceSection } from './PerformanceSection'
 import { TransactionForm } from './TransactionForm'
@@ -29,6 +30,7 @@ export const PortfolioDetailPage = observer(function PortfolioDetailPage({
   const store = usePortfolioStore()
   const router = useRouterStore()
   const tickerStore = useTickerStore()
+  const fundStore = useFundStore()
 
   useEffect(() => {
     store.loadDetail(portfolioId)
@@ -126,13 +128,17 @@ export const PortfolioDetailPage = observer(function PortfolioDetailPage({
 
       <div className={styles.sectionHeader}>
         <h3>Holdings</h3>
-        <HomeMarketSelect onChanged={() => store.loadDetail(portfolioId)} />
+        <div className={styles.sectionSettings}>
+          <YearlyTargetInput />
+          <HomeMarketSelect onChanged={() => store.loadDetail(portfolioId)} />
+        </div>
       </div>
       {summary && summary.holdings.length > 0 ? (
         <HoldingsTable
           holdings={summary.holdings}
           assetClasses={summary.assetClasses}
           currency={summary.currency}
+          yearlyTarget={fundStore.yearlyTarget$.get()}
           onOverride={(symbol, assetClass) =>
             run(async () => {
               await tickerStore.setAssetClassOverride(symbol, assetClass)

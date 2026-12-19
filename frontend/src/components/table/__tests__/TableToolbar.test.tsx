@@ -25,7 +25,7 @@ const TABLES = [
     key: 'holdings',
     table: () => (
       <ContainerProvider container={container}>
-        <HoldingsTable holdings={[]} assetClasses={[]} currency="USD" onOverride={async () => {}} />
+        <HoldingsTable holdings={[]} assetClasses={[]} currency="USD" yearlyTarget={0.3} onOverride={async () => {}} />
       </ContainerProvider>
     ),
   },

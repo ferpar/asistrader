@@ -21,6 +21,13 @@ import { MeasureCells, MeasureHeaders } from '../../components/table/MeasureCell
 import { VigorCell, VigorHeader } from '../../components/table/VigorCell'
 import { VIGOR_KEY, VIGOR_LABEL, vigorField, vigorScore } from '../../components/table/vigorColumn'
 import { ConvictionCell } from '../../components/table/ConvictionCell'
+import { TargetPaceCell } from '../../components/table/TargetPaceCell'
+import {
+  TARGET_PACE_KEY,
+  TARGET_PACE_LABEL,
+  TARGET_PACE_TITLE,
+  targetPaceChoiceField,
+} from '../../components/table/targetPaceColumn'
 import { ExchangeCell, MarketCell } from '../../components/table/ListingCells'
 import {
   EXCHANGE_LABEL,
@@ -59,6 +66,9 @@ import type { ConvictionValue } from '../../domain/conviction/types'
 import type { Vigor } from '../../domain/vigor/types'
 import type { Ticker } from '../../domain/ticker/types'
 import { detailsOf, identifiersOf } from '../../domain/ticker/instrumentDetails'
+import { targetPaceSortValue, type TargetPace } from '../../domain/targetPace/targetPace'
+import { holdingTargetPace } from '../../domain/targetPace/holdingYear'
+import { localTodayIso } from '../../utils/dateOnly'
 import { fmtDate, fmtOptionalPct, fmtPrice, fmtUnits } from './format'
 import { HoldingBasketLinks } from './HoldingBasketLinks'
 import styles from './Portfolio.module.css'
@@ -73,6 +83,7 @@ type SortKey =
   | 'daysOpen'
   | 'gain'
   | 'xirr'
+  | typeof TARGET_PACE_KEY
   | 'conviction'
   | typeof VIGOR_KEY
   | MeasureKey
@@ -88,6 +99,7 @@ const SORT_LABELS: Record<SortKey, string> = {
   daysOpen: 'Days open',
   gain: 'Unrealized Gain',
   xirr: 'XIRR',
+  [TARGET_PACE_KEY]: TARGET_PACE_LABEL,
   conviction: CONVICTION_LABEL,
   [VIGOR_KEY]: VIGOR_LABEL,
   ...MEASURE_LABELS,
@@ -108,6 +120,10 @@ interface Row {
   conviction: ConvictionValue | null
   /** The ticker's facts (ISIN, TradingView Code, ...); undefined while not loaded. */
   ticker: Ticker | undefined
+  /** Its Target Pace against the user's Yearly Target; null while unmeasured or when it can't be told. */
+  pace: TargetPace | null
+  /** Why `pace` is null once measured. */
+  paceReason: string | null
 }
 
 const OVERRIDE_CHOICES: AssetClassChoice[] = ['domestic_stock', 'international_stock', 'etf']
@@ -146,8 +162,9 @@ const FILTER_FIELDS: FilterField<Row>[] = [
 ]
 
 /**
- * "Is one of" on Asset Class, Exchange and Market. A Holding whose Exchange or
- * Market isn't known never matches those (its ticker's facts lack them).
+ * "Is one of" on Asset Class, Exchange, Market and the Target Pace state. A
+ * Holding whose Exchange or Market isn't known never matches those (its
+ * ticker's facts lack them).
  */
 const CHOICE_FIELDS: ChoiceField<Row>[] = [
   {
@@ -158,6 +175,7 @@ const CHOICE_FIELDS: ChoiceField<Row>[] = [
   },
   exchangeField((row: Row) => row.ticker),
   marketField((row: Row) => row.ticker),
+  targetPaceChoiceField((row: Row) => row.pace),
 ]
 
 /** The search reads the ticker, name, ISIN and TradingView Code. */
@@ -185,6 +203,8 @@ function rowValue(row: Row, key: SortKey): Sortable {
       return row.holding.unrealizedGainPct
     case 'xirr':
       return row.holding.xirr
+    case TARGET_PACE_KEY:
+      return targetPaceSortValue(row.pace)
     case 'conviction':
       return row.conviction
   }
@@ -196,6 +216,11 @@ function emptyTitle(row: Row): string {
   return row.indicators?.error ?? 'Not enough price history'
 }
 
+function paceTitle(row: Row): string {
+  if (row.status !== 'ready') return emptyTitle(row)
+  return row.indicators?.error ?? row.paceReason ?? 'Not enough price history'
+}
+
 /**
  * Holdings, grouped by Asset Class unless "Group by Asset Class" is off (saved
  * per table). Grouped, each group is headed by a subtotal row (count, Invested,
@@ -203,7 +228,11 @@ function emptyTitle(row: Row): string {
  * section header, which docks under a docked header while its group is on
  * screen; every column sorts within its group. Ungrouped, the Holdings form
  * one list sorted as a whole, and the Class column sorts too (by label).
- * Per ticker: cost/value figures, XIRR, the user's Conviction (edited inline,
+ * Per ticker: cost/value figures, XIRR, its Target Pace against the user's
+ * Yearly Target (domain/targetPace: the year runs from the Holding's
+ * cost-weighted open date at its average cost and re-anchors on each
+ * anniversary; sorted by days ahead, filtered "is one of" on its state),
+ * the user's Conviction (edited inline,
  * shared with Basket members), its Vigor (from the VigorStore, breakdown on
  * hover) plus the shared measure columns (as on the Basket tables) from the
  * IndicatorStore (same values as the radar card).
@@ -222,11 +251,14 @@ export const HoldingsTable = observer(function HoldingsTable({
   holdings,
   assetClasses,
   currency,
+  yearlyTarget,
   onOverride,
 }: {
   holdings: Holding[]
   assetClasses: AssetClassSubtotal[]
   currency: string
+  /** The user's Yearly Target (0.3 = 30%), which Target Pace measures against. */
+  yearlyTarget: number
   /** Set (or clear, with null) a ticker's Asset Class override. */
   onOverride: (symbol: string, assetClass: AssetClassChoice | null) => Promise<void>
 }) {
@@ -255,8 +287,10 @@ export const HoldingsTable = observer(function HoldingsTable({
   const rows = useMemo<Row[]>(() => {
     const bySymbol = new Map(indicators.map((ind) => [ind.symbol.toUpperCase(), ind]))
     const tickerBySymbol = new Map(tickers.map((t) => [t.symbol.toUpperCase(), t]))
+    const asOf = localTodayIso()
     return holdings.map((holding) => {
       const ind = bySymbol.get(holding.ticker.toUpperCase())
+      const target = ind ? holdingTargetPace(holding.lots, ind.datedCloses, yearlyTarget, asOf) : null
       return {
         holding,
         indicators: ind,
@@ -264,9 +298,11 @@ export const HoldingsTable = observer(function HoldingsTable({
         status: ind ? 'ready' : loading ? 'loading' : 'missing',
         conviction: convictions[holding.ticker.toUpperCase()]?.value ?? null,
         ticker: tickerBySymbol.get(holding.ticker.toUpperCase()),
+        pace: target?.pace ?? null,
+        paceReason: target?.reason ?? null,
       }
     })
-  }, [holdings, indicators, loading, convictions, vigor, tickers])
+  }, [holdings, indicators, loading, convictions, vigor, tickers, yearlyTarget])
 
   const filter = useRowFilters('holdings', rows, FILTER_FIELDS, filterText, CHOICE_FIELDS)
   const sort = useMultiSort<SortKey>([], SORT_PERSIST)
@@ -355,6 +391,13 @@ export const HoldingsTable = observer(function HoldingsTable({
           {fmtMoney(gain, currency)} <small>({fmtOptionalPct(h.unrealizedGainPct)})</small>
         </td>
         <td className={`${styles.num} ${signClass(h.xirr ?? 0)}`}>{fmtXirr(h.xirr)}</td>
+        <TargetPaceCell
+          pace={row.pace}
+          loading={row.status === 'loading'}
+          emptyTitle={paceTitle(row)}
+          className={styles.num}
+          emptyClassName={styles.muted}
+        />
         <ConvictionCell symbol={h.ticker} className={styles.num} />
         <VigorCell
           vigor={row.vigor}
@@ -399,8 +442,8 @@ export const HoldingsTable = observer(function HoldingsTable({
           {fmtMoney(gain, currency)} <small>({fmtOptionalPct(lot.unrealizedGainPct)})</small>
         </td>
         <td className={`${styles.num} ${signClass(lot.xirr ?? 0)}`}>{fmtXirr(lot.xirr)}</td>
-        {/* The Conviction, Vigor, the radar measures and the Baskets column are the Holding's. */}
-        <td colSpan={MEASURE_COLUMNS.length + 3} />
+        {/* Target Pace, the Conviction, Vigor, the radar measures and the Baskets column are the Holding's. */}
+        <td colSpan={MEASURE_COLUMNS.length + 4} />
       </tr>
     )
   }
@@ -427,8 +470,8 @@ export const HoldingsTable = observer(function HoldingsTable({
         <td className={`${styles.num} ${signClass(gain)}`}>
           {fmtMoney(gain, currency)} <small>({fmtOptionalPct(group.unrealizedGainPct)})</small>
         </td>
-        {/* XIRR, Conviction, Vigor, the measures and the Baskets column stay blank. */}
-        <td colSpan={MEASURE_COLUMNS.length + 4} />
+        {/* XIRR, Target Pace, Conviction, Vigor, the measures and the Baskets column stay blank. */}
+        <td colSpan={MEASURE_COLUMNS.length + 5} />
       </tr>
     )
   }
@@ -476,6 +519,7 @@ export const HoldingsTable = observer(function HoldingsTable({
               'xirr',
               'Annualised return of the Buys, Sells and today\'s value (a Lot: of its cost to today\'s value); — under 30 days old',
             )}
+            {th(TARGET_PACE_LABEL, TARGET_PACE_KEY, TARGET_PACE_TITLE)}
             {th(CONVICTION_LABEL, 'conviction', CONVICTION_TITLE)}
             <VigorHeader sort={sort} className={styles.num} />
             <MeasureHeaders sort={sort} className={styles.num} />

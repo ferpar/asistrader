@@ -1,10 +1,14 @@
 import type { BasketChanges, IBasketRepository } from './IBasketRepository'
-import type { Basket, BasketMember, BasketStyle } from './types'
+import type { Basket, BasketImportOutcome, BasketImportPreview, BasketMember, BasketStyle } from './types'
 import type { LevelPoint } from '../shared/rebase'
 import type {
   BasketCopyRequest,
   BasketCreateRequest,
   BasketDTO,
+  BasketImportCreateRequest,
+  BasketImportPreviewResponse,
+  BasketImportRequest,
+  BasketImportResponse,
   BasketListResponse,
   BasketMemberAddRequest,
   BasketMembersResponse,
@@ -13,7 +17,14 @@ import type {
   BulkBasketIndexResponse,
 } from '../../types/basket'
 import type { CloseSeriesDTO } from '../../types/radar'
-import { mapBasket, mapBasketIndex, mapBasketMember, mapBasketStyle } from './mappers'
+import {
+  mapBasket,
+  mapBasketIndex,
+  mapBasketMember,
+  mapBasketStyle,
+  mapImportOutcome,
+  mapImportPreview,
+} from './mappers'
 import { buildHeaders, failure } from '../shared/httpHelpers'
 import { fetchWithTimeout, MARKET_DATA_TIMEOUT_MS } from '../../api/http'
 
@@ -152,5 +163,36 @@ export class HttpBasketRepository implements IBasketRepository {
 
   removeMember(id: number, symbol: string): Promise<void> {
     return this.remove(`/${id}/members/${encodeURIComponent(symbol)}`, `Failed to remove ${symbol}`)
+  }
+
+  private async post<T>(path: string, body: unknown, fallback: string): Promise<T> {
+    // No timeout, as for adding one member: a long list asks the market about
+    // each new entry, and an import loads the new tickers' history.
+    const response = await fetch(`${this.baseUrl}/api/baskets${path}`, {
+      method: 'POST',
+      headers: buildHeaders(this.getToken, true),
+      body: JSON.stringify(body),
+    })
+    if (!response.ok) throw await failure(response, fallback)
+    return response.json()
+  }
+
+  async previewImport(text: string, basketId?: number): Promise<BasketImportPreview> {
+    const body: BasketImportRequest = { text }
+    const path = basketId === undefined ? '/import/preview' : `/${basketId}/import/preview`
+    const dto = await this.post<BasketImportPreviewResponse>(path, body, 'Failed to preview the import')
+    return mapImportPreview(dto)
+  }
+
+  async importInto(id: number, text: string): Promise<BasketImportOutcome> {
+    const body: BasketImportRequest = { text }
+    const dto = await this.post<BasketImportResponse>(`/${id}/import`, body, 'Failed to import')
+    return mapImportOutcome(dto)
+  }
+
+  async importAsNewBasket(name: string, description: string | null, text: string): Promise<BasketImportOutcome> {
+    const body: BasketImportCreateRequest = { name, description, text }
+    const dto = await this.post<BasketImportResponse>('/import', body, 'Failed to import')
+    return mapImportOutcome(dto)
   }
 }

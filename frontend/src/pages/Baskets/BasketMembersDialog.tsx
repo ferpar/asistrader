@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react'
 import { observer } from '@legendapp/state/react'
 import { useBasketStore, useTickerStore } from '../../container/ContainerContext'
 import { BasketDialog } from './BasketDialog'
+import { BasketImportDialog } from './BasketImportDialog'
 import styles from './BasketDialog.module.css'
 
 interface BasketMembersDialogProps {
@@ -12,7 +13,8 @@ interface BasketMembersDialogProps {
 /**
  * Add and remove a Personal Basket's members by symbol. Any Yahoo symbol can
  * be typed: one AsisTrader doesn't know yet is created and its history loaded
- * by the backend, which says why when Yahoo has no data for it.
+ * by the backend, which says why when Yahoo has no data for it. "Import a
+ * list…" adds many at once (`BasketImportDialog`) and comes back here.
  */
 export const BasketMembersDialog = observer(function BasketMembersDialog({ basketId, onClose }: BasketMembersDialogProps) {
   const basketStore = useBasketStore()
@@ -24,8 +26,25 @@ export const BasketMembersDialog = observer(function BasketMembersDialog({ baske
   const [symbol, setSymbol] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const [importing, setImporting] = useState(false)
 
   if (!basket) return null
+
+  if (importing) {
+    return (
+      <BasketImportDialog
+        into={basket.name}
+        onClose={() => setImporting(false)}
+        onPreview={(text) => basketStore.previewImport(text, basket.id)}
+        onImport={(text) => basketStore.importInto(basket.id, text)}
+        onImported={() => {
+          // New instruments may have been created: let the rest of the app see them.
+          tickerStore.loadTickers()
+          setImporting(false)
+        }}
+      />
+    )
+  }
 
   const handleAdd = async (e: FormEvent) => {
     e.preventDefault()
@@ -76,6 +95,11 @@ export const BasketMembersDialog = observer(function BasketMembersDialog({ baske
           {busy ? 'Adding…' : 'Add'}
         </button>
       </form>
+      <p className={styles.hint}>
+        <button type="button" onClick={() => setImporting(true)}>
+          Import a list…
+        </button>
+      </p>
       {busy && <p className={styles.hint}>A new symbol is checked on Yahoo and its history loaded; this can take a moment.</p>}
       {error && <p className={styles.error}>{error}</p>}
       {basket.members.length === 0 ? (

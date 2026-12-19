@@ -64,6 +64,42 @@ export type RankingRow =
       vigor?: Vigor
     }
 
+/**
+ * One entry of a Basket import, as the backend resolved it. `ok` will be
+ * added; `duplicate` is skipped (already a member, or listed earlier);
+ * `unknown` and `ambiguous` refuse the whole import. `symbol`, `name` and
+ * `market` describe the listing it resolved to; `isNew` marks an instrument
+ * AsisTrader doesn't store yet (created with its history on import);
+ * `candidates` are an ambiguous entry's listings.
+ */
+export interface BasketImportEntry {
+  input: string
+  status: 'ok' | 'duplicate' | 'unknown' | 'ambiguous'
+  symbol: string | null
+  name: string | null
+  market: string | null
+  isNew: boolean
+  candidates: string[]
+  reason: string | null
+}
+
+/** What an import would do; it can go ahead when `blocked` is 0. */
+export interface BasketImportPreview {
+  entries: BasketImportEntry[]
+  toAdd: number
+  skipped: number
+  blocked: number
+}
+
+/** What an import did: `basket` is null when an unresolved entry refused it (nothing written). */
+export interface BasketImportOutcome {
+  entries: BasketImportEntry[]
+  added: number
+  skipped: number
+  blocked: number
+  basket: Basket | null
+}
+
 /** A Basket member, with the user's Portfolios whose current Holdings include it. */
 export interface BasketMember {
   symbol: string

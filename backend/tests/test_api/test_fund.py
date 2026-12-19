@@ -227,6 +227,45 @@ def test_update_detection_margin_rejects_out_of_range(
     assert response.status_code == 422
 
 
+def test_get_settings_default_yearly_target(
+    client: TestClient, auth_headers: dict[str, str], sample_user: User
+) -> None:
+    """Settings expose the Yearly Target, defaulting to 30%."""
+    response = client.get("/api/fund/settings", headers=auth_headers)
+    assert response.status_code == 200
+    assert response.json()["yearly_target"] == 0.3
+
+
+def test_update_yearly_target(
+    client: TestClient, auth_headers: dict[str, str], sample_user: User
+) -> None:
+    """PATCH yearly_target updates and persists, leaving the other settings."""
+    response = client.patch(
+        "/api/fund/settings",
+        json={"yearly_target": 0.15},
+        headers=auth_headers,
+    )
+    assert response.status_code == 200
+    assert response.json()["yearly_target"] == 0.15
+    assert response.json()["home_market"] == "ES"
+
+    response = client.get("/api/fund/settings", headers=auth_headers)
+    assert response.json()["yearly_target"] == 0.15
+
+
+def test_update_yearly_target_rejects_out_of_range(
+    client: TestClient, auth_headers: dict[str, str], sample_user: User
+) -> None:
+    """A Yearly Target must be above 0 and at most 1000%."""
+    for value in (0, -0.1, 10.5):
+        response = client.patch(
+            "/api/fund/settings",
+            json={"yearly_target": value},
+            headers=auth_headers,
+        )
+        assert response.status_code == 422
+
+
 def test_deposit_in_eur(
     client: TestClient, auth_headers: dict[str, str], sample_user: User
 ) -> None:

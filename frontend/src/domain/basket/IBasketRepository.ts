@@ -1,4 +1,4 @@
-import type { Basket, BasketMember, BasketStyle, BasketStyleKey } from './types'
+import type { Basket, BasketImportOutcome, BasketImportPreview, BasketMember, BasketStyle, BasketStyleKey } from './types'
 import type { LevelPoint } from '../shared/rebase'
 
 /** Changes to a Personal Basket: omitted fields stay; a null `style` clears it. */
@@ -34,4 +34,14 @@ export interface IBasketRepository {
   /** Add a member by symbol; an unknown symbol is created and its history loaded. */
   addMember(id: number, symbol: string): Promise<Basket>
   removeMember(id: number, symbol: string): Promise<void>
+  /**
+   * Resolve an import's text (Yahoo symbols or TradingView Codes) against a
+   * Personal Basket's members, or for a new Basket when `basketId` is
+   * omitted. Writes nothing.
+   */
+  previewImport(text: string, basketId?: number): Promise<BasketImportPreview>
+  /** Import the text into a Personal Basket, all or nothing; its members are skipped. */
+  importInto(id: number, text: string): Promise<BasketImportOutcome>
+  /** Create a Personal Basket holding the text's instruments, all or nothing. */
+  importAsNewBasket(name: string, description: string | null, text: string): Promise<BasketImportOutcome>
 }

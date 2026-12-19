@@ -1,7 +1,7 @@
 import { observable } from '@legendapp/state'
 import type { BasketChanges, IBasketRepository } from './IBasketRepository'
 import type { BenchmarkOverlayStore } from '../benchmark/BenchmarkOverlayStore'
-import type { Basket, BasketStyle, RankingRow } from './types'
+import type { Basket, BasketImportOutcome, BasketImportPreview, BasketStyle, RankingRow } from './types'
 import type { IVigorRepository } from '../vigor/IVigorRepository'
 import type { Vigor } from '../vigor/types'
 import { buildIndexIndicators } from '../radar/indicatorBuild'
@@ -144,6 +144,25 @@ export class BasketStore {
     await this.basketRepo.removeMember(id, symbol)
     const basket = this.baskets$.peek().find((b) => b.id === id)
     if (basket) this.replace({ ...basket, members: basket.members.filter((m) => m !== symbol) })
+  }
+
+  /** What importing the text would do, into Basket `basketId` or a new one. Writes nothing. */
+  previewImport(text: string, basketId?: number): Promise<BasketImportPreview> {
+    return this.basketRepo.previewImport(text, basketId)
+  }
+
+  /** Import the text into a Personal Basket, all or nothing. */
+  async importInto(id: number, text: string): Promise<BasketImportOutcome> {
+    const outcome = await this.basketRepo.importInto(id, text)
+    if (outcome.basket) this.replace(outcome.basket)
+    return outcome
+  }
+
+  /** Create a Personal Basket from the text's instruments, all or nothing. */
+  async importAsNewBasket(name: string, description: string | null, text: string): Promise<BasketImportOutcome> {
+    const outcome = await this.basketRepo.importAsNewBasket(name, description, text)
+    if (outcome.basket) this.baskets$.set([...this.baskets$.peek(), outcome.basket])
+    return outcome
   }
 
   /**

@@ -209,6 +209,7 @@ describe('the ⓘ and the search in the tables', () => {
           holdings={[holding('SAN.MC', 'Banco Santander'), holding('ITX.MC', 'Inditex'), holding('NEW', 'Newly listed')]}
           assetClasses={[GROUP]}
           currency="EUR"
+          yearlyTarget={0.3}
           onOverride={async () => {}}
         />
       </ContainerProvider>,
