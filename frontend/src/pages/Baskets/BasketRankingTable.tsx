@@ -14,7 +14,7 @@ import { isMeasureKey, MEASURE_LABELS, measureValue, type MeasureKey } from '../
 import { useTopN } from '../../hooks/useTopN'
 import { FilterBar } from '../../components/table/FilterBar'
 import { measureFields, type ChoiceField } from '../../components/table/rowFilters'
-import { useRowFilters } from '../../components/table/useRowFilters'
+import { useRowFilters, type RowFilterState } from '../../components/table/useRowFilters'
 import { BasketInfo, InstrumentInfo } from '../../components/InstrumentInfo'
 import styles from './Baskets.module.css'
 
@@ -123,8 +123,21 @@ function MarketCell({ markets }: { markets: Markets }) {
   }
 }
 
+/** The Basket ranking's filters and the rows they keep. */
+export type BasketRankingFilters = RowFilterState<RankingRow>
+
+/**
+ * The Basket ranking's filters (saved as the `basketRanking` table's), held
+ * by the page so one filter bar narrows both the table and the BCR chart.
+ */
+export function useBasketRankingFilters(rows: readonly RankingRow[]): BasketRankingFilters {
+  return useRowFilters('basketRanking', rows, FILTER_FIELDS, filterText, CHOICE_FIELDS)
+}
+
 interface BasketRankingTableProps {
   rows: RankingRow[]
+  /** The filters, from `useBasketRankingFilters` over the same rows. */
+  filter: BasketRankingFilters
   onOpen: (id: number) => void
   /** Per-Basket actions (copy, rename…) in a trailing column; benchmarks get none. */
   renderActions?: (row: BasketRow) => ReactNode
@@ -143,13 +156,13 @@ const keepClick = (e: MouseEvent) => e.stopPropagation()
  * tells what a Basket or benchmark is (clicking it, or in its popover, never
  * opens the row). The filter bar narrows the rows (measure thresholds, Kind
  * and Market, a search on name, Market, or a benchmark's ISIN or TradingView
- * Code) before they are sorted and capped.
+ * Code) before they are sorted and capped; the page holds the filters, as
+ * the BCR chart follows them too.
  */
-export function BasketRankingTable({ rows, onOpen, renderActions }: BasketRankingTableProps) {
+export function BasketRankingTable({ rows, filter, onOpen, renderActions }: BasketRankingTableProps) {
   const sort = useMultiSort<RankingKey>([{ key: 'momentum', dir: 'desc' }], SORT_PERSIST)
   const getValue = useCallback(value, [])
   const docking = useTableDocking('basketRanking')
-  const filter = useRowFilters('basketRanking', rows, FILTER_FIELDS, filterText, CHOICE_FIELDS)
   const sorted = useSortedRows(filter.matching, sort.terms, getValue)
   const top = useTopN(sorted, RANKING_ROW_LIMIT)
   /** The Basket column stays in view while Dock columns is on. */

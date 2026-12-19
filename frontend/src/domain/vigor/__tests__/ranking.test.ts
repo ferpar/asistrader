@@ -1,17 +1,75 @@
 import { describe, expect, it } from 'vitest'
 import {
   DEFAULT_TOP,
+  competitionRanks,
   emphasisOf,
   layoutLabels,
   movingAverageRank,
   orderSeries,
   rankingView,
+  subsetHistory,
   toggleHighlight,
   todayRank,
   topN,
   windowStart,
 } from '../ranking'
 import { historyOf } from '../testing/fixtures'
+
+describe('competitionRanks', () => {
+  it('ranks the highest Vigor first', () => {
+    expect(competitionRanks([40, 90, 65])).toEqual([3, 1, 2])
+  })
+
+  it('gives equal scores the best rank and skips past them', () => {
+    expect(competitionRanks([80, 70, 70, 50])).toEqual([1, 2, 2, 4])
+    expect(competitionRanks([60, 60, 60])).toEqual([1, 1, 1])
+  })
+
+  it("leaves a series without Vigor unranked, and out of the others' ranks", () => {
+    expect(competitionRanks([null, 70, 80, null])).toEqual([null, 2, 1, null])
+    expect(competitionRanks([null, null])).toEqual([null, null])
+    expect(competitionRanks([])).toEqual([])
+  })
+})
+
+describe('subsetHistory', () => {
+  const DATES = ['2026-12-15', '2026-12-16', '2026-12-17']
+  const HISTORY = historyOf(DATES, [
+    { key: '1', name: 'Tech', rank: [1, 1, 1], vigor: [90, 90, 90] },
+    { key: '2', name: 'Banks', rank: [2, 3, 2], vigor: [80, 60, 75] },
+    { key: '3', name: 'Energy', rank: [3, 2, 2], vigor: [70, 70, 75] },
+    { key: '^GSPC', kind: 'benchmark', name: 'S&P 500', rank: [4, null, 4], vigor: [50, null, 50] },
+  ])
+
+  it('keeps only the given series, in history order, and re-ranks them 1…N each day', () => {
+    const sub = subsetHistory(HISTORY, new Set(['basket:3', 'basket:2']))
+    expect(sub.dates).toEqual(DATES)
+    expect(sub.series.map((s) => s.name)).toEqual(['Banks', 'Energy'])
+    expect(sub.series.map((s) => s.rank)).toEqual([
+      [1, 2, 1],
+      [2, 1, 1],
+    ])
+    expect(sub.series[0].vigor).toEqual([80, 60, 75])
+  })
+
+  it('shares the best rank on ties and leaves days without Vigor unranked', () => {
+    const sub = subsetHistory(HISTORY, new Set(['basket:2', 'basket:3', 'benchmark:^GSPC']))
+    expect(sub.series.map((s) => [s.name, s.rank])).toEqual([
+      ['Banks', [1, 2, 1]],
+      ['Energy', [2, 1, 1]],
+      ['S&P 500', [3, null, 3]],
+    ])
+  })
+
+  it('tells kinds apart: a Basket id never matches a Benchmark', () => {
+    expect(subsetHistory(HISTORY, new Set(['basket:^GSPC', 'benchmark:1'])).series).toEqual([])
+  })
+
+  it('reproduces the server ranks when every series is kept', () => {
+    const all = new Set(HISTORY.series.map((s) => `${s.kind}:${s.key}`))
+    expect(subsetHistory(HISTORY, all).series.map((s) => s.rank)).toEqual(HISTORY.series.map((s) => s.rank))
+  })
+})
 
 /** `n` consecutive calendar days ending on 2026-12-17. */
 function days(n: number): string[] {
