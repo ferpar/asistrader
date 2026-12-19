@@ -156,6 +156,7 @@ describe('Filter bar on the Basket ranking', () => {
 
     expect(JSON.parse(localStorage.getItem(rowFiltersStorageKey('basketRanking'))!)).toEqual({
       thresholds: [{ field: 'rsi', op: '<', value: 65 }],
+      choices: [],
       search: 'basket 1',
     })
     renderRanking()
@@ -188,6 +189,79 @@ describe('Filter bar on the Basket ranking', () => {
     expect(screen.getAllByRole('button', { name: /^Edit filter/ })).toHaveLength(1)
     expect(screen.getByRole('button', { name: 'Edit filter RSI > 69' })).toBeTruthy()
     expect(within(filterBar()).getByText('1 of 31')).toBeTruthy()
+  })
+})
+
+describe('"Is one of" filters on the Basket ranking', () => {
+  beforeEach(() => localStorage.clear())
+
+  const base = { memberCount: 2, indicators: measured('X', 0.1, 50), description: null }
+  const rows: RankingRow[] = [
+    { ...base, kind: 'curated', id: 1, name: 'Spain', markets: { known: [{ code: 'ES', members: 2 }], unknown: 0 } },
+    {
+      ...base,
+      kind: 'curated',
+      id: 2,
+      name: 'Power',
+      markets: { known: [{ code: 'US', members: 1 }, { code: 'ES', members: 1 }], unknown: 0 },
+    },
+    { ...base, kind: 'personal', id: 3, name: 'Mine', markets: { known: [{ code: 'US', members: 1 }], unknown: 1 } },
+    { ...base, kind: 'personal', id: 4, name: 'Unlisted', markets: { known: [], unknown: 2 } },
+  ]
+  const render4 = () => render(<BasketRankingTable rows={rows} onOpen={() => {}} />)
+
+  function pick(column: string, values: string[]) {
+    fireEvent.click(within(filterBar()).getByRole('button', { name: '+ Filter' }))
+    const editor = screen.getByRole('form', { name: 'Edit filter' })
+    fireEvent.change(within(editor).getByLabelText('Filter column'), {
+      target: { value: within(editor).getByRole('option', { name: column }).getAttribute('value') },
+    })
+    for (const v of values) fireEvent.click(within(editor).getByRole('checkbox', { name: new RegExp(v) }))
+    fireEvent.click(within(editor).getByRole('button', { name: 'Apply' }))
+  }
+
+  it('filters by Kind', () => {
+    render4()
+    pick('Kind', ['Personal'])
+    expect(screen.getByRole('button', { name: 'Edit filter Kind: Personal' })).toBeTruthy()
+    expect(bodyNames().sort()).toEqual(['Mine', 'Unlisted'])
+  })
+
+  it('keeps a Basket only when every known Market is selected', () => {
+    render4()
+    pick('Market', ['Spain'])
+    expect(bodyNames()).toEqual(['Spain'])
+    expect(within(filterBar()).getByText('1 of 4')).toBeTruthy()
+
+    fireEvent.click(screen.getByRole('button', { name: /^Edit filter Market/ }))
+    const editor = screen.getByRole('form', { name: 'Edit filter' })
+    fireEvent.click(within(editor).getByRole('checkbox', { name: /United States/ }))
+    fireEvent.click(within(editor).getByRole('button', { name: 'Apply' }))
+    // Mine's unknown member is left out; Unlisted has no known Market
+    expect(bodyNames().sort()).toEqual(['Mine', 'Power', 'Spain'])
+  })
+
+  it('offers only the Markets present, and needs one picked to apply', () => {
+    render4()
+    fireEvent.click(within(filterBar()).getByRole('button', { name: '+ Filter' }))
+    const editor = screen.getByRole('form', { name: 'Edit filter' })
+    fireEvent.change(within(editor).getByLabelText('Filter column'), { target: { value: 'market' } })
+    expect(within(editor).getAllByRole('checkbox').map((c) => c.parentElement!.textContent)).toEqual([
+      'Spain',
+      'United States',
+    ])
+    expect((within(editor).getByRole('button', { name: 'Apply' }) as HTMLButtonElement).disabled).toBe(true)
+  })
+
+  it('keeps "is one of" filters across a reload', () => {
+    const { unmount } = render4()
+    pick('Kind', ['Curated'])
+    unmount()
+    expect(JSON.parse(localStorage.getItem(rowFiltersStorageKey('basketRanking'))!).choices).toEqual([
+      { field: 'kind', values: ['curated'] },
+    ])
+    render4()
+    expect(bodyNames().sort()).toEqual(['Power', 'Spain'])
   })
 })
 

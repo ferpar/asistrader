@@ -13,7 +13,7 @@ import { VIGOR_KEY, VIGOR_LABEL, vigorField, vigorScore } from '../../components
 import { isMeasureKey, MEASURE_LABELS, measureValue, type MeasureKey } from '../../components/table/measureColumns'
 import { useTopN } from '../../hooks/useTopN'
 import { FilterBar } from '../../components/table/FilterBar'
-import { measureFields } from '../../components/table/rowFilters'
+import { measureFields, type ChoiceField } from '../../components/table/rowFilters'
 import { useRowFilters } from '../../components/table/useRowFilters'
 import { BasketInfo, InstrumentInfo } from '../../components/InstrumentInfo'
 import styles from './Baskets.module.css'
@@ -55,11 +55,31 @@ function value(row: RankingRow, key: RankingKey): string | number | null {
 type BasketRow = Extract<RankingRow, { kind: BasketKind }>
 
 /**
- * Filterable on Vigor and the shared measures; the search reads the name (and
- * a benchmark's symbol, ISIN and TradingView Code) and the Market, by code or
- * country name.
+ * Filterable on Vigor and the shared measures, and with "is one of" on Kind
+ * and Market; the search reads the name (and a benchmark's symbol, ISIN and
+ * TradingView Code) and the Market, by code or country name.
  */
 const FILTER_FIELDS = [vigorField((row: RankingRow) => row.vigor), ...measureFields((row: RankingRow) => row.indicators)]
+
+/**
+ * A row matches a Market filter when every one of its known Markets is
+ * selected (`matchesChoice`): "Spain" keeps the Spanish Baskets, not mixed
+ * ones holding a Spanish name. A benchmark's Market is its own listing's.
+ */
+const CHOICE_FIELDS: ChoiceField<RankingRow>[] = [
+  {
+    key: 'kind',
+    label: 'Kind',
+    values: (row) => [row.kind],
+    labelOf: (kind) => KIND_LABEL[kind as RankingRow['kind']] ?? kind,
+  },
+  {
+    key: 'market',
+    label: 'Market',
+    values: (row) => row.markets.known.map((m) => m.code),
+    labelOf: countryName,
+  },
+]
 const filterText = (row: RankingRow) => [
   row.name,
   ...(row.kind === 'benchmark' ? [row.id, row.details.isin, row.details.tradingViewCode] : []),
@@ -121,15 +141,15 @@ const keepClick = (e: MouseEvent) => e.stopPropagation()
  * its detail view (its name stays a button for keyboard users); benchmark
  * rows don't react, as there is no benchmark detail view. The ⓘ after a name
  * tells what a Basket or benchmark is (clicking it, or in its popover, never
- * opens the row). The filter bar narrows the rows (measure thresholds, a
- * search on name, Market, or a benchmark's ISIN or TradingView Code) before
- * they are sorted and capped.
+ * opens the row). The filter bar narrows the rows (measure thresholds, Kind
+ * and Market, a search on name, Market, or a benchmark's ISIN or TradingView
+ * Code) before they are sorted and capped.
  */
 export function BasketRankingTable({ rows, onOpen, renderActions }: BasketRankingTableProps) {
   const sort = useMultiSort<RankingKey>([{ key: 'momentum', dir: 'desc' }], SORT_PERSIST)
   const getValue = useCallback(value, [])
   const docking = useTableDocking('basketRanking')
-  const filter = useRowFilters('basketRanking', rows, FILTER_FIELDS, filterText)
+  const filter = useRowFilters('basketRanking', rows, FILTER_FIELDS, filterText, CHOICE_FIELDS)
   const sorted = useSortedRows(filter.matching, sort.terms, getValue)
   const top = useTopN(sorted, RANKING_ROW_LIMIT)
   /** The Basket column stays in view while Dock columns is on. */

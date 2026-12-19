@@ -108,3 +108,21 @@
   color: var(--color-text-muted);
   white-space: nowrap;
 }
+
+.choices {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 2px 10px;
+  margin: 0;
+  padding: 0 4px;
+  border: none;
+  max-width: 36em;
+}
+
+.choice {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+  cursor: pointer;
+}
