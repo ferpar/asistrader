@@ -118,3 +118,60 @@
 .remove:hover {
   color: var(--color-error-dark);
 }
+
+.wide {
+  max-width: min(44rem, 92dvw);
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-bottom: 10px;
+  font-size: 0.8125rem;
+  color: var(--color-text-muted);
+}
+
+.field textarea {
+  min-height: 6rem;
+  resize: vertical;
+  font-family: inherit;
+}
+
+.preview {
+  width: 100%;
+  margin-top: 12px;
+  border-collapse: collapse;
+  font-size: 0.8125rem;
+}
+
+.preview th,
+.preview td {
+  text-align: left;
+  padding: 4px 6px;
+  border-bottom: 1px solid var(--color-border);
+  vertical-align: top;
+}
+
+.preview th {
+  background-color: var(--color-table-header);
+  font-weight: 600;
+}
+
+.ok {
+  color: var(--color-success-dark);
+}
+
+.skip {
+  color: var(--color-text-muted);
+}
+
+.blocked {
+  color: var(--color-error-dark);
+  font-weight: 600;
+}
+
+.summary {
+  margin: 12px 0 0;
+  font-size: 0.875rem;
+}
