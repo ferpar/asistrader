@@ -40,6 +40,19 @@ def window_start(as_of: date) -> date:
     return as_of - timedelta(days=VIGOR_WINDOW_DAYS)
 
 
+def basket_index_start(as_of: date) -> date:
+    """Where a Basket Index scored on `as_of` is read from: the window start
+    of the first day of `as_of`'s year, so every day of a year scores its
+    Basket Indexes from the same read (ADR 0006).
+
+    A Basket Index is chained from just before the day it's read from (see
+    `basket_service.indexes_of`). Read from another start, its levels differ
+    by a constant factor, which Vigor ignores but floating point doesn't: one
+    start per year lets the history compute a year of days from one read and
+    still store exactly the live Vigor of each day."""
+    return window_start(date(as_of.year, 1, 1))
+
+
 def series_vigor(points: Sequence[tuple[date, float]], as_of: date | None = None) -> SeriesVigor:
     """Vigor of a dated series (oldest first) on `as_of`, from its points in
     the window ending that day. Indicators are scale-free, so a series need
@@ -73,10 +86,12 @@ def instrument_vigor(
 
 def basket_vigor(db: Session, user_id: int, as_of: date | None = None) -> dict[int, SeriesVigor]:
     """Every visible Basket's Vigor on `as_of`, keyed by Basket id, on its
-    Basket Index (built from the members' adjusted closes)."""
-    indexes = basket_service.get_visible_basket_indexes(db, user_id)
+    Basket Index (built from the members' adjusted closes, read from
+    `basket_index_start`)."""
+    day = as_of or date.today()
+    indexes = basket_service.get_visible_basket_indexes(db, user_id, basket_index_start(day))
     return {
-        basket_id: series_vigor(list(zip(dates, levels)), as_of)
+        basket_id: series_vigor(list(zip(dates, levels)), day)
         for basket_id, (dates, levels) in indexes.items()
     }
 

@@ -169,7 +169,7 @@ def test_adding_a_basket_member_tracks_it_and_shows_its_history_straight_away(
 
     assert response.status_code == 201
     assert tracked_market.calls == [(("RHM.DE",), (), date.today() - timedelta(days=RADAR_DAYS))]
-    index = client.get(f"/api/baskets/{basket['id']}/index").json()
+    index = client.get(f"/api/baskets/{basket['id']}/index", params={"start_date": days[0].isoformat()}).json()
     assert index["dates"] == [d.isoformat() for d in days]
     assert index["close"][-1] == pytest.approx(110.0)
 
