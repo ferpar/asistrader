@@ -8,10 +8,13 @@ file — so it is safe to run on every container start:
 
     python -m asistrader.db.seed_baskets
 
-Curated Baskets whose slug has left the file are kept untouched (removing one
-is a deliberate, manual act). Unknown member symbols get a bare `tickers` row
-without any network call; their metadata and history arrive with the next
-market-data sync (every DB ticker is in the radar universe).
+The file is authoritative: a Curated Basket whose slug has left it is deleted,
+together with its Vigor history (ADR 0006). Personal Baskets — including
+earlier copies of Curated ones — are never touched.
+
+Unknown member symbols get a bare `tickers` row without any network call;
+their metadata and history arrive with the next market-data sync (every DB
+ticker is in the radar universe).
 
 Honors DATABASE_URL.
 """
@@ -27,6 +30,7 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import Session, sessionmaker
 
 from asistrader.models.db import Base, Basket, BasketKind, BasketMember, Ticker
+from asistrader.services.vigor import history
 
 SEED_FILE = Path(__file__).parent / "curated_baskets.json"
 
@@ -44,6 +48,7 @@ def load_curated_baskets(path: Path = SEED_FILE) -> list[dict]:
 class SeedResult(NamedTuple):
     created: int  # Curated Baskets inserted because no row had that slug
     updated: int  # existing ones whose name, description or members changed
+    deleted: int  # Curated Baskets whose slug left the file
 
 
 def _ensure_tickers(session: Session, symbols: set[str]) -> None:
@@ -52,7 +57,8 @@ def _ensure_tickers(session: Session, symbols: set[str]) -> None:
 
 
 def seed_baskets(session: Session, specs: list[dict] | None = None) -> SeedResult:
-    """Create missing Curated Baskets and reconcile existing ones by slug."""
+    """Create missing Curated Baskets, reconcile existing ones by slug and
+    delete the ones whose slug is not in `specs`, with their Vigor history."""
     if specs is None:
         specs = load_curated_baskets()
     _ensure_tickers(session, {s for spec in specs for s in spec["members"]})
@@ -91,9 +97,23 @@ def seed_baskets(session: Session, specs: list[dict] | None = None) -> SeedResul
             changed = True
         updated += changed
 
-    if created or updated:
+    deleted = _delete_removed(session, {spec["slug"] for spec in specs})
+
+    if created or updated or deleted:
         session.commit()
-    return SeedResult(created, updated)
+    return SeedResult(created, updated, deleted)
+
+
+def _delete_removed(session: Session, slugs: set[str]) -> int:
+    gone = (
+        session.query(Basket)
+        .filter(Basket.kind == BasketKind.CURATED.value, Basket.slug.notin_(slugs))
+        .all()
+    )
+    history.forget(session, [history.basket(b.id) for b in gone])
+    for b in gone:
+        session.delete(b)
+    return len(gone)
 
 
 def main() -> None:
@@ -105,7 +125,7 @@ def main() -> None:
         total = len(load_curated_baskets())
         print(
             f"Curated Basket seed: {result.created} created, {result.updated} updated, "
-            f"{total - result.created - result.updated} unchanged."
+            f"{total - result.created - result.updated} unchanged, {result.deleted} deleted."
         )
     finally:
         session.close()

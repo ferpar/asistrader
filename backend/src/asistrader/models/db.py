@@ -810,7 +810,8 @@ class Basket(Base):
     """A named group of instruments measured as one unit (see GLOSSARY.md).
 
     Curated Baskets have no owner and a stable `slug` the seed file reconciles
-    by (db/seed_baskets.py); Personal Baskets belong to `owner_user_id`.
+    by (db/seed_baskets.py; one whose slug leaves the file is deleted);
+    Personal Baskets belong to `owner_user_id`.
     `kind` is a plain string holding a BasketKind value.
     """
 
