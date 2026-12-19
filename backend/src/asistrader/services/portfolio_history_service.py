@@ -31,6 +31,14 @@ the Baskets and benchmarks it is compared with.
 Each row also carries the day's Cash, as the replay leaves it at the close,
 Total Value (Portfolio Value + Cash) and the Implicit Funding accumulated so
 far, so it can be shown apart from real Deposits.
+
+Each row has the day's Simple TIR and XIRR, computed as the summary's KPIs
+would be on that day: XIRR over the Buys and Sells up to that day with that
+day's Portfolio Value as terminal inflow. Annualising a few days blows up, so
+XIRR is None until the first Buy is `XIRR_MIN_DAYS` old (the Holdings' rule).
+A day's XIRR is close to the previous day's, so each solve starts from it
+(`irr_service._xirr`'s `guess`): a few Newton steps per day instead of a full
+bisection, which keeps years of rows over hundreds of Transactions fast.
 """
 
 from dataclasses import dataclass, field
@@ -42,11 +50,14 @@ from sqlalchemy.orm import Session
 from asistrader.models.db import Portfolio
 from asistrader.services.daily_series import business_days
 from asistrader.services.portfolio_computation_service import (
+    XIRR_MIN_DAYS,
     Ledger,
     Valuation,
     gain,
     instruments_of,
+    portfolio_xirr,
     replay,
+    simple_tir,
     weighted_days_open,
 )
 
@@ -68,6 +79,8 @@ class HistoryFigures:
     total_gain: list[float] = field(default_factory=list)
     weighted_days_open: list[float | None] = field(default_factory=list)
     performance_index: list[float] = field(default_factory=list)
+    simple_tir: list[float | None] = field(default_factory=list)
+    xirr: list[float | None] = field(default_factory=list)
 
 
 class _HistoryBuilder:
@@ -86,6 +99,8 @@ class _HistoryBuilder:
         self._index: float | None = None
         self._previous_value = 0.0
         self._flows_applied = 0
+        # The latest XIRR solved: the next day's starting guess.
+        self._last_xirr: float | None = None
 
     def _chain_index(self, day: date, value: float, ledger: Ledger) -> float:
         """The Performance Index at the close of `day`, given its Portfolio Value.
@@ -113,6 +128,17 @@ class _HistoryBuilder:
         if self.next_day is None:
             self.next_day = tx_date
         self.emit_until(min(tx_date - timedelta(days=1), self.end), ledger)
+
+    def _xirr(self, day: date, value: float, ledger: Ledger) -> float | None:
+        """The summary's XIRR as of `day`, warm-started from the last one
+        solved. None until the first Buy is `XIRR_MIN_DAYS` old."""
+        flows = ledger.cash_flows
+        if not flows or (day - flows[0][0]).days < XIRR_MIN_DAYS:
+            return None
+        xirr = portfolio_xirr(flows, day, value, guess=self._last_xirr)
+        if xirr is not None:
+            self._last_xirr = xirr
+        return xirr
 
     def emit_until(self, stop: date, ledger: Ledger) -> None:
         """Add a row for every business day from `next_day` to `stop`, all
@@ -150,8 +176,11 @@ class _HistoryBuilder:
             self.history.unrealized_gain_pct.append(g.unrealized_pct)
             self.history.realized_gain.append(realized)
             self.history.total_gain.append(g.total)
-            self.history.weighted_days_open.append(weighted_days_open(lots, day))
+            wdo = weighted_days_open(lots, day)
+            self.history.weighted_days_open.append(wdo)
             self.history.performance_index.append(index)
+            self.history.simple_tir.append(simple_tir(g.unrealized_pct, wdo))
+            self.history.xirr.append(self._xirr(day, value, ledger))
         self.next_day = stop + timedelta(days=1)
 
 
