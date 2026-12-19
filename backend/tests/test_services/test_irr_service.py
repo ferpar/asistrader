@@ -65,6 +65,30 @@ def test_xirr_none_without_sign_change():
     assert _xirr([(d0, -100.0), (d0 + timedelta(days=10), -50.0)]) is None
 
 
+def _flows() -> list[tuple[date, float]]:
+    d0 = date(2024, 1, 2)
+    return [
+        (d0, -1000.0),
+        (d0 + timedelta(days=60), -500.0),
+        (d0 + timedelta(days=200), 700.0),
+        (d0 + timedelta(days=420), 1150.0),
+    ]
+
+
+@pytest.mark.parametrize("guess", [-0.99, -0.5, 0.0, 0.2, 3.0, 1e6])
+def test_xirr_with_a_guess_lands_on_the_bisections_rate(guess):
+    # Newton from any starting point, or the bisection it falls back to.
+    assert _xirr(_flows(), guess) == pytest.approx(_xirr(_flows()), abs=1e-9)
+
+
+def test_xirr_with_a_guess_is_still_none_without_a_root_in_the_bracket():
+    d0 = date(2025, 1, 1)
+    flows = [(d0, -100.0), (d0 + timedelta(days=10), -50.0)]
+    assert _xirr(flows, 0.1) is None
+    # A wiped-out position: no rate above −99.99% zeroes it.
+    assert _xirr([(d0, -100.0), (d0 + timedelta(days=400), 1e-9)], 0.1) is None
+
+
 # ── Integration: the IRR-Examples.numbers worked example ──────────────────
 
 

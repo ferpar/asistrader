@@ -401,6 +401,60 @@ class BasketUpdateRequest(BaseModel):
     description: str | None = None
 
 
+class BasketImportRequest(BaseModel):
+    """Instruments to import into a Personal Basket, as text (a file's
+    contents or pasted): Yahoo symbols (`SAN.MC`) or TradingView Codes
+    (`BME:SAN`) separated by commas, semicolons, whitespace or newlines."""
+
+    text: str = Field(max_length=100_000)
+
+
+class BasketImportCreateRequest(BasketImportRequest):
+    """Create a Personal Basket from an import."""
+
+    name: BasketName
+    description: str | None = None
+
+
+class BasketImportEntrySchema(BaseModel):
+    """One entry of an import, as resolved. `ok` will be added, `duplicate`
+    is skipped (already a member, or listed earlier), `unknown` and
+    `ambiguous` refuse the import. `symbol`, `name` and `market` (ISO-2) are
+    the listing it resolved to; `new` marks an instrument created with its
+    history on import; `candidates` are an ambiguous entry's listings."""
+
+    input: str
+    status: Literal["ok", "duplicate", "unknown", "ambiguous"]
+    symbol: str | None = None
+    name: str | None = None
+    market: str | None = None
+    new: bool = False
+    candidates: list[str] = []
+    reason: str | None = None
+
+
+class BasketImportPreviewResponse(BaseModel):
+    """What an import would do; nothing is written. It can go ahead when
+    `blocked` (unknown or ambiguous entries) is 0."""
+
+    entries: list[BasketImportEntrySchema]
+    to_add: int
+    skipped: int
+    blocked: int
+
+
+class BasketImportResponse(BaseModel):
+    """What an import did. All or nothing: with any `blocked` entry nothing is
+    written and `basket` is null; otherwise `added` members joined `basket`
+    and `skipped` duplicates were left out."""
+
+    entries: list[BasketImportEntrySchema]
+    added: int
+    skipped: int
+    blocked: int
+    basket: BasketSchema | None = None
+
+
 class TickerSchema(BaseModel):
     """Schema for ticker data."""
 
@@ -1228,6 +1282,8 @@ class RiskSettingsRequest(BaseModel):
     detection_margin_pct: float | None = Field(default=None, gt=0, le=0.1)
     # ISO 3166-1 alpha-2 country code, case-insensitive ("es" → "ES").
     home_market: str | None = Field(default=None, pattern=r"^[A-Za-z]{2}$")
+    # Yearly Target as a fraction (0.3 = 30%): above 0, at most 1000%.
+    yearly_target: float | None = Field(default=None, gt=0, le=10.0)
 
 
 class RiskSettingsResponse(BaseModel):
@@ -1237,6 +1293,7 @@ class RiskSettingsResponse(BaseModel):
     base_currency: str
     detection_margin_pct: float
     home_market: str
+    yearly_target: float
 
 
 class RepairCurrenciesResponse(BaseModel):
@@ -1581,7 +1638,10 @@ class PortfolioHistorySchema(BaseModel):
     cost minus Sell proceeds; it carries flat when Value_{t−1} is 0. It
     measures the Holdings only: `cash` (at the close, ADR 0007) never enters
     it, and `total_value` is `portfolio_value` + `cash`. `implicit_funding`
-    is the Implicit Funding accumulated up to that day, apart from Deposits."""
+    is the Implicit Funding accumulated up to that day, apart from Deposits.
+    `simple_tir` and `xirr` are the summary's KPIs as they were on that day
+    (so the last row's equal the summary's on a business day); `xirr` is null
+    until the first Buy is 30 days old, and either is null when undefined."""
 
     currency: str
     dates: list[date]
@@ -1596,6 +1656,8 @@ class PortfolioHistorySchema(BaseModel):
     total_gain: list[float]
     weighted_days_open: list[float | None]
     performance_index: list[float]
+    simple_tir: list[float | None]
+    xirr: list[float | None]
 
     model_config = {"from_attributes": True}
 

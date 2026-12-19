@@ -53,6 +53,8 @@ export interface FundSettingsDTO {
   detection_margin_pct: number
   /** ISO-2 country whose listings count as Domestic Stock. */
   home_market: string
+  /** Yearly Target: the return expected within a year, as a fraction (0.3 = 30%). */
+  yearly_target: number
 }
 
 export interface FundSettingsRequest {
@@ -60,4 +62,5 @@ export interface FundSettingsRequest {
   base_currency?: string
   detection_margin_pct?: number
   home_market?: string
+  yearly_target?: number
 }

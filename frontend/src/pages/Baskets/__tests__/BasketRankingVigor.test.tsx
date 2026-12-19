@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { fireEvent, render, screen, within } from '@testing-library/react'
-import { BasketRankingTable } from '../BasketRankingTable'
+import { FilteredBasketRankingTable } from '../testing/FilteredBasketRankingTable'
 import { buildTickerIndicators } from '../../../domain/radar/indicatorBuild'
 import type { RankingRow } from '../../../domain/basket/types'
 import { vigorOf } from '../../../domain/vigor/testing/fixtures'
@@ -35,7 +35,7 @@ describe('Vigor on the Basket ranking', () => {
   beforeEach(() => localStorage.clear())
 
   it('shows every Basket and benchmark row its Vigor, — when not scored', () => {
-    render(<BasketRankingTable rows={ROWS} onOpen={() => {}} />)
+    render(<FilteredBasketRankingTable rows={ROWS} onOpen={() => {}} />)
     expect(vigorCell('Chips')).toBe('72')
     expect(vigorCell('Mine')).toBe('25')
     expect(vigorCell('S&P 500')).toBe('48')
@@ -43,13 +43,13 @@ describe('Vigor on the Basket ranking', () => {
   })
 
   it('shows a benchmark row its breakdown on hover', () => {
-    render(<BasketRankingTable rows={ROWS} onOpen={() => {}} />)
+    render(<FilteredBasketRankingTable rows={ROWS} onOpen={() => {}} />)
     fireEvent.mouseEnter(screen.getByLabelText('Vigor 48 of 100'))
     expect(within(screen.getByRole('tooltip')).getByText('Trend rates')).toBeTruthy()
   })
 
   it('sorts Baskets and benchmarks together by Vigor, unscored last', () => {
-    render(<BasketRankingTable rows={ROWS} onOpen={() => {}} />)
+    render(<FilteredBasketRankingTable rows={ROWS} onOpen={() => {}} />)
     const header = screen.getByRole('columnheader', { name: /^Vigor/ })
     fireEvent.click(header)
     expect(names()).toEqual(['Mine', 'S&P 500', 'Chips', 'New'])
@@ -58,7 +58,7 @@ describe('Vigor on the Basket ranking', () => {
   })
 
   it('filters on Vigor', () => {
-    render(<BasketRankingTable rows={ROWS} onOpen={() => {}} />)
+    render(<FilteredBasketRankingTable rows={ROWS} onOpen={() => {}} />)
     const bar = screen.getByRole('group', { name: 'Filters' })
     fireEvent.click(within(bar).getByRole('button', { name: '+ Filter' }))
     const editor = screen.getByRole('form', { name: 'Edit filter' })

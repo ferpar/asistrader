@@ -627,12 +627,16 @@ def simple_tir(unrealized_gain_pct: float | None, wdo: float | None) -> float | 
 
 
 def portfolio_xirr(
-    cash_flows: list[tuple[date, float]], as_of: date, portfolio_value: float
+    cash_flows: list[tuple[date, float]],
+    as_of: date,
+    portfolio_value: float,
+    guess: float | None = None,
 ) -> float | None:
     """XIRR of the cash flows up to `as_of`, with the Portfolio Value on that
-    day as terminal inflow. None when undefined (see `irr_service._xirr`)."""
+    day as terminal inflow. None when undefined (see `irr_service._xirr`).
+    `guess`, a rate near the answer, only makes the solve faster."""
     flows = [(d, cf) for d, cf in cash_flows if d <= as_of]
-    return _xirr([*flows, (as_of, portfolio_value)])
+    return _xirr([*flows, (as_of, portfolio_value)], guess)
 
 
 # Below this age (calendar days) an annualised return blows up: no XIRR.

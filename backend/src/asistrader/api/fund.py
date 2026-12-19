@@ -31,6 +31,7 @@ from asistrader.services.fund_service import (
     get_base_currency,
     get_detection_margin,
     get_home_market,
+    get_yearly_target,
     get_fund_events,
     get_risk_pct,
     rebuild_events_from_trades,
@@ -38,6 +39,7 @@ from asistrader.services.fund_service import (
     update_base_currency,
     update_detection_margin,
     update_home_market,
+    update_yearly_target,
     update_risk_pct,
     void_event,
 )
@@ -189,6 +191,7 @@ def get_settings(
         base_currency=get_base_currency(db, current_user.id),
         detection_margin_pct=get_detection_margin(db, current_user.id),
         home_market=get_home_market(db, current_user.id),
+        yearly_target=get_yearly_target(db, current_user.id),
     )
 
 
@@ -212,7 +215,7 @@ def update_settings(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> RiskSettingsResponse:
-    """Update risk, base currency, detection margin and/or Home Market settings."""
+    """Update risk, base currency, detection margin, Home Market and/or Yearly Target settings."""
     if request.risk_pct is not None:
         update_risk_pct(db, current_user.id, request.risk_pct)
     if request.base_currency is not None:
@@ -221,11 +224,14 @@ def update_settings(
         update_detection_margin(db, current_user.id, request.detection_margin_pct)
     if request.home_market is not None:
         update_home_market(db, current_user.id, request.home_market.upper())
+    if request.yearly_target is not None:
+        update_yearly_target(db, current_user.id, request.yearly_target)
     return RiskSettingsResponse(
         risk_pct=get_risk_pct(db, current_user.id),
         base_currency=get_base_currency(db, current_user.id),
         detection_margin_pct=get_detection_margin(db, current_user.id),
         home_market=get_home_market(db, current_user.id),
+        yearly_target=get_yearly_target(db, current_user.id),
     )
 
 

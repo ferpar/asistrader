@@ -6,7 +6,7 @@ import type { AppContainer } from '../../../container/types'
 import { emptyConvictionStore } from '../../../domain/conviction/testing/InMemoryConvictionRepository'
 import { buildTickerIndicators } from '../../../domain/radar/indicatorBuild'
 import { HoldingsTable } from '../../../pages/Portfolio/HoldingsTable'
-import { BasketRankingTable } from '../../../pages/Baskets/BasketRankingTable'
+import { FilteredBasketRankingTable } from '../../../pages/Baskets/testing/FilteredBasketRankingTable'
 import { BasketMembersTable } from '../../../pages/Baskets/BasketMembersTable'
 
 const container = {
@@ -25,7 +25,7 @@ const TABLES = [
     key: 'holdings',
     table: () => (
       <ContainerProvider container={container}>
-        <HoldingsTable holdings={[]} assetClasses={[]} currency="USD" onOverride={async () => {}} />
+        <HoldingsTable holdings={[]} assetClasses={[]} currency="USD" yearlyTarget={0.3} onOverride={async () => {}} />
       </ContainerProvider>
     ),
   },
@@ -34,7 +34,7 @@ const TABLES = [
     label: 'Basket ranking options',
     key: 'basketRanking',
     table: () => (
-      <BasketRankingTable
+      <FilteredBasketRankingTable
         rows={[
           {
             kind: 'curated',

@@ -186,14 +186,24 @@ def ensure_ticker_with_history(db: Session, symbol: str, since: date) -> Ticker:
     db.add(ticker)
     db.commit()
     db.refresh(ticker)
+    load_new_ticker_history(db, [symbol], since)
+    return ticker
+
+
+def load_new_ticker_history(db: Session, symbols: list[str], since: date) -> None:
+    """Track newly stored tickers from `since` through the Coverage port, in
+    one call, so their history shows straight away. A failed load is logged
+    and never raised: the tickers stay, and the regular syncs fill the gap
+    later."""
+    if not symbols:
+        return
     try:
-        report = market_data.coverage(db).track([symbol], [], since)
+        report = market_data.coverage(db).track(symbols, [], since)
     except Exception:
-        logger.exception("Failed to load history for new ticker %s", symbol)
+        logger.exception("Failed to load history for new tickers %s", ", ".join(symbols))
     else:
         for key, reason in report.errors.items():
-            logger.warning("Failed to load history for new ticker %s (%s): %s", symbol, key, reason)
-    return ticker
+            logger.warning("Failed to load history for new ticker %s: %s", key, reason)
 
 
 def create_ticker(db: Session, symbol: str) -> Ticker:

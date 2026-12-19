@@ -330,10 +330,28 @@ def _prune(db: Session, keep: set[SeriesRef]) -> int:
         if SeriesRef(s.kind, s.key) not in keep  # type: ignore[arg-type]
     ]
     if gone:
-        db.execute(delete(VigorSnapshot).where(VigorSnapshot.series_id.in_(gone)))
-        db.execute(delete(VigorSeries).where(VigorSeries.id.in_(gone)))
+        _delete_series(db, gone)
         db.commit()
     return len(gone)
+
+
+def forget(db: Session, refs: Iterable[SeriesRef]) -> int:
+    """Drop the stored history of `refs` (e.g. a Basket about to be deleted),
+    snapshots included, without committing; the number of series dropped."""
+    wanted = set(refs)
+    gone = [
+        s.id
+        for s in db.scalars(select(VigorSeries).where(VigorSeries.kind.in_({r.kind for r in wanted})))
+        if SeriesRef(s.kind, s.key) in wanted  # type: ignore[arg-type]
+    ]
+    if gone:
+        _delete_series(db, gone)
+    return len(gone)
+
+
+def _delete_series(db: Session, ids: list[int]) -> None:
+    db.execute(delete(VigorSnapshot).where(VigorSnapshot.series_id.in_(ids)))
+    db.execute(delete(VigorSeries).where(VigorSeries.id.in_(ids)))
 
 
 def _states(db: Session, refs: Sequence[SeriesRef]) -> dict[SeriesRef, VigorSeries]:

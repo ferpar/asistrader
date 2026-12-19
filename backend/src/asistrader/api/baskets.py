@@ -1,7 +1,7 @@
 """Basket API endpoints.
 
 Every endpoint is scoped to what the authenticated user can see. Writes
-(create, rename, delete, copy, add/remove member) only ever touch the user's
+(create, rename, delete, copy, add/remove member, import) only ever touch the user's
 own Personal Baskets: Curated Baskets answer 403 to any write, and another
 user's Personal Basket answers 404 so its existence never leaks.
 """
@@ -20,6 +20,11 @@ from asistrader.models.db import Basket, User
 from asistrader.models.schemas import (
     BasketCopyRequest,
     BasketCreateRequest,
+    BasketImportCreateRequest,
+    BasketImportEntrySchema,
+    BasketImportPreviewResponse,
+    BasketImportRequest,
+    BasketImportResponse,
     BasketListResponse,
     BasketMemberAddRequest,
     BasketMemberSchema,
@@ -30,7 +35,8 @@ from asistrader.models.schemas import (
     HoldingPortfolioSchema,
     CloseSeriesSchema,
 )
-from asistrader.services import basket_service, portfolio_service
+from asistrader.services import basket_import_service, basket_service, portfolio_service
+from asistrader.services.basket_import_service import ImportPlan, ImportResult, ImportTextError
 from asistrader.services.basket_service import (
     BasketMemberExistsError,
     BasketMemberNotFoundError,
@@ -60,7 +66,8 @@ def _write_errors() -> Iterator[None]:
     """Map Basket write failures to HTTP.
 
     Unseen Basket or member → 404, Curated → 403, name taken or already a
-    member → 409, symbol Yahoo doesn't know → 400.
+    member → 409, symbol Yahoo doesn't know or import text that can't be
+    read → 400.
     """
     try:
         yield
@@ -70,7 +77,7 @@ def _write_errors() -> Iterator[None]:
         raise HTTPException(status_code=403, detail=str(e))
     except (BasketMemberExistsError, BasketNameExistsError) as e:
         raise HTTPException(status_code=409, detail=str(e))
-    except TickerValidationError as e:
+    except (TickerValidationError, ImportTextError) as e:
         raise HTTPException(status_code=400, detail=str(e))
 
 
@@ -85,6 +92,39 @@ def _schema(basket: Basket) -> BasketSchema:
         member_markets={
             m.ticker: m.ticker_rel.listing_country if m.ticker_rel else None for m in basket.members
         },
+    )
+
+
+def _entries(plan: ImportPlan) -> list[BasketImportEntrySchema]:
+    return [
+        BasketImportEntrySchema(
+            input=e.input,
+            status=e.status.value,
+            symbol=e.symbol,
+            name=e.name,
+            market=e.market,
+            new=e.new,
+            candidates=list(e.candidates),
+            reason=e.reason,
+        )
+        for e in plan.entries
+    ]
+
+
+def _preview_response(plan: ImportPlan) -> BasketImportPreviewResponse:
+    return BasketImportPreviewResponse(
+        entries=_entries(plan), to_add=len(plan.to_add), skipped=plan.skipped, blocked=plan.blocked
+    )
+
+
+def _import_response(result: ImportResult) -> BasketImportResponse:
+    plan = result.plan
+    return BasketImportResponse(
+        entries=_entries(plan),
+        added=len(plan.to_add) if result.basket is not None else 0,
+        skipped=plan.skipped,
+        blocked=plan.blocked,
+        basket=_schema(result.basket) if result.basket is not None else None,
     )
 
 
@@ -110,6 +150,33 @@ def create_basket(
             db, current_user.id, request.name, request.description
         )
     return _schema(basket)
+
+
+@router.post("/import/preview", response_model=BasketImportPreviewResponse)
+def preview_new_basket_import(
+    request: BasketImportRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> BasketImportPreviewResponse:
+    """Resolve the text's entries for a new Basket; nothing is written."""
+    with _write_errors():
+        plan = basket_import_service.preview(db, current_user.id, request.text)
+    return _preview_response(plan)
+
+
+@router.post("/import", response_model=BasketImportResponse)
+def import_new_basket(
+    request: BasketImportCreateRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> BasketImportResponse:
+    """Create a Personal Basket from the text's instruments, all or nothing:
+    with any unknown or ambiguous entry no Basket is created (`basket` null)."""
+    with _write_errors():
+        result = basket_import_service.import_as_new_basket(
+            db, current_user.id, request.name, request.description, request.text
+        )
+    return _import_response(result)
 
 
 #: A Basket Index is always read from a start (its members' whole stored
@@ -240,6 +307,35 @@ def add_member(
     with _write_errors():
         basket = basket_service.add_member(db, current_user.id, basket_id, request.symbol)
     return _schema(basket)
+
+
+@router.post("/{basket_id}/import/preview", response_model=BasketImportPreviewResponse)
+def preview_basket_import(
+    basket_id: int,
+    request: BasketImportRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> BasketImportPreviewResponse:
+    """Resolve the text's entries against a Personal Basket's members;
+    nothing is written."""
+    with _write_errors():
+        plan = basket_import_service.preview(db, current_user.id, request.text, basket_id)
+    return _preview_response(plan)
+
+
+@router.post("/{basket_id}/import", response_model=BasketImportResponse)
+def import_into_basket(
+    basket_id: int,
+    request: BasketImportRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> BasketImportResponse:
+    """Add the text's instruments to a Personal Basket, all or nothing:
+    with any unknown or ambiguous entry nothing is added (`basket` null).
+    Members it already has are skipped."""
+    with _write_errors():
+        result = basket_import_service.import_into(db, current_user.id, basket_id, request.text)
+    return _import_response(result)
 
 
 @router.delete("/{basket_id}/members/{symbol}", status_code=204)

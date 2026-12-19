@@ -31,8 +31,8 @@ const stubFundRepo: IFundRepository = {
   async createWithdrawal() { throw new Error('nope') },
   async createManualEvent() { throw new Error('nope') },
   async voidEvent() { throw new Error('nope') },
-  async fetchSettings() { return { risk_pct: 0.02, base_currency: 'USD', detection_margin_pct: 0.005, home_market: 'ES' } },
-  async updateSettings() { return { risk_pct: 0.02, base_currency: 'USD', detection_margin_pct: 0.005, home_market: 'ES' } },
+  async fetchSettings() { return { risk_pct: 0.02, base_currency: 'USD', detection_margin_pct: 0.005, home_market: 'ES', yearly_target: 0.3 } },
+  async updateSettings() { return { risk_pct: 0.02, base_currency: 'USD', detection_margin_pct: 0.005, home_market: 'ES', yearly_target: 0.3 } },
 }
 
 const stubTradeRepo = {} as unknown as ITradeRepository

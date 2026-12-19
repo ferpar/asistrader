@@ -1,4 +1,4 @@
-import { beforeEach, describe, it, expect, vi } from 'vitest'
+import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest'
 import { fireEvent, render, screen, within } from '@testing-library/react'
 import { observable } from '@legendapp/state'
 import { HoldingsTable } from '../HoldingsTable'
@@ -98,6 +98,7 @@ function renderTable(
         holdings={holdings}
         assetClasses={assetClasses}
         currency="USD"
+        yearlyTarget={0.3}
         onOverride={vi.fn(async () => {})}
       />
     </ContainerProvider>,
@@ -398,6 +399,7 @@ describe('HoldingsTable filters', () => {
           holdings={[SPY, QQQ, AAPL]}
           assetClasses={[ETF_GROUP, STOCK_GROUP]}
           currency="USD"
+          yearlyTarget={0.3}
           onOverride={vi.fn(async () => {})}
         />
       </ContainerProvider>,
@@ -462,5 +464,227 @@ describe('HoldingsTable filters', () => {
     expect(tickers()).toEqual(['SPY', 'QQQ', 'AAPL'])
     expect(screen.getByText('· 2 Holdings')).toBeTruthy()
     expect(screen.getByText('· 1 Holding')).toBeTruthy()
+  })
+})
+
+describe('HoldingsTable Target Pace', () => {
+  beforeEach(() => {
+    localStorage.clear()
+    vi.useFakeTimers({ toFake: ['Date'] })
+    // 164 days before the deadline of Holdings opened on 2026-06-01.
+    vi.setSystemTime(new Date('2026-12-19T12:00:00'))
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  /** 201 daily closes ending the day before today at `last`, moving `step` a day. */
+  function closes(symbol: string, last: number, step: number): TickerIndicators {
+    const end = Date.UTC(2026, 11, 18)
+    const dated = Array.from({ length: 201 }, (_, i) => ({
+      date: new Date(end - (200 - i) * 86_400_000).toISOString().slice(0, 10),
+      close: last - (200 - i) * step,
+    }))
+    return buildTickerIndicators(symbol, dated, null)
+  }
+
+  // Each bought once at 100 on 2026-06-01: the target is 130 by 2027-06-01.
+  const opened = (ticker: string) => holding(ticker, [lot('2026-06-01', 1, 100, 100, 110)])
+  const HOLDINGS = ['SPY', 'QQQ', 'IWM', 'DIA', 'VTI'].map(opened)
+
+  function renderPaced(yearlyTarget = 0.3) {
+    const container = {
+      indicatorStore: {
+        indicators$: observable([
+          closes('SPY', 110, 1), // 20 days to 130: ahead
+          closes('QQQ', 110, 0.05), // 400 days: behind
+          closes('IWM', 110, -0.5), // moving away: receding
+          closes('DIA', 140, 0.5), // past 130: reached
+          // VTI not measured
+        ]),
+        loading$: observable(false),
+      },
+      routerStore: { navigate: vi.fn() },
+      convictionStore: emptyConvictionStore(),
+      vigorStore: { vigor$: observable({}), loading$: observable(false) },
+      tickerStore: { tickers$: observable([]) },
+    } as unknown as AppContainer
+    return render(
+      <ContainerProvider container={container}>
+        <HoldingsTable
+          holdings={HOLDINGS}
+          assetClasses={[ETF_GROUP]}
+          currency="USD"
+          yearlyTarget={yearlyTarget}
+          onOverride={vi.fn(async () => {})}
+        />
+      </ContainerProvider>,
+    )
+  }
+
+  const order = () => Array.from(document.querySelectorAll('tbody tr strong')).map((el) => el.textContent)
+  const paceOf = (ticker: string) => cellUnder(rowOf(ticker), 'Target Pace')
+
+  it('shows each Holding its Target Pace against the Yearly Target', () => {
+    renderPaced()
+
+    expect(paceOf('SPY')).toBe('ahead 144d')
+    expect(paceOf('QQQ')).toBe('behind 236d')
+    expect(paceOf('IWM')).toBe('receding')
+    expect(paceOf('DIA')).toBe('reached')
+    expect(paceOf('VTI')).toBe('—')
+    const spy = Array.from(rowOf('SPY').querySelectorAll('td')).find((td) => td.textContent === 'ahead 144d')!
+    expect(spy.title).toContain('Target 130 by 2027-06-01')
+    expect(spy.title).toContain('average cost 100 (2026-06-01)')
+  })
+
+  it('follows the Yearly Target it is given', () => {
+    renderPaced(0.5) // target 150: QQQ (+0.05/day, 800 days) further behind, DIA no longer reached
+    expect(paceOf('QQQ')).toBe('behind 636d')
+    expect(paceOf('DIA')).toBe('ahead 144d')
+  })
+
+  it('sorts by days ahead, reached on top and receding at the bottom, unmeasured last', () => {
+    renderPaced()
+    const header = Array.from(document.querySelectorAll('thead th')).find((th) =>
+      th.textContent?.startsWith('Target Pace'),
+    ) as HTMLElement
+
+    fireEvent.click(header)
+    expect(order()).toEqual(['IWM', 'QQQ', 'SPY', 'DIA', 'VTI'])
+    fireEvent.click(header)
+    expect(order()).toEqual(['DIA', 'SPY', 'QQQ', 'IWM', 'VTI'])
+  })
+
+  it('filters "is one of" on the state', () => {
+    renderPaced()
+    fireEvent.click(within(screen.getByRole('group', { name: 'Filters' })).getByRole('button', { name: '+ Filter' }))
+    const editor = screen.getByRole('form', { name: 'Edit filter' })
+    fireEvent.change(within(editor).getByLabelText('Filter column'), {
+      target: { value: within(editor).getByRole('option', { name: 'Target Pace' }).getAttribute('value') },
+    })
+    for (const state of ['Ahead', 'Reached']) {
+      fireEvent.click(within(editor).getByRole('checkbox', { name: new RegExp(state) }))
+    }
+    fireEvent.click(within(editor).getByRole('button', { name: 'Apply' }))
+
+    expect(screen.getByRole('button', { name: 'Edit filter Target Pace: Ahead, Reached' })).toBeTruthy()
+    expect(order()).toEqual(['SPY', 'DIA'])
+  })
+})
+
+
+describe('HoldingsTable Exchange, Market and Asset Class', () => {
+  beforeEach(() => localStorage.clear())
+
+  // AAPL listed on NASDAQ (US), SPY on AMEX (US), SAN on BME (ES); QQQ's facts lack both.
+  const SAN = {
+    ...holding('SAN.MC', [lot('2024-01-02', 100, 4, 400, 450)]),
+    assetClass: 'international_stock' as const,
+  }
+  const INTL_GROUP: AssetClassSubtotal = {
+    ...ETF_GROUP,
+    assetClass: 'international_stock',
+    count: 1,
+    tickers: ['SAN.MC'],
+  }
+  const TICKERS = [
+    { symbol: 'AAPL', tradingViewCode: 'NASDAQ:AAPL', listingCountry: 'US' },
+    { symbol: 'SPY', tradingViewCode: 'AMEX:SPY', listingCountry: 'us' },
+    { symbol: 'SAN.MC', tradingViewCode: 'BME:SAN', listingCountry: 'ES' },
+    { symbol: 'QQQ', tradingViewCode: null, listingCountry: null },
+  ]
+
+  function renderListed() {
+    const container = {
+      vigorStore: { vigor$: observable({}), loading$: observable(false) },
+      indicatorStore: { indicators$: observable([]), loading$: observable(false) },
+      routerStore: { navigate: vi.fn() },
+      convictionStore: emptyConvictionStore(),
+      tickerStore: { tickers$: observable(TICKERS) },
+    } as unknown as AppContainer
+    render(
+      <ContainerProvider container={container}>
+        <HoldingsTable
+          holdings={[SPY, AAPL, QQQ, SAN]}
+          assetClasses={[DOMESTIC_GROUP, ETF_GROUP, INTL_GROUP]}
+          currency="USD"
+          yearlyTarget={0.3}
+          onOverride={vi.fn(async () => {})}
+        />
+      </ContainerProvider>,
+    )
+  }
+
+  const header = (label: string) =>
+    Array.from(document.querySelectorAll('thead th')).find((th) =>
+      th.textContent?.startsWith(label),
+    ) as HTMLElement
+  const order = () =>
+    Array.from(document.querySelectorAll('tbody tr strong')).map((el) => el.textContent)
+  const filterBar = () => screen.getByRole('group', { name: 'Filters' })
+
+  function pick(column: string, values: string[]) {
+    fireEvent.click(within(filterBar()).getByRole('button', { name: '+ Filter' }))
+    const editor = screen.getByRole('form', { name: 'Edit filter' })
+    fireEvent.change(within(editor).getByLabelText('Filter column'), {
+      target: { value: within(editor).getByRole('option', { name: column }).getAttribute('value') },
+    })
+    for (const v of values) fireEvent.click(within(editor).getByRole('checkbox', { name: v }))
+    fireEvent.click(within(editor).getByRole('button', { name: 'Apply' }))
+  }
+
+  it('shows each Holding its Exchange and Market after the pinned columns, — when unknown', () => {
+    renderListed()
+    const labels = Array.from(document.querySelectorAll('thead th')).map((th) => th.textContent)
+    expect(labels.slice(0, 4)).toEqual(['Ticker', 'Class', 'Exchange', 'Market'])
+
+    expect(cellUnder(rowOf('AAPL'), 'Exchange')).toBe('NASDAQ')
+    expect(cellUnder(rowOf('AAPL'), 'Market')).toBe('🇺🇸 US')
+    expect(cellUnder(rowOf('SAN.MC'), 'Exchange')).toBe('BME')
+    expect(cellUnder(rowOf('SAN.MC'), 'Market')).toBe('🇪🇸 ES')
+    expect(within(rowOf('SAN.MC')).getByTitle('Spain')).toBeTruthy()
+    expect(cellUnder(rowOf('QQQ'), 'Exchange')).toBe('—')
+    expect(cellUnder(rowOf('QQQ'), 'Market')).toBe('—')
+  })
+
+  it('keeps Lot and subtotal rows in line with the Holding columns, docked or not', () => {
+    renderListed()
+    fireEvent.click(screen.getByRole('button', { name: 'Show the 2 Lots of SPY' }))
+    for (const docked of [true, false]) {
+      if (!docked) fireEvent.click(screen.getByLabelText('Dock columns'))
+      expect(columns(rowOf('Lot 2024-01-02'))).toBe(columns(rowOf('SPY')))
+      expect(columns(rowOf('· 1 Holding'))).toBe(columns(rowOf('SPY')))
+      expect(cellUnder(rowOf('Lot 2024-01-02'), 'Exchange')).toBe('')
+      expect(cellUnder(rowOf('· 1 Holding'), 'Cost')).toBe('$2,505')
+    }
+  })
+
+  it('sorts by Exchange and by Market, unknown last', () => {
+    renderListed()
+    fireEvent.click(screen.getByLabelText('Group by Asset Class'))
+
+    fireEvent.click(header('Exchange'))
+    expect(order()).toEqual(['SPY', 'SAN.MC', 'AAPL', 'QQQ'])
+    fireEvent.click(header('Market'))
+    expect(order()).toEqual(['SAN.MC', 'SPY', 'AAPL', 'QQQ'])
+  })
+
+  it('filters by Exchange and by Market ("is one of"); unknown never matches', () => {
+    renderListed()
+    pick('Exchange', ['NASDAQ', 'BME'])
+    expect(order()).toEqual(['AAPL', 'SAN.MC'])
+    fireEvent.click(screen.getByRole('button', { name: /^Remove filter Exchange/ }))
+
+    pick('Market', ['United States'])
+    expect(screen.getByRole('button', { name: 'Edit filter Market: United States' })).toBeTruthy()
+    expect(order()).toEqual(['AAPL', 'SPY'])
+  })
+
+  it('filters by Asset Class ("is one of")', () => {
+    renderListed()
+    pick('Asset Class', ['ETF', 'International Stock'])
+    expect(order()).toEqual(['SPY', 'QQQ', 'SAN.MC'])
+    expect(within(filterBar()).getByText('3 of 4')).toBeTruthy()
   })
 })
