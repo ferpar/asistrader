@@ -30,6 +30,9 @@ from . import barriers
 from .speed import blended_speed, dispersion_pct, trailing_daily_vol
 
 TRADING_DAYS_PER_YEAR = 252
+#: Calendar days per year of lookback: entries before the last bar's date
+#: minus `lookback_years` of these are left out of the sweep.
+DAYS_PER_LOOKBACK_YEAR = 365
 
 DRIFT = "drift"
 RANGE = "range"
@@ -284,7 +287,7 @@ def run_candidate_sweep(
     last_date = dates[last_idx] if n else date.min
     cutoff = None
     if n:
-        cutoff = last_date.toordinal() - config.lookback_years * 365
+        cutoff = last_date.toordinal() - config.lookback_years * DAYS_PER_LOOKBACK_YEAR
     half_life = max(1.0, config.lookback_years * TRADING_DAYS_PER_YEAR / 2.0)
 
     t_entry_idx: list[int] = []

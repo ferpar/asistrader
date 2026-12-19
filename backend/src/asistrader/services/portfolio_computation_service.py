@@ -67,6 +67,7 @@ from dataclasses import dataclass, field
 from datetime import date
 from decimal import Decimal
 
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from asistrader import market_data
@@ -544,6 +545,13 @@ def transactions_of(db: Session, portfolio_id: int) -> list[PortfolioTransaction
     )
 
 
+def first_transaction_date(db: Session, portfolio_id: int) -> date | None:
+    """The date of a Portfolio's first Transaction, or None without any."""
+    return db.query(func.min(PortfolioTransaction.date)).filter(
+        PortfolioTransaction.portfolio_id == portfolio_id
+    ).scalar()
+
+
 def instruments_of(db: Session, portfolio_id: int) -> set[str]:
     """Every ticker a Portfolio's Transactions have touched."""
     return {
@@ -684,14 +692,19 @@ class Valuation:
     (so a market holiday carries it forward); before its first stored close,
     at its latest Transaction price (split-adjusted, from the Ledger). Money
     is converted into the Portfolio currency at the day's FX rate: the latest
-    stored rate on or before it, however old. The raw closes of `symbols`
-    (every instrument it will be asked to price) are read in one market-data
-    read, up to `end`; rates once per currency.
+    stored rate on or before it, however old. It prices days from `start`
+    to `end` only: the raw closes of `symbols` (every instrument it will be
+    asked to price) are read in one market-data read over those days, and
+    each one's last bar before `start` (the close carried into it) in
+    another, never their whole stored history; rates once per currency.
     """
 
-    def __init__(self, db: Session, currency: str, end: date, symbols: Iterable[str]) -> None:
+    def __init__(
+        self, db: Session, currency: str, start: date, end: date, symbols: Iterable[str]
+    ) -> None:
         self._db = db
         self._currency = currency
+        self._start = start
         self._end = end
         self._closes: dict[str, CarriedSeries] = {}
         self._load_closes(symbols)
@@ -701,9 +714,15 @@ class Valuation:
         wanted = sorted(set(symbols) - self._closes.keys())
         if not wanted:
             return
-        closes = market_data.bars(self._db).get_closes(wanted, end=self._end)
+        bars = market_data.bars(self._db)
+        before = bars.get_bars_before(wanted, self._start)
+        closes = bars.get_closes(wanted, start=self._start, end=self._end)
         for symbol in wanted:
-            self._closes[symbol] = CarriedSeries(closes[symbol.upper()].raw())
+            carried = before[symbol.upper()]
+            points = closes[symbol.upper()].raw()
+            if carried is not None and carried.close is not None:
+                points = [(carried.date, carried.close), *points]
+            self._closes[symbol] = CarriedSeries(points)
 
     def _close_series(self, symbol: str) -> CarriedSeries:
         if symbol not in self._closes:
@@ -814,7 +833,7 @@ def compute_summary(
         for t in db.query(Ticker).filter(Ticker.symbol.in_(ledger.open_tickers()))
     }
     home_market = fund_service.get_home_market(db, portfolio.user_id)
-    valuation = Valuation(db, portfolio.currency, as_of, ledger.open_tickers())
+    valuation = Valuation(db, portfolio.currency, as_of, as_of, ledger.open_tickers())
 
     rows: list[dict] = []
     for symbol in ledger.open_tickers():

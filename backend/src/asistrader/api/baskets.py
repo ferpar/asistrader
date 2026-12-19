@@ -10,7 +10,7 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from datetime import date
 
-from fastapi import APIRouter, Depends, HTTPException, Response
+from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from fastapi.responses import JSONResponse
 from sqlalchemy.orm import Session
 
@@ -179,10 +179,15 @@ def import_new_basket(
     return _import_response(result)
 
 
+#: A Basket Index is always read from a start (its members' whole stored
+#: history would be decades); the levels are chained from just before it.
+START_DATE = Query(description="First day of the Basket Index; its levels are chained from just before it")
+
+
 # Declared before /{basket_id} so "index" is never parsed as a Basket id.
 @router.get("/index", response_model=BulkMarketDataResponse)
 def get_bulk_basket_indexes(
-    start_date: date | None = None,
+    start_date: date = START_DATE,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ) -> JSONResponse:
@@ -212,7 +217,7 @@ def get_basket(
 @router.get("/{basket_id}/index", response_model=CloseSeriesSchema)
 def get_basket_index(
     basket_id: int,
-    start_date: date | None = None,
+    start_date: date = START_DATE,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ) -> JSONResponse:

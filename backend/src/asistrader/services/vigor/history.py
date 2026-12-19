@@ -41,6 +41,7 @@ from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
+from itertools import groupby
 from typing import Literal, TypeVar
 
 from sqlalchemy import delete, insert, select
@@ -64,6 +65,7 @@ from asistrader.services.vigor import score as vigor_score
 from asistrader.services.vigor.service import (
     VIGOR_WINDOW_DAYS,
     SeriesVigor,
+    basket_index_start,
     series_vigor,
     window_start,
 )
@@ -484,13 +486,22 @@ def _basket_daily(
     db: Session, inputs: _Inputs, plans: Sequence[_Plan]
 ) -> Iterator[tuple[_Plan, DailyVigor]]:
     """Each Basket's daily Vigor on its Basket Index, as `basket_vigor`
-    scores it, reading every member's closes once."""
+    scores it: every day of a year on the index read from that year's
+    `basket_index_start`, reading every member's closes once per year."""
     if not plans:
         return
-    indexes = basket_service.indexes_of(db, [inputs.baskets[int(p.ref.key)] for p in plans])
+    baskets = [inputs.baskets[int(p.ref.key)] for p in plans]
+    years = sorted({day.year for p in plans for day in p.days})
+    indexes = {
+        year: basket_service.indexes_of(db, baskets, basket_index_start(date(year, 1, 1)))
+        for year in years
+    }
     for plan in plans:
-        dates, levels = indexes[int(plan.ref.key)]
-        yield plan, _daily(list(zip(dates, levels)), plan.days)
+        daily: DailyVigor = []
+        for year, days in groupby(plan.days, key=lambda day: day.year):
+            dates, levels = indexes[year][int(plan.ref.key)]
+            daily += _daily(list(zip(dates, levels)), list(days))
+        yield plan, daily
 
 
 def _portfolio_daily(

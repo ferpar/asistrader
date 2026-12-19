@@ -58,7 +58,7 @@ def test_a_basket_index_chains_the_ports_adjusted_closes(db_session: Session, po
     bars.add_bars("AAA", [bar(TUE, 50.0, 100.0), bar(WED, 50.0, 110.0)])
     bars.add_bars("BBB", [bar(TUE, 50.0, 100.0), bar(WED, 50.0, 120.0)])
 
-    dates, levels = basket_service.get_basket_index(db_session, sample_user.id, basket.id)
+    dates, levels = basket_service.get_basket_index(db_session, sample_user.id, basket.id, TUE)
 
     assert dates == [TUE, WED]
     assert levels == pytest.approx([100.0, 115.0])
