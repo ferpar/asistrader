@@ -44,6 +44,7 @@ const basket: Basket = {
   kind: 'personal',
   name: 'Imported',
   description: null,
+  style: null,
   slug: null,
   members: ['MSFT', 'NVDA', 'SAN.MC'],
   memberMarkets: {},

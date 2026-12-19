@@ -816,7 +816,9 @@ class Basket(Base):
     Curated Baskets have no owner and a stable `slug` the seed file reconciles
     by (db/seed_baskets.py; one whose slug leaves the file is deleted);
     Personal Baskets belong to `owner_user_id`.
-    `kind` is a plain string holding a BasketKind value.
+    `kind` is a plain string holding a BasketKind value; `style`, when set,
+    one holding a BasketStyle value (models/basket_style.py, where each
+    Style's driver and sensitivities live).
     """
 
     __tablename__ = "baskets"
@@ -827,6 +829,7 @@ class Basket(Base):
     name = Column(String, nullable=False)
     description = Column(String, nullable=True)
     slug = Column(String, nullable=True, unique=True)
+    style = Column(String(16), nullable=True)
     created_at = Column(
         DateTime(timezone=True), default=lambda: datetime.now(timezone.utc)
     )

@@ -11,6 +11,7 @@ from sqlalchemy import func, or_
 from sqlalchemy.orm import Session, selectinload
 
 from asistrader import market_data
+from asistrader.models.basket_style import BasketStyle
 from asistrader.models.db import Basket, BasketKind, BasketMember, Ticker
 from asistrader.services.daily_series import (
     CarriedSeries,
@@ -122,7 +123,8 @@ def create_personal_basket(
 def copy_basket(
     db: Session, user_id: int, basket_id: int, name: str | None = None
 ) -> Basket:
-    """A new Personal Basket with the same members as a visible Basket.
+    """A new Personal Basket with the same members (and description and
+    Style) as a visible Basket.
 
     Usually a Curated one, so the user can tweak a ready-made group. The copy
     is independent: later changes to either side don't touch the other.
@@ -135,6 +137,7 @@ def copy_basket(
         owner_user_id=user_id,
         name=name,
         description=source.description,
+        style=source.style,
         members=[BasketMember(ticker=m.ticker) for m in source.members],
     )
     db.add(copy)
@@ -158,13 +161,17 @@ def own_personal_basket(db: Session, user_id: int, basket_id: int) -> Basket:
 def update_personal_basket(
     db: Session, user_id: int, basket_id: int, fields: dict
 ) -> Basket:
-    """Apply the given fields (`name`, `description`) to the user's Personal Basket."""
+    """Apply the given fields (`name`, `description`, `style`) to the user's
+    Personal Basket. A `style` of None clears the Basket's Style."""
     basket = own_personal_basket(db, user_id, basket_id)
     if fields.get("name") is not None:
         ensure_name_free(db, user_id, fields["name"], exclude_id=basket.id)
         basket.name = fields["name"]
     if "description" in fields:
         basket.description = fields["description"]
+    if "style" in fields:
+        style = fields["style"]
+        basket.style = BasketStyle(style).value if style is not None else None
     db.commit()
     db.refresh(basket)
     return basket

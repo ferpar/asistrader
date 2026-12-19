@@ -8,6 +8,7 @@ from typing import Annotated, Any, Literal
 from pydantic import BaseModel, EmailStr, Field, StringConstraints, model_validator
 
 from asistrader.market_data.instruments import STOCK, InstrumentMatch
+from asistrader.models.basket_style import STYLES, BasketStyle
 
 
 class TradeStatus(str, Enum):
@@ -326,12 +327,42 @@ class ConvictionResponse(BaseModel):
     conviction: ConvictionSchema
 
 
+class BasketStyleSchema(BaseModel):
+    """A Style (GLOSSARY.md) with its driver and sensitivities.
+
+    `key` is the value a Basket stores and an update sends; the rest is the
+    Style's own, the same for every Basket that carries it.
+    """
+
+    key: BasketStyle
+    name: str
+    driver: str
+    sensitivities: list[str]
+
+    @classmethod
+    def of(cls, style: BasketStyle) -> "BasketStyleSchema":
+        facts = STYLES[style]
+        return cls(
+            key=style,
+            name=facts.name,
+            driver=facts.driver,
+            sensitivities=list(facts.sensitivities),
+        )
+
+
+class BasketStyleListResponse(BaseModel):
+    """Every Style, in their fixed order, for pickers and filters."""
+
+    styles: list[BasketStyleSchema]
+
+
 class BasketSchema(BaseModel):
     """A Basket visible to the current user, with its members' symbols.
 
     `kind` is "curated" (ours, read-only, `slug` set) or "personal" (the
     user's own). `member_markets` maps each member to its Market (the ISO-2
-    country of its listing), null while unknown.
+    country of its listing), null while unknown. `style` is the Basket's
+    Style with its driver and sensitivities, null when it has none.
     """
 
     id: int
@@ -339,6 +370,7 @@ class BasketSchema(BaseModel):
     name: str
     description: str | None = None
     slug: str | None = None
+    style: BasketStyleSchema | None = None
     members: list[str]
     member_markets: dict[str, str | None] = {}
 
@@ -395,10 +427,12 @@ class BasketMemberAddRequest(BaseModel):
 
 
 class BasketUpdateRequest(BaseModel):
-    """Rename a Personal Basket or change its description; omitted fields stay."""
+    """Rename a Personal Basket, change its description or set its Style;
+    omitted fields stay, and a null `style` clears it."""
 
     name: BasketName | None = None
     description: str | None = None
+    style: BasketStyle | None = None
 
 
 class BasketImportRequest(BaseModel):

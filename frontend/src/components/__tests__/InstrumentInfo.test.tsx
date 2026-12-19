@@ -257,6 +257,7 @@ describe('the ⓘ and the search in the tables', () => {
         markets: marketsOf(['ES']),
         indicators: buildTickerIndicators('basket:1', [], null),
         description: "The IBEX's banks.",
+        style: null,
       },
       {
         kind: 'benchmark',

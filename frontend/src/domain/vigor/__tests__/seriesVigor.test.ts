@@ -13,8 +13,8 @@ import { historyOf, vigorOf } from '../testing/fixtures'
 /** Vigor reaching the Basket ranking rows and the Portfolio detail. */
 
 const BASKETS: Basket[] = [
-  { id: 1, kind: 'curated', name: 'Chips', description: null, slug: 'chips', members: ['NVDA'], memberMarkets: {} },
-  { id: 2, kind: 'personal', name: 'Mine', description: null, slug: null, members: [], memberMarkets: {} },
+  { id: 1, kind: 'curated', name: 'Chips', description: null, slug: 'chips', style: null, members: ['NVDA'], memberMarkets: {} },
+  { id: 2, kind: 'personal', name: 'Mine', description: null, slug: null, style: null, members: [], memberMarkets: {} },
 ]
 
 class FakeVigor implements IVigorRepository {
@@ -45,6 +45,7 @@ function basketStore(vigor: FakeVigor) {
   const repo = {
     fetchBaskets: async () => BASKETS,
     fetchBasketIndexes: async () => ({ data: {}, errors: {} }),
+    fetchStyles: async () => [],
   } as unknown as IBasketRepository
   const benchmarks = {
     load: async () => {},
