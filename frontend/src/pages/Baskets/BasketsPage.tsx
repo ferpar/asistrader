@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { observer } from '@legendapp/state/react'
 import { useBasketStore, useRouterStore } from '../../container/ContainerContext'
-import { BasketRankingTable } from './BasketRankingTable'
+import { BasketRankingTable, useBasketRankingFilters } from './BasketRankingTable'
 import { BasketDetailPage } from './BasketDetailPage'
 import { BasketNameDialog } from './BasketNameDialog'
 import { BasketMembersDialog } from './BasketMembersDialog'
@@ -42,6 +42,10 @@ const BasketRanking = observer(function BasketRanking() {
   const rows = basketStore.rows$.get()
   const loading = basketStore.loading$.get()
   const error = basketStore.error$.get()
+  // One filter bar narrows both the table and BCR.
+  const filter = useBasketRankingFilters(rows)
+  // Until the rows load nothing matches: keep BCR whole rather than empty meanwhile.
+  const bcrRows = filter.active && rows.length > 0 ? filter.matching : null
   const [dialog, setDialog] = useState<Dialog | null>(null)
   const [actionError, setActionError] = useState<string | null>(null)
   // Bumped whenever the set of Baskets or their members changes, to re-rank BCR.
@@ -88,6 +92,7 @@ const BasketRanking = observer(function BasketRanking() {
       {actionError && <p className={styles.error}>{actionError}</p>}
       <BasketRankingTable
         rows={rows}
+        filter={filter}
         onOpen={(id) => routerStore.navigate(`/portfolio/baskets/${id}`)}
         renderActions={(row) =>
           row.kind === 'curated' ? (
@@ -109,7 +114,7 @@ const BasketRanking = observer(function BasketRanking() {
           )
         }
       />
-      <BcrChart version={bcrVersion} />
+      <BcrChart version={bcrVersion} rows={bcrRows} />
 
       {dialog?.type === 'create' && (
         <BasketNameDialog

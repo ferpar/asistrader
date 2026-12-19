@@ -572,3 +572,119 @@ describe('HoldingsTable Target Pace', () => {
     expect(order()).toEqual(['SPY', 'DIA'])
   })
 })
+
+
+describe('HoldingsTable Exchange, Market and Asset Class', () => {
+  beforeEach(() => localStorage.clear())
+
+  // AAPL listed on NASDAQ (US), SPY on AMEX (US), SAN on BME (ES); QQQ's facts lack both.
+  const SAN = {
+    ...holding('SAN.MC', [lot('2024-01-02', 100, 4, 400, 450)]),
+    assetClass: 'international_stock' as const,
+  }
+  const INTL_GROUP: AssetClassSubtotal = {
+    ...ETF_GROUP,
+    assetClass: 'international_stock',
+    count: 1,
+    tickers: ['SAN.MC'],
+  }
+  const TICKERS = [
+    { symbol: 'AAPL', tradingViewCode: 'NASDAQ:AAPL', listingCountry: 'US' },
+    { symbol: 'SPY', tradingViewCode: 'AMEX:SPY', listingCountry: 'us' },
+    { symbol: 'SAN.MC', tradingViewCode: 'BME:SAN', listingCountry: 'ES' },
+    { symbol: 'QQQ', tradingViewCode: null, listingCountry: null },
+  ]
+
+  function renderListed() {
+    const container = {
+      vigorStore: { vigor$: observable({}), loading$: observable(false) },
+      indicatorStore: { indicators$: observable([]), loading$: observable(false) },
+      routerStore: { navigate: vi.fn() },
+      convictionStore: emptyConvictionStore(),
+      tickerStore: { tickers$: observable(TICKERS) },
+    } as unknown as AppContainer
+    render(
+      <ContainerProvider container={container}>
+        <HoldingsTable
+          holdings={[SPY, AAPL, QQQ, SAN]}
+          assetClasses={[DOMESTIC_GROUP, ETF_GROUP, INTL_GROUP]}
+          currency="USD"
+          yearlyTarget={0.3}
+          onOverride={vi.fn(async () => {})}
+        />
+      </ContainerProvider>,
+    )
+  }
+
+  const header = (label: string) =>
+    Array.from(document.querySelectorAll('thead th')).find((th) =>
+      th.textContent?.startsWith(label),
+    ) as HTMLElement
+  const order = () =>
+    Array.from(document.querySelectorAll('tbody tr strong')).map((el) => el.textContent)
+  const filterBar = () => screen.getByRole('group', { name: 'Filters' })
+
+  function pick(column: string, values: string[]) {
+    fireEvent.click(within(filterBar()).getByRole('button', { name: '+ Filter' }))
+    const editor = screen.getByRole('form', { name: 'Edit filter' })
+    fireEvent.change(within(editor).getByLabelText('Filter column'), {
+      target: { value: within(editor).getByRole('option', { name: column }).getAttribute('value') },
+    })
+    for (const v of values) fireEvent.click(within(editor).getByRole('checkbox', { name: v }))
+    fireEvent.click(within(editor).getByRole('button', { name: 'Apply' }))
+  }
+
+  it('shows each Holding its Exchange and Market after the pinned columns, — when unknown', () => {
+    renderListed()
+    const labels = Array.from(document.querySelectorAll('thead th')).map((th) => th.textContent)
+    expect(labels.slice(0, 4)).toEqual(['Ticker', 'Class', 'Exchange', 'Market'])
+
+    expect(cellUnder(rowOf('AAPL'), 'Exchange')).toBe('NASDAQ')
+    expect(cellUnder(rowOf('AAPL'), 'Market')).toBe('🇺🇸 US')
+    expect(cellUnder(rowOf('SAN.MC'), 'Exchange')).toBe('BME')
+    expect(cellUnder(rowOf('SAN.MC'), 'Market')).toBe('🇪🇸 ES')
+    expect(within(rowOf('SAN.MC')).getByTitle('Spain')).toBeTruthy()
+    expect(cellUnder(rowOf('QQQ'), 'Exchange')).toBe('—')
+    expect(cellUnder(rowOf('QQQ'), 'Market')).toBe('—')
+  })
+
+  it('keeps Lot and subtotal rows in line with the Holding columns, docked or not', () => {
+    renderListed()
+    fireEvent.click(screen.getByRole('button', { name: 'Show the 2 Lots of SPY' }))
+    for (const docked of [true, false]) {
+      if (!docked) fireEvent.click(screen.getByLabelText('Dock columns'))
+      expect(columns(rowOf('Lot 2024-01-02'))).toBe(columns(rowOf('SPY')))
+      expect(columns(rowOf('· 1 Holding'))).toBe(columns(rowOf('SPY')))
+      expect(cellUnder(rowOf('Lot 2024-01-02'), 'Exchange')).toBe('')
+      expect(cellUnder(rowOf('· 1 Holding'), 'Cost')).toBe('$2,505')
+    }
+  })
+
+  it('sorts by Exchange and by Market, unknown last', () => {
+    renderListed()
+    fireEvent.click(screen.getByLabelText('Group by Asset Class'))
+
+    fireEvent.click(header('Exchange'))
+    expect(order()).toEqual(['SPY', 'SAN.MC', 'AAPL', 'QQQ'])
+    fireEvent.click(header('Market'))
+    expect(order()).toEqual(['SAN.MC', 'SPY', 'AAPL', 'QQQ'])
+  })
+
+  it('filters by Exchange and by Market ("is one of"); unknown never matches', () => {
+    renderListed()
+    pick('Exchange', ['NASDAQ', 'BME'])
+    expect(order()).toEqual(['AAPL', 'SAN.MC'])
+    fireEvent.click(screen.getByRole('button', { name: /^Remove filter Exchange/ }))
+
+    pick('Market', ['United States'])
+    expect(screen.getByRole('button', { name: 'Edit filter Market: United States' })).toBeTruthy()
+    expect(order()).toEqual(['AAPL', 'SPY'])
+  })
+
+  it('filters by Asset Class ("is one of")', () => {
+    renderListed()
+    pick('Asset Class', ['ETF', 'International Stock'])
+    expect(order()).toEqual(['SPY', 'QQQ', 'SAN.MC'])
+    expect(within(filterBar()).getByText('3 of 4')).toBeTruthy()
+  })
+})

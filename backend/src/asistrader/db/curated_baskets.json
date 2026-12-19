@@ -1,83 +1,166 @@
 {
   "baskets": [
     {
-      "slug": "energy-green-transition",
-      "name": "Energy & green transition",
-      "description": "Spanish energy engineering and renewables plays on the energy transition.",
-      "members": ["TRE.MC", "GRE.MC", "LAB.MC"]
+      "slug": "artificial-intelligence",
+      "name": "Artificial Intelligence",
+      "description": "AI adoption and monetisation.",
+      "members": ["MSFT", "NVDA", "GOOG", "AMZN", "META", "AVGO", "AMD", "PLTR", "ORCL", "IBM"]
     },
     {
-      "slug": "cyclical-financials",
-      "name": "Cyclical financials",
-      "description": "Spanish banks and brokers that move with the rate and credit cycle.",
-      "members": ["BBVA.MC", "SAN.MC", "R4.MC"]
+      "slug": "semiconductors",
+      "name": "Semiconductors",
+      "description": "Chip demand and fabrication investment.",
+      "members": ["NVDA", "TSM", "AVGO", "005930.KS", "MU", "AMD", "000660.KS", "ASML", "688825.SS", "INTC"]
     },
     {
-      "slug": "industrial-recovery",
-      "name": "Industrial recovery",
-      "description": "Industrials positioned for a recovery in aerospace and capital spending.",
-      "members": ["RR.L"]
+      "slug": "ai-infrastructure",
+      "name": "AI Infrastructure",
+      "description": "Data-centre, server and cooling capex.",
+      "members": ["MSFT", "NVDA", "GOOG", "AMZN", "AVGO", "CSCO", "ORCL", "ANET", "DELL", "VRT"]
     },
     {
-      "slug": "defensive-safe-haven",
-      "name": "Defensive / safe haven",
-      "description": "Holdings expected to hold up in risk-off markets: defence and gold miners.",
-      "members": ["IDR.MC", "G2X.DE"]
+      "slug": "power-electrification",
+      "name": "Power & Electrification",
+      "description": "Electricity demand, grids and energy conversion.",
+      "members": ["SIE.DE", "SU.PA", "GEV", "ETN", "ABBN.SW", "NEE", "ENR.DE", "IBE.MC", "6501.T", "VRT"]
     },
     {
-      "slug": "tech-ai",
-      "name": "Tech & AI",
-      "description": "AI chips, semiconductor equipment, hyperscalers and a global technology ETF.",
-      "members": ["NVDA", "AMD", "AVGO", "ASML.AS", "MSFT", "GOOGL", "INTC", "SPFT.DE"]
+      "slug": "defense-warmongers",
+      "name": "Defense / Warmongers",
+      "description": "Rearmament and military budgets.",
+      "members": ["RTX", "SAF.PA", "LMT", "GD", "NOC", "BA.L", "HON", "HO.PA", "HONA", "LHX"]
     },
     {
-      "slug": "defence-security",
-      "name": "Defence & security",
-      "description": "European defence contractors and security suppliers.",
-      "members": ["RHM.DE", "HAG.DE", "LDO.MI", "BA.L", "HO.PA", "SAAB-B.ST", "IDR.MC", "ART.MC"]
+      "slug": "robotics-automation",
+      "name": "Robotics & Automation",
+      "description": "Productivity and labour automation.",
+      "members": ["TSLA", "SIE.DE", "ISRG", "SU.PA", "ABBN.SW", "6501.T", "6861.T", "6954.T", "ROK", "TER"]
     },
     {
-      "slug": "ibex",
-      "name": "IBEX",
-      "description": "Madrid-listed Spanish stocks, mostly IBEX 35 constituents.",
-      "members": [
-        "ACS.MC", "SAN.MC", "IBE.MC", "CABK.MC", "UNI.MC", "BBVA.MC", "IAG.MC",
-        "REP.MC", "IDR.MC", "SAB.MC", "ELE.MC", "A3M.MC", "BKT.MC", "BKY.MC"
-      ]
+      "slug": "big-tech-biggies",
+      "name": "Big Tech / Biggies",
+      "description": "Scale, innovation and corporate earnings.",
+      "members": ["AAPL", "MSFT", "NVDA", "GOOG", "AMZN", "META", "TSLA", "AVGO", "ORCL", "CSCO"]
     },
     {
-      "slug": "sp500-semis-ai",
-      "name": "S&P 500 semis & AI",
-      "description": "US semiconductors, AI networking and the power and cooling behind data centres.",
-      "members": ["AMD", "MU", "AMAT", "LRCX", "KLAC", "ANET", "NVDA", "AVGO", "GEV", "VRT"]
+      "slug": "oil-gas",
+      "name": "Oil & Gas",
+      "description": "Energy prices and global demand.",
+      "members": ["2222.SR", "XOM", "CVX", "SHEL", "0857.HK", "TTE", "COP", "0883.HK", "BP", "ENB"]
     },
     {
-      "slug": "nasdaq",
-      "name": "NASDAQ",
-      "description": "NASDAQ-listed cybersecurity and data-platform software.",
-      "members": ["PANW", "CRWD", "PLTR"]
+      "slug": "nuclear-uranium-smr",
+      "name": "Nuclear / Uranium / SMR",
+      "description": "Nuclear generation and fuel expansion.",
+      "members": ["CEG", "601985.SS", "CCJ", "001280.SZ", "0ZQ.F", "BWXT", "NXE", "OKLO", "UEC", "SMR"]
     },
     {
-      "slug": "eurostoxx",
-      "name": "EUROSTOXX",
-      "description": "Euro Stoxx 50 heavyweights on their primary European listings.",
-      "members": ["TTE.PA", "UCG.MI", "SIE.DE", "ALV.DE", "SAF.PA", "ASML.AS", "ENR.DE"]
+      "slug": "pax-silica",
+      "name": "Pax Silica",
+      "description": "Technological autonomy and supply security.",
+      "members": ["MSFT", "NVDA", "GOOG", "AMZN", "TSM", "AVGO", "005930.KS", "MU", "AMD", "ASML"]
     },
     {
-      "slug": "european-banks",
-      "name": "European banks",
-      "description": "Large European banks outside Spain.",
-      "members": ["DBK.DE", "BARC.L", "UBSG.SW", "GLE.PA"]
+      "slug": "financials",
+      "name": "Financials",
+      "description": "Interest rates, credit and financial margins.",
+      "members": ["BRK-B", "JPM", "V", "MA", "601939.SS", "601288.SS", "601988.SS", "1398.HK", "BAC", "HSBC"]
     },
     {
-      "slug": "etf-themes",
-      "name": "ETF themes",
-      "description": "Broad-market, sector, commodity and crypto ETFs on euro listings.",
-      "members": [
-        "SXR8.DE", "EUNL.DE", "IUSQ.DE", "XESC.DE", "EXSA.DE", "IS3N.DE", "QDVE.DE",
-        "QDVH.DE", "QDVF.DE", "PPFB.DE", "SXRV.DE", "RSPS.DE", "XRS2.DE", "VVSM.DE",
-        "AMIBX.MC", "WTIC.DE", "BITC.AS"
-      ]
+      "slug": "engineering-construction",
+      "name": "Engineering & Construction",
+      "description": "Infrastructure investment.",
+      "members": ["CAT", "6501.T", "DG.PA", "FER", "PWR", "601668.SS", "1801.T", "1802.T", "ACS.MC", "J"]
+    },
+    {
+      "slug": "health-sciences",
+      "name": "Health Sciences",
+      "description": "Medical innovation and ageing.",
+      "members": ["LLY", "JNJ", "ABBV", "RO.SW", "MRK", "NVS", "AZN", "AMGN", "TMO", "GILD"]
+    },
+    {
+      "slug": "consumer-luxury",
+      "name": "Consumer & Luxury",
+      "description": "Purchasing power and wealth creation.",
+      "members": ["AMZN", "WMT", "COST", "KO", "PG", "HD", "NESN.SW", "OR.PA", "MC.PA", "MCD"]
+    },
+    {
+      "slug": "critical-minerals-metals",
+      "name": "Critical Minerals & Metals",
+      "description": "Resource scarcity and industrial demand.",
+      "members": ["BHP", "RIO", "2899.HK", "FCX", "GLEN.L", "VALE", "600111.SS", "603993.SS", "ALB", "MP"]
+    },
+    {
+      "slug": "united-states",
+      "name": "United States",
+      "description": "Leading companies of the United States, on their home listings.",
+      "members": ["NVDA", "MSFT", "GOOGL", "AMZN", "AVGO", "AAPL", "META", "LLY", "JPM", "V", "AMD", "MU", "ANET", "KLAC", "LRCX", "GEV", "AMAT", "ADI", "PLTR", "PANW", "CRWD", "VRT", "ETN", "GE", "MA", "GS", "UNH", "ABBV", "COST", "WMT", "TSLA", "ORCL"]
+    },
+    {
+      "slug": "germany",
+      "name": "Germany",
+      "description": "Leading companies of Germany, on their home listings.",
+      "members": ["SAP.DE", "SIE.DE", "ALV.DE", "ENR.DE", "RHM.DE", "IFX.DE", "DBK.DE", "MUV2.DE", "DTE.DE", "MTX.DE"]
+    },
+    {
+      "slug": "france",
+      "name": "France",
+      "description": "Leading companies of France, on their home listings.",
+      "members": ["MC.PA", "SU.PA", "SAF.PA", "AI.PA", "TTE.PA", "AIR.PA", "OR.PA", "RMS.PA", "BNP.PA", "SAN.PA"]
+    },
+    {
+      "slug": "spain",
+      "name": "Spain",
+      "description": "Leading companies of Spain, on their home listings.",
+      "members": ["ITX.MC", "IBE.MC", "SAN.MC", "BBVA.MC", "CABK.MC", "ACS.MC", "IDR.MC", "AENA.MC", "BKT.MC", "ELE.MC", "FER.MC", "REP.MC"]
+    },
+    {
+      "slug": "united-kingdom",
+      "name": "United Kingdom",
+      "description": "Leading companies of the United Kingdom, on their home listings.",
+      "members": ["AZN.L", "HSBA.L", "RR.L", "SHEL.L", "REL.L", "BA.L", "BARC.L", "LSEG.L", "NG.L", "ULVR.L"]
+    },
+    {
+      "slug": "japan",
+      "name": "Japan",
+      "description": "Leading companies of Japan, on their home listings.",
+      "members": ["7203.T", "6758.T", "8306.T", "8035.T", "6857.T", "9984.T", "6861.T", "6501.T", "7974.T", "8316.T"]
+    },
+    {
+      "slug": "mainland-china",
+      "name": "Mainland China",
+      "description": "Leading companies of Mainland China, on their home listings.",
+      "members": ["601318.SS", "300750.SZ", "600519.SS", "601398.SS", "600036.SS", "601899.SS", "688981.SS", "300308.SZ"]
+    },
+    {
+      "slug": "hong-kong",
+      "name": "Hong Kong",
+      "description": "Leading companies of Hong Kong, on their home listings.",
+      "members": ["0700.HK", "9988.HK", "1211.HK", "1810.HK", "1299.HK", "3690.HK", "9618.HK", "9999.HK", "9888.HK", "0388.HK"]
+    },
+    {
+      "slug": "south-korea",
+      "name": "South Korea",
+      "description": "Leading companies of South Korea, on their home listings.",
+      "members": ["005930.KS", "000660.KS", "005380.KS", "207940.KS", "012450.KS", "035420.KS"]
+    },
+    {
+      "slug": "taiwan",
+      "name": "Taiwan",
+      "description": "Leading companies of Taiwan, on their home listings.",
+      "members": ["2330.TW", "2317.TW", "2454.TW", "2382.TW", "2308.TW", "2345.TW"]
+    },
+    {
+      "slug": "india",
+      "name": "India",
+      "description": "Leading companies of India, on their home listings.",
+      "members": ["RELIANCE.NS", "HDFCBANK.NS", "ICICIBANK.NS", "TCS.NS", "BHARTIARTL.NS", "INFY.NS", "LT.NS", "SBIN.NS", "M&M.NS", "SUNPHARMA.NS"]
+    },
+    {
+      "slug": "brazil",
+      "name": "Brazil",
+      "description": "Leading companies of Brazil, on their home listings.",
+      "members": ["ITUB4.SA", "PETR4.SA", "VALE3.SA", "WEGE3.SA", "BBAS3.SA", "BPAC11.SA", "EMBR3.SA", "ABEV3.SA"]
     }
   ]
 }

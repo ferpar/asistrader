@@ -1,6 +1,6 @@
 /**
- * The pure logic behind the Vigor ranking charts (BCR and TTRR): windowing a
- * ranked Vigor history, ordering its series by today's rank or by their
+ * The pure logic behind the Vigor ranking charts (BCR and TTRR): re-ranking
+ * a subset of a ranked Vigor history among itself, windowing it, ordering its series by today's rank or by their
  * rank's 20-day moving average, the top-N cut, the highlight state and the
  * placement of the names on the right.
  */
@@ -88,6 +88,28 @@ export function orderSeries<T extends Pick<RankedSeries, 'name' | 'todayRank' | 
       compareNullable(secondary(a), secondary(b)) ||
       a.name.localeCompare(b.name),
   )
+}
+
+// --- Subsets -----------------------------------------------------------------
+
+/**
+ * One day's ranks from its Vigor scores, as the server ranks them: rank 1 for
+ * the highest, equal scores share the best rank and the next one skips past
+ * them (1, 2, 2, 4). No Vigor, no rank.
+ */
+export function competitionRanks(scores: readonly (number | null)[]): (number | null)[] {
+  return scores.map((s) => (s === null ? null : 1 + scores.filter((o) => o !== null && o > s).length))
+}
+
+/**
+ * The series of `history` whose ids (`seriesId`) are in `ids`, re-ranked
+ * among themselves day by day by that day's Vigor, so their ranks run 1…N
+ * within the subset. Series keep their history order.
+ */
+export function subsetHistory(history: VigorHistory, ids: ReadonlySet<string>): VigorHistory {
+  const series = history.series.filter((s) => ids.has(seriesId(s)))
+  const byDay = history.dates.map((_, d) => competitionRanks(series.map((s) => s.vigor[d] ?? null)))
+  return { ...history, series: series.map((s, i) => ({ ...s, rank: byDay.map((ranks) => ranks[i]) })) }
 }
 
 /** What a ranking chart shows for one window and ordering. */

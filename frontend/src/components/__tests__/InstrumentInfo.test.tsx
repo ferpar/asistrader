@@ -15,7 +15,7 @@ import { BasketInfo, InstrumentInfo } from '../InstrumentInfo'
 import { TickerSearchInput } from '../TickerSearchInput'
 import { HoldingsTable } from '../../pages/Portfolio/HoldingsTable'
 import { BasketMembersTable } from '../../pages/Baskets/BasketMembersTable'
-import { BasketRankingTable } from '../../pages/Baskets/BasketRankingTable'
+import { FilteredBasketRankingTable } from '../../pages/Baskets/testing/FilteredBasketRankingTable'
 
 function ticker(symbol: string, facts: Partial<Ticker> = {}): Ticker {
   return {
@@ -269,7 +269,7 @@ describe('the ⓘ and the search in the tables', () => {
       },
     ]
     const onOpen = vi.fn()
-    render(<BasketRankingTable rows={rows} onOpen={onOpen} />)
+    render(<FilteredBasketRankingTable rows={rows} onOpen={onOpen} />)
 
     fireEvent.click(screen.getByRole('button', { name: 'About Spanish banks' }))
     expect(within(tooltip()!).getByText("The IBEX's banks.")).toBeTruthy()

@@ -59,6 +59,17 @@ export function matchesInstrument(
   return matchesText(search, [instrument.symbol, instrument.name, ...identifiersOf(instrument)])
 }
 
+/**
+ * The Exchange of a listing (GLOSSARY.md): its venue as TradingView names it,
+ * i.e. the TradingView Code's prefix (`BME:SAN` → `BME`). Nothing is stored
+ * for it; null when there is no code, or the code names no venue.
+ */
+export function exchangeOf(tradingViewCode: string | null | undefined): string | null {
+  const colon = tradingViewCode?.indexOf(':') ?? -1
+  if (!tradingViewCode || colon < 0) return null
+  return tradingViewCode.slice(0, colon).trim().toUpperCase() || null
+}
+
 /** TradingView's chart of the listing with this TradingView Code. */
 export function tradingViewChartUrl(code: string): string {
   // The code's colon stays as is: TradingView's own links write it that way.
