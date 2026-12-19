@@ -165,6 +165,77 @@ def test_curated_baskets_cannot_be_renamed_or_deleted(
     assert basket["members"] == ["MSFT", "NVDA"]
 
 
+# --- Style ------------------------------------------------------------------
+
+
+def test_owner_sets_changes_and_clears_a_personal_baskets_style(
+    client: TestClient, auth_headers: dict[str, str]
+) -> None:
+    basket = _create(client, auth_headers, "My picks")
+    assert basket["style"] is None
+    url = f"/api/baskets/{basket['id']}"
+
+    set_ = client.patch(url, json={"style": "growth"}, headers=auth_headers)
+    assert set_.status_code == 200
+    assert set_.json()["style"]["key"] == "growth"
+    assert set_.json()["style"]["driver"] == "Future earnings growth"
+    # Renaming leaves the Style alone; changing it replaces it.
+    assert client.patch(url, json={"name": "Core"}, headers=auth_headers).json()["style"]["key"] == "growth"
+    assert client.patch(url, json={"style": "defensive"}, headers=auth_headers).json()["style"]["key"] == "defensive"
+
+    cleared = client.patch(url, json={"style": None}, headers=auth_headers)
+    assert cleared.status_code == 200
+    assert cleared.json()["style"] is None
+    assert client.get(url, headers=auth_headers).json()["style"] is None
+
+
+def test_a_style_outside_the_five_is_rejected(client: TestClient, auth_headers: dict[str, str]) -> None:
+    basket = _create(client, auth_headers, "My picks")
+
+    response = client.patch(f"/api/baskets/{basket['id']}", json={"style": "momentum"}, headers=auth_headers)
+
+    assert response.status_code == 422
+    assert client.get(f"/api/baskets/{basket['id']}", headers=auth_headers).json()["style"] is None
+
+
+def test_other_users_cannot_set_a_personal_baskets_style(
+    client: TestClient, auth_headers: dict[str, str], other_headers: dict[str, str]
+) -> None:
+    basket = _create(client, auth_headers, "My picks")
+
+    response = client.patch(f"/api/baskets/{basket['id']}", json={"style": "growth"}, headers=other_headers)
+
+    assert response.status_code == 404
+    assert client.get(f"/api/baskets/{basket['id']}", headers=auth_headers).json()["style"] is None
+
+
+def test_a_curated_baskets_style_cannot_be_set_or_cleared(
+    client: TestClient, db_session: Session, auth_headers: dict[str, str]
+) -> None:
+    curated = _curated(db_session, "Tech & AI", "tech-ai", ["NVDA"])
+    db_session.get(Basket, curated).style = "growth"
+    db_session.commit()
+
+    change = client.patch(f"/api/baskets/{curated}", json={"style": "defensive"}, headers=auth_headers)
+    clear = client.patch(f"/api/baskets/{curated}", json={"style": None}, headers=auth_headers)
+
+    assert change.status_code == 403
+    assert clear.status_code == 403
+    assert client.get(f"/api/baskets/{curated}", headers=auth_headers).json()["style"]["key"] == "growth"
+
+
+def test_a_copy_keeps_the_originals_style(
+    client: TestClient, db_session: Session, auth_headers: dict[str, str]
+) -> None:
+    curated = _curated(db_session, "Tech & AI", "tech-ai", ["NVDA"])
+    db_session.get(Basket, curated).style = "growth"
+    db_session.commit()
+
+    copy = client.post(f"/api/baskets/{curated}/copy", json={}, headers=auth_headers).json()
+
+    assert copy["style"]["key"] == "growth"
+
+
 # --- Copy -------------------------------------------------------------------
 
 
@@ -298,7 +369,9 @@ def test_adding_an_unknown_symbol_creates_the_ticker_and_loads_its_history(
     rhm = next(t for t in tickers if t["symbol"] == "RHM.DE")
     assert rhm["name"] == "Rheinmetall"
     assert rhm["currency"] == "EUR"
-    index = client.get(f"/api/baskets/{basket['id']}/index", headers=auth_headers).json()
+    index = client.get(
+        f"/api/baskets/{basket['id']}/index", params={"start_date": "2026-11-19"}, headers=auth_headers
+    ).json()
     assert index["dates"] == ["2026-11-19", "2026-11-20"]
     assert index["close"][-1] == pytest.approx(100 * 608.0 / 598.0)
 

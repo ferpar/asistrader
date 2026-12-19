@@ -18,6 +18,7 @@ const basket = (id: number, name: string, market: string, vigor: number): Rankin
   markets: marketsOf([market]),
   indicators: buildTickerIndicators(`B${id}`, [], null),
   description: null,
+  style: null,
   vigor: vigorOf(vigor),
 })
 

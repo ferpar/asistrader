@@ -53,6 +53,7 @@ from asistrader.services.portfolio_computation_service import (
     XIRR_MIN_DAYS,
     Ledger,
     Valuation,
+    first_transaction_date,
     gain,
     instruments_of,
     portfolio_xirr,
@@ -90,8 +91,10 @@ class _HistoryBuilder:
         self.start = start
         self.end = end
         self.history = HistoryFigures(currency=portfolio.currency)
+        # Rows start on the first Transaction: nothing is priced before it.
+        first = first_transaction_date(db, portfolio.id) or end
         self.valuation = Valuation(
-            db, portfolio.currency, end, instruments_of(db, portfolio.id)
+            db, portfolio.currency, min(first, end), end, instruments_of(db, portfolio.id)
         )
         self.next_day: date | None = None
         # Performance Index state, chained over every business day from the

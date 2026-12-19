@@ -128,7 +128,7 @@ def test_another_users_personal_basket_is_not_found(
     theirs = _basket(db_session, "Their picks", ["MSFT"], owner=other_user)
 
     assert client.get(f"/api/baskets/{theirs.id}", headers=auth_headers).status_code == 404
-    assert client.get(f"/api/baskets/{theirs.id}/index", headers=auth_headers).status_code == 404
+    assert client.get(f"/api/baskets/{theirs.id}/index?start_date=2025-01-01", headers=auth_headers).status_code == 404
 
 
 def test_curated_baskets_are_readable_by_every_user(
@@ -177,7 +177,8 @@ NEXT_MON = date(2025, 1, 13)
 
 
 def _index(client: TestClient, headers: dict[str, str], basket_id: int) -> dict[str, list]:
-    response = client.get(f"/api/baskets/{basket_id}/index", headers=headers)
+    """The Basket Index from before the test's closes, so all of them."""
+    response = client.get(f"/api/baskets/{basket_id}/index?start_date=2025-01-01", headers=headers)
     assert response.status_code == 200
     return response.json()
 
@@ -290,7 +291,7 @@ def test_bulk_index_returns_every_visible_basket_in_the_columnar_shape(
     mine = _basket(db_session, "Mine", ["AAA", "BBB"], owner=sample_user)
     theirs = _basket(db_session, "Theirs", ["BBB"], owner=other_user)
 
-    response = client.get("/api/baskets/index", headers=auth_headers)
+    response = client.get("/api/baskets/index?start_date=2025-01-01", headers=auth_headers)
 
     assert response.status_code == 200
     body = response.json()
@@ -454,3 +455,89 @@ def test_the_shipped_seed_file_is_well_formed() -> None:
         assert spec["members"], spec["slug"]
         assert len(spec["members"]) == len(set(spec["members"])), spec["slug"]
         assert all(re.fullmatch(r"[A-Z0-9.&\-]+", s) for s in spec["members"]), spec["slug"]
+
+
+# --- Styles -----------------------------------------------------------------
+
+# The Style each shipped Curated theme Basket carries (issue #108); the
+# country Baskets carry none.
+SHIPPED_STYLES = {
+    "artificial-intelligence": "growth",
+    "semiconductors": "growth",
+    "ai-infrastructure": "growth",
+    "power-electrification": "growth",
+    "robotics-automation": "growth",
+    "big-tech-biggies": "growth",
+    "pax-silica": "growth",
+    "defense-warmongers": "defensive",
+    "health-sciences": "defensive",
+    "oil-gas": "commodities",
+    "nuclear-uranium-smr": "commodities",
+    "critical-minerals-metals": "commodities",
+    "financials": "financial",
+    "engineering-construction": "cyclical",
+    "consumer-luxury": "cyclical",
+}
+
+
+def test_the_shipped_seed_gives_each_theme_basket_its_style_and_country_baskets_none(
+    client: TestClient, db_session: Session, auth_headers: dict[str, str]
+) -> None:
+    seed_baskets(db_session)
+
+    curated = _curated(client, auth_headers)
+    styles = {slug: b["style"]["key"] for slug, b in curated.items() if b["style"]}
+    assert styles == SHIPPED_STYLES
+    assert curated["united-states"]["style"] is None
+
+
+def test_reseeding_sets_changes_and_clears_a_curated_baskets_style(
+    client: TestClient, db_session: Session, auth_headers: dict[str, str]
+) -> None:
+    spec = {"slug": "tech-ai", "name": "Tech", "members": ["NVDA"]}
+    seed_baskets(db_session, [spec])
+    assert _curated(client, auth_headers)["tech-ai"]["style"] is None
+
+    assert seed_baskets(db_session, [{**spec, "style": "growth"}]) == (0, 1, 0)
+    assert seed_baskets(db_session, [{**spec, "style": "growth"}]) == (0, 0, 0)
+    assert _curated(client, auth_headers)["tech-ai"]["style"]["key"] == "growth"
+    assert seed_baskets(db_session, [{**spec, "style": "cyclical"}]) == (0, 1, 0)
+    assert _curated(client, auth_headers)["tech-ai"]["style"]["key"] == "cyclical"
+    assert seed_baskets(db_session, [spec]) == (0, 1, 0)
+    assert _curated(client, auth_headers)["tech-ai"]["style"] is None
+
+
+def test_a_seed_entry_with_an_unknown_style_is_refused(db_session: Session) -> None:
+    with pytest.raises(ValueError):
+        seed_baskets(db_session, [{"slug": "x", "name": "X", "style": "momentum", "members": ["NVDA"]}])
+
+
+def test_a_baskets_style_carries_its_driver_and_sensitivities(
+    client: TestClient, db_session: Session, auth_headers: dict[str, str]
+) -> None:
+    seed_baskets(db_session, [{"slug": "banks", "name": "Banks", "style": "financial", "members": ["SAN.MC"]}])
+
+    assert _curated(client, auth_headers)["banks"]["style"] == {
+        "key": "financial",
+        "name": "Financial",
+        "driver": "Profitability of financial intermediation",
+        "sensitivities": ["Rates", "Yield curve", "Credit", "Defaults"],
+    }
+
+
+def test_the_five_styles_are_listed_with_their_drivers_and_sensitivities(
+    client: TestClient, auth_headers: dict[str, str]
+) -> None:
+    response = client.get("/api/baskets/styles", headers=auth_headers)
+
+    assert response.status_code == 200
+    styles = response.json()["styles"]
+    assert [(s["key"], s["name"], s["driver"]) for s in styles] == [
+        ("growth", "Growth", "Future earnings growth"),
+        ("defensive", "Defensive", "Stability of demand"),
+        ("cyclical", "Cyclical", "Economic growth"),
+        ("commodities", "Commodities", "Supply/demand balance"),
+        ("financial", "Financial", "Profitability of financial intermediation"),
+    ]
+    assert styles[0]["sensitivities"] == ["Capex", "Innovation", "Interest rates", "Liquidity"]
+    assert client.get("/api/baskets/styles").status_code == 401

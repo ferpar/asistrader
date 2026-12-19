@@ -33,6 +33,7 @@ const RANKING: RankingRow[] = [
       markets: { known: [], unknown: 3 },
       indicators: measured(`B${i}`, i / 100, 40 + i),
       description: null,
+      style: null,
     }
   }),
   {
@@ -43,6 +44,7 @@ const RANKING: RankingRow[] = [
     markets: { known: [], unknown: 3 },
     indicators: measured('B31', null, null),
     description: null,
+    style: null,
   },
 ]
 
@@ -196,7 +198,7 @@ describe('Filter bar on the Basket ranking', () => {
 describe('"Is one of" filters on the Basket ranking', () => {
   beforeEach(() => localStorage.clear())
 
-  const base = { memberCount: 2, indicators: measured('X', 0.1, 50), description: null }
+  const base = { memberCount: 2, indicators: measured('X', 0.1, 50), description: null, style: null }
   const rows: RankingRow[] = [
     { ...base, kind: 'curated', id: 1, name: 'Spain', markets: { known: [{ code: 'ES', members: 2 }], unknown: 0 } },
     {

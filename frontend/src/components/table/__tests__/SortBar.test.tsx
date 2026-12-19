@@ -65,6 +65,7 @@ const curated = (id: number, name: string, memberCount: number): RankingRow => (
   markets: { known: [], unknown: memberCount },
   indicators: buildTickerIndicators(`B${id}`, [], null),
   description: null,
+  style: null,
 })
 
 /** Each table, its storage key, its default sort as the bar shows it, and a column to sort by. */

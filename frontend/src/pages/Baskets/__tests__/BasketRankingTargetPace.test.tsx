@@ -17,6 +17,7 @@ const basket = (id: number, name: string, closes: DatedClose[]): RankingRow => (
   markets: marketsOf(['US']),
   indicators: buildIndexIndicators(`basket:${id}`, points(closes), null),
   description: null,
+  style: null,
 })
 
 const benchmark = (symbol: string, name: string, closes: DatedClose[]): RankingRow => ({

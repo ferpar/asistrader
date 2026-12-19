@@ -10,9 +10,9 @@ const markets = { known: [], unknown: 0 }
 const ind = (key: string) => buildTickerIndicators(key, [], null)
 
 const ROWS: RankingRow[] = [
-  { kind: 'curated', id: 1, name: 'Chips', memberCount: 3, markets, indicators: ind('b1'), description: null, vigor: vigorOf(72) },
-  { kind: 'personal', id: 2, name: 'Mine', memberCount: 1, markets, indicators: ind('b2'), description: null, vigor: vigorOf(25) },
-  { kind: 'curated', id: 3, name: 'New', memberCount: 0, markets, indicators: ind('b3'), description: null },
+  { kind: 'curated', id: 1, name: 'Chips', memberCount: 3, markets, indicators: ind('b1'), description: null, style: null, vigor: vigorOf(72) },
+  { kind: 'personal', id: 2, name: 'Mine', memberCount: 1, markets, indicators: ind('b2'), description: null, style: null, vigor: vigorOf(25) },
+  { kind: 'curated', id: 3, name: 'New', memberCount: 0, markets, indicators: ind('b3'), description: null, style: null },
   { kind: 'benchmark', id: '^GSPC', name: 'S&P 500', memberCount: null, markets, indicators: ind('^GSPC'), details: NO_DETAILS, vigor: vigorOf(48) },
 ]
 

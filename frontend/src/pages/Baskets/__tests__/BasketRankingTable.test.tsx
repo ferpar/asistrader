@@ -2,10 +2,15 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { fireEvent, render, screen, within } from '@testing-library/react'
 import { buildTickerIndicators } from '../../../domain/radar/indicatorBuild'
 import { marketsOf } from '../../../domain/basket/market'
-import type { RankingRow } from '../../../domain/basket/types'
+import type { BasketStyle, RankingRow } from '../../../domain/basket/types'
 import { FilteredBasketRankingTable } from '../testing/FilteredBasketRankingTable'
 
-const basket = (id: number, name: string, members: (string | null)[]): RankingRow => ({
+const basket = (
+  id: number,
+  name: string,
+  members: (string | null)[],
+  style: BasketStyle | null = null,
+): RankingRow => ({
   kind: 'curated',
   id,
   name,
@@ -13,6 +18,7 @@ const basket = (id: number, name: string, members: (string | null)[]): RankingRo
   markets: marketsOf(members),
   indicators: buildTickerIndicators(`B${id}`, [], null),
   description: null,
+  style,
 })
 
 const benchmark = (symbol: string, name: string, market: string | null): RankingRow => ({
@@ -141,5 +147,98 @@ describe('Opening a Basket from the ranking', () => {
     fireEvent.click(within(rowOf('Europe')).getByRole('button', { name: 'Copy' }))
     expect(onCopy).toHaveBeenCalledWith(2)
     expect(onOpen).not.toHaveBeenCalled()
+  })
+})
+
+const GROWTH: BasketStyle = {
+  key: 'growth',
+  name: 'Growth',
+  driver: 'Future earnings growth',
+  sensitivities: ['Capex', 'Innovation', 'Interest rates', 'Liquidity'],
+}
+const FINANCIAL: BasketStyle = {
+  key: 'financial',
+  name: 'Financial',
+  driver: 'Profitability of financial intermediation',
+  sensitivities: ['Rates', 'Yield curve', 'Credit', 'Defaults'],
+}
+
+describe('Style column on the Basket ranking', () => {
+  beforeEach(() => localStorage.clear())
+
+  const STYLED: RankingRow[] = [
+    basket(1, 'Spanish banks', ['ES'], FINANCIAL),
+    basket(2, 'AI', ['US'], GROWTH),
+    basket(3, 'Chips', ['US'], GROWTH),
+    basket(4, 'Spain', ['ES']),
+    benchmark('^GSPC', 'S&P 500', 'US'),
+  ]
+  const cellUnder = (name: string, column: string) => {
+    const headers = screen.getAllByRole('columnheader').map((th) => th.textContent)
+    return within(rowOf(name)).getAllByRole('cell')[headers.findIndex((h) => h?.startsWith(column))]
+  }
+  const filterBar = () => screen.getByRole('group', { name: 'Filters' })
+  function pickStyles(labels: string[]) {
+    fireEvent.click(within(filterBar()).getByRole('button', { name: '+ Filter' }))
+    const editor = screen.getByRole('form', { name: 'Edit filter' })
+    fireEvent.change(within(editor).getByLabelText('Filter column'), { target: { value: 'style' } })
+    for (const label of labels) fireEvent.click(within(editor).getByRole('checkbox', { name: label }))
+    fireEvent.click(within(editor).getByRole('button', { name: 'Apply' }))
+  }
+
+  it('shows the Style next to Kind, with its driver and sensitivities on hover; — without one', () => {
+    render(<FilteredBasketRankingTable rows={STYLED} onOpen={() => {}} />)
+
+    const headers = screen.getAllByRole('columnheader').map((th) => th.textContent)
+    expect(headers.findIndex((h) => h?.startsWith('Style'))).toBe(headers.findIndex((h) => h?.startsWith('Kind')) + 1)
+    expect(cellUnder('AI', 'Style').textContent).toBe('Growth')
+    expect(screen.getAllByTitle(/^Driver: Future earnings growth/)[0].getAttribute('title')).toBe(
+      'Driver: Future earnings growth\nSensitivities: Capex, Innovation, Interest rates, Liquidity',
+    )
+    expect(within(cellUnder('Spanish banks', 'Style')).getByText('Financial').getAttribute('title')).toBe(
+      'Driver: Profitability of financial intermediation\nSensitivities: Rates, Yield curve, Credit, Defaults',
+    )
+    expect(cellUnder('Spain', 'Style').textContent).toBe('—')
+    expect(cellUnder('S&P 500', 'Style').textContent).toBe('—')
+  })
+
+  it('sorts by Style, no Style last', () => {
+    render(<FilteredBasketRankingTable rows={STYLED} onOpen={() => {}} />)
+
+    fireEvent.click(screen.getByRole('columnheader', { name: /^Style/ }))
+    const names = bodyNames()
+    expect(names.slice(0, 3)).toEqual(['Spanish banks', 'AI', 'Chips'])
+    expect(names.slice(3).sort()).toEqual(['S&P 500', 'Spain'])
+  })
+
+  it('offers each Style present and "No Style" in the "is one of" filter', () => {
+    render(<FilteredBasketRankingTable rows={STYLED} onOpen={() => {}} />)
+
+    fireEvent.click(within(filterBar()).getByRole('button', { name: '+ Filter' }))
+    const editor = screen.getByRole('form', { name: 'Edit filter' })
+    fireEvent.change(within(editor).getByLabelText('Filter column'), { target: { value: 'style' } })
+    expect(within(editor).getAllByRole('checkbox').map((c) => c.parentElement!.textContent)).toEqual([
+      'Financial',
+      'Growth',
+      'No Style',
+    ])
+  })
+
+  it('filters by Style', () => {
+    render(<FilteredBasketRankingTable rows={STYLED} onOpen={() => {}} />)
+
+    pickStyles(['Growth'])
+
+    expect(screen.getByRole('button', { name: 'Edit filter Style: Growth' })).toBeTruthy()
+    expect(bodyNames().sort()).toEqual(['AI', 'Chips'])
+  })
+
+  it('keeps the rows without a Style, Benchmarks included, under "No Style"', () => {
+    render(<FilteredBasketRankingTable rows={STYLED} onOpen={() => {}} />)
+
+    pickStyles(['No Style', 'Financial'])
+
+    expect(screen.getByRole('button', { name: 'Edit filter Style: Financial, No Style' })).toBeTruthy()
+    expect(bodyNames().sort()).toEqual(['S&P 500', 'Spain', 'Spanish banks'])
   })
 })

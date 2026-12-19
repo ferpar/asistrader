@@ -11,6 +11,7 @@ from sqlalchemy import func, or_
 from sqlalchemy.orm import Session, selectinload
 
 from asistrader import market_data
+from asistrader.models.basket_style import BasketStyle
 from asistrader.models.db import Basket, BasketKind, BasketMember, Ticker
 from asistrader.services.daily_series import (
     CarriedSeries,
@@ -122,7 +123,8 @@ def create_personal_basket(
 def copy_basket(
     db: Session, user_id: int, basket_id: int, name: str | None = None
 ) -> Basket:
-    """A new Personal Basket with the same members as a visible Basket.
+    """A new Personal Basket with the same members (and description and
+    Style) as a visible Basket.
 
     Usually a Curated one, so the user can tweak a ready-made group. The copy
     is independent: later changes to either side don't touch the other.
@@ -135,6 +137,7 @@ def copy_basket(
         owner_user_id=user_id,
         name=name,
         description=source.description,
+        style=source.style,
         members=[BasketMember(ticker=m.ticker) for m in source.members],
     )
     db.add(copy)
@@ -158,13 +161,17 @@ def own_personal_basket(db: Session, user_id: int, basket_id: int) -> Basket:
 def update_personal_basket(
     db: Session, user_id: int, basket_id: int, fields: dict
 ) -> Basket:
-    """Apply the given fields (`name`, `description`) to the user's Personal Basket."""
+    """Apply the given fields (`name`, `description`, `style`) to the user's
+    Personal Basket. A `style` of None clears the Basket's Style."""
     basket = own_personal_basket(db, user_id, basket_id)
     if fields.get("name") is not None:
         ensure_name_free(db, user_id, fields["name"], exclude_id=basket.id)
         basket.name = fields["name"]
     if "description" in fields:
         basket.description = fields["description"]
+    if "style" in fields:
+        style = fields["style"]
+        basket.style = BasketStyle(style).value if style is not None else None
     db.commit()
     db.refresh(basket)
     return basket
@@ -208,28 +215,40 @@ def remove_member(db: Session, user_id: int, basket_id: int, symbol: str) -> Non
 IndexSeries = tuple[list[date], list[float]]
 
 
-def _adjusted_closes(db: Session, symbols: set[str]) -> dict[str, list[tuple[date, float]]]:
-    """Each symbol's adjusted closes in date order, in one market-data read.
+# A member whose latest close is more than this many business days before
+# the index day stops contributing (delisted, renamed, data gone), instead of
+# being carried forward forever as a 0% return. Holidays are shorter.
+STALE_AFTER_BUSINESS_DAYS = 5
+
+#: Calendar days of closes read before the first day a Basket Index is asked
+#: for. A close is carried at most `STALE_AFTER_BUSINESS_DAYS` business days,
+#: so from that first day on (and the business day before it, which its
+#: return starts from) every member is current or stale exactly as over the
+#: whole stored history: the index has the same daily returns as one chained
+#: from the earliest member's first close, its levels off by a constant factor.
+INDEX_WARMUP_DAYS = 14
+
+
+def _adjusted_closes(
+    db: Session, symbols: set[str], start: date
+) -> dict[str, list[tuple[date, float]]]:
+    """Each symbol's adjusted closes in date order, from `INDEX_WARMUP_DAYS`
+    before `start`, in one market-data read.
 
     Days not yet backfilled (no adjusted close) are skipped: a Basket Index
     is a measurement and never mixes in raw closes (ADR 0002).
     """
     if not symbols:
         return {}
-    closes = market_data.bars(db).get_closes(sorted(symbols))
+    since = start - timedelta(days=INDEX_WARMUP_DAYS)
+    closes = market_data.bars(db).get_closes(sorted(symbols), start=since)
     return {s: closes[s.upper()].adjusted() for s in symbols}
-
-
-# A member whose latest close is more than this many business days before
-# the index day stops contributing (delisted, renamed, data gone), instead of
-# being carried forward forever as a 0% return. Holidays are shorter.
-STALE_AFTER_BUSINESS_DAYS = 5
 
 
 def _index_from_closes(closes: dict[str, list[tuple[date, float]]]) -> IndexSeries:
     """Chain an equal-weighted Basket Index from 100 over business days.
 
-    Starts at the earliest member's first adjusted close and runs to the
+    Starts at the earliest member's first adjusted close given and runs to the
     latest close any member has. Each member's last close is carried forward
     over days it has no row (a market holiday is a 0% return for it), for up
     to `STALE_AFTER_BUSINESS_DAYS` business days; after that the member stops
@@ -265,42 +284,46 @@ def _index_from_closes(closes: dict[str, list[tuple[date, float]]]) -> IndexSeri
     return dates, values
 
 
-def _trim(series: IndexSeries, start_date: date | None) -> IndexSeries:
-    if start_date is None:
-        return series
+def _trim(series: IndexSeries, start: date) -> IndexSeries:
     dates, values = series
-    keep = [i for i, d in enumerate(dates) if d >= start_date]
+    keep = [i for i, d in enumerate(dates) if d >= start]
     return [dates[i] for i in keep], [values[i] for i in keep]
 
 
 def get_basket_index(
-    db: Session, user_id: int, basket_id: int, start_date: date | None = None
+    db: Session, user_id: int, basket_id: int, start_date: date
 ) -> IndexSeries:
-    """One visible Basket's index as (dates, levels), optionally from `start_date`.
-
-    Trimming doesn't rebase: levels stay chained from the Basket's own start.
-    """
+    """One visible Basket's index as (dates, levels) from `start_date`
+    (see `indexes_of`)."""
     basket = get_visible_basket(db, user_id, basket_id)
-    symbols = {m.ticker for m in basket.members}
-    return _trim(_index_from_closes(_adjusted_closes(db, symbols)), start_date)
+    return indexes_of(db, [basket], start_date)[basket.id]
 
 
 def get_visible_basket_indexes(
-    db: Session, user_id: int, start_date: date | None = None
+    db: Session, user_id: int, start_date: date
 ) -> dict[int, IndexSeries]:
-    """Every visible Basket's index, keyed by Basket id, reading closes once."""
-    indexes = indexes_of(db, get_visible_baskets(db, user_id))
-    return {basket_id: _trim(series, start_date) for basket_id, series in indexes.items()}
+    """Every visible Basket's index from `start_date`, keyed by Basket id,
+    reading closes once (see `indexes_of`)."""
+    return indexes_of(db, get_visible_baskets(db, user_id), start_date)
 
 
-def indexes_of(db: Session, baskets: list[Basket]) -> dict[int, IndexSeries]:
-    """The full index of each given Basket, keyed by id, reading closes once.
+def indexes_of(db: Session, baskets: list[Basket], start: date) -> dict[int, IndexSeries]:
+    """Each given Basket's index from `start` to its latest close, keyed by
+    id, reading closes once.
+
+    Only the closes from `INDEX_WARMUP_DAYS` before `start` are read, never
+    the members' whole history: the levels are chained from 100 at the first
+    close of that read, not rebased to `start` and not chained from the
+    Basket's own start. Their daily returns are the same either way, so only
+    ratios of levels mean anything: charts rebase them, and the measures and
+    Vigor are scale-free. Two reads from different starts differ by a
+    constant factor (in floating point, not exactly).
 
     No visibility check: for callers that already chose the Baskets (the
     visible ones above, or every Basket for the Vigor history)."""
-    closes = _adjusted_closes(db, {m.ticker for b in baskets for m in b.members})
+    closes = _adjusted_closes(db, {m.ticker for b in baskets for m in b.members}, start)
     return {
-        b.id: _index_from_closes({m.ticker: closes[m.ticker] for m in b.members})
+        b.id: _trim(_index_from_closes({m.ticker: closes[m.ticker] for m in b.members}), start)
         for b in baskets
     }
 
