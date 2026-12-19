@@ -3,11 +3,10 @@ import type { DatedClose } from '../radar/types'
 import { toLocalDateIso } from '../../utils/dateOnly'
 import {
   addYears,
-  computeTargetPace,
   dayIso,
   isoDay,
-  TARGET_PACE_SESSIONS,
-  type TargetPace,
+  targetPaceOrReason,
+  type TargetPaceOrReason,
   type TargetYear,
 } from './targetPace'
 
@@ -92,7 +91,7 @@ export function holdingTargetYear(
 }
 
 /** A Holding's Target Pace, or why it has none. */
-export type HoldingTargetPace = { pace: TargetPace; reason: null } | { pace: null; reason: string }
+export type HoldingTargetPace = TargetPaceOrReason
 
 /**
  * A Holding's Target Pace on `asOf` (ISO date) from its remaining Lots and
@@ -111,12 +110,5 @@ export function holdingTargetPace(
   if (!year) {
     return { pace: null, reason: 'The price history doesn’t reach back to the latest anniversary' }
   }
-  const pace = computeTargetPace(closes, year, yearlyTarget, asOf)
-  if (!pace) {
-    return {
-      pace: null,
-      reason: `Not enough price history: Target Pace needs ${TARGET_PACE_SESSIONS.short} sessions`,
-    }
-  }
-  return { pace, reason: null }
+  return targetPaceOrReason(closes, year, yearlyTarget, asOf)
 }

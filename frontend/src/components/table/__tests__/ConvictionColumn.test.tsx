@@ -65,7 +65,7 @@ async function setup() {
           <HoldingsTable holdings={HOLDINGS} assetClasses={[GROUP]} currency="USD" yearlyTarget={0.3} onOverride={vi.fn(async () => {})} />
         </section>
         <section aria-label="Members">
-          <BasketMembersTable members={MEMBERS} onOpenPortfolio={() => {}} />
+          <BasketMembersTable yearlyTarget={0.3} members={MEMBERS} onOpenPortfolio={() => {}} />
         </section>
       </ContainerProvider>,
     )

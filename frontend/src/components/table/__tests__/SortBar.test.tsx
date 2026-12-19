@@ -101,7 +101,7 @@ const TABLES = [
     column: 'Held in',
     table: () => (
       <ContainerProvider container={container}>
-        <BasketMembersTable members={[{ symbol: 'AAPL', name: null, heldIn: [] }]} onOpenPortfolio={() => {}} />
+        <BasketMembersTable yearlyTarget={0.3} members={[{ symbol: 'AAPL', name: null, heldIn: [] }]} onOpenPortfolio={() => {}} />
       </ContainerProvider>
     ),
   },

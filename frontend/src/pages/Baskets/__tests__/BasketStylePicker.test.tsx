@@ -94,6 +94,7 @@ describe('Editing a Personal Basket from the ranking', () => {
         updateBasket,
       },
       routerStore: { navigate: vi.fn() },
+      fundStore: { yearlyTarget$: observable(0.3) },
       vigorRankingStore: {
         load: vi.fn(),
         ranking: () => ({ history: historyOf([], []), loading: false, error: null }),

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { observer } from '@legendapp/state/react'
-import { useBasketStore, useRouterStore, useTickerStore } from '../../container/ContainerContext'
+import { useBasketStore, useFundStore, useRouterStore, useTickerStore } from '../../container/ContainerContext'
 import { BasketRankingTable, useBasketRankingFilters } from './BasketRankingTable'
 import { BasketDetailPage } from './BasketDetailPage'
 import { BasketNameDialog } from './BasketNameDialog'
@@ -44,11 +44,12 @@ const BasketRanking = observer(function BasketRanking() {
   const basketStore = useBasketStore()
   const routerStore = useRouterStore()
   const tickerStore = useTickerStore()
+  const yearlyTarget = useFundStore().yearlyTarget$.get()
   const rows = basketStore.rows$.get()
   const loading = basketStore.loading$.get()
   const error = basketStore.error$.get()
   // One filter bar narrows both the table and BCR.
-  const filter = useBasketRankingFilters(rows)
+  const filter = useBasketRankingFilters(rows, yearlyTarget)
   // Until the rows load nothing matches: keep BCR whole rather than empty meanwhile.
   const bcrRows = filter.active && rows.length > 0 ? filter.matching : null
   const [dialog, setDialog] = useState<Dialog | null>(null)

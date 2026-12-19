@@ -16,10 +16,28 @@ import { useTopN } from '../../hooks/useTopN'
 import { FilterBar } from '../../components/table/FilterBar'
 import { measureFields, type ChoiceField } from '../../components/table/rowFilters'
 import { useRowFilters, type RowFilterState } from '../../components/table/useRowFilters'
+import { TargetPaceCell } from '../../components/table/TargetPaceCell'
+import {
+  CALENDAR_TARGET_PACE_TITLE,
+  TARGET_PACE_KEY,
+  TARGET_PACE_LABEL,
+  targetPaceChoiceField,
+} from '../../components/table/targetPaceColumn'
+import { targetPaceSortValue, type TargetPaceOrReason } from '../../domain/targetPace/targetPace'
+import { calendarTargetPace } from '../../domain/targetPace/calendarYear'
+import { localTodayIso } from '../../utils/dateOnly'
 import { BasketInfo, InstrumentInfo } from '../../components/InstrumentInfo'
 import styles from './Baskets.module.css'
 
-type RankingKey = 'name' | 'kind' | 'style' | 'market' | 'members' | typeof VIGOR_KEY | MeasureKey
+type RankingKey =
+  | 'name'
+  | 'kind'
+  | 'style'
+  | 'market'
+  | 'members'
+  | typeof TARGET_PACE_KEY
+  | typeof VIGOR_KEY
+  | MeasureKey
 
 /** Every sortable column's header label, for the sort bar (and the saved order's check). */
 const SORT_LABELS: Record<RankingKey, string> = {
@@ -28,6 +46,7 @@ const SORT_LABELS: Record<RankingKey, string> = {
   style: 'Style',
   market: 'Market',
   members: 'Members',
+  [TARGET_PACE_KEY]: TARGET_PACE_LABEL,
   [VIGOR_KEY]: VIGOR_LABEL,
   ...MEASURE_LABELS,
 }
@@ -42,7 +61,7 @@ const KIND_LABEL: Record<RankingRow['kind'], string> = {
 /** A row's Style; benchmarks have none. */
 const styleOf = (row: RankingRow): BasketStyle | null => (row.kind === 'benchmark' ? null : row.style)
 
-function value(row: RankingRow, key: RankingKey): string | number | null {
+function value(row: RankingRow, key: Exclude<RankingKey, typeof TARGET_PACE_KEY>): string | number | null {
   if (isMeasureKey(key)) return measureValue(row.indicators, key)
   if (key === VIGOR_KEY) return vigorScore(row.vigor)
   switch (key) {
@@ -63,8 +82,9 @@ type BasketRow = Extract<RankingRow, { kind: BasketKind }>
 
 /**
  * Filterable on Vigor and the shared measures, and with "is one of" on Kind,
- * Style and Market; the search reads the name (and a benchmark's symbol, ISIN
- * and TradingView Code) and the Market, by code or country name.
+ * Style, Market and the Target Pace state; the search reads the name (and a
+ * benchmark's symbol, ISIN and TradingView Code) and the Market, by code or
+ * country name.
  */
 const FILTER_FIELDS = [vigorField((row: RankingRow) => row.vigor), ...measureFields((row: RankingRow) => row.indicators)]
 
@@ -157,16 +177,49 @@ function StyleCell({ style }: { style: BasketStyle | null }) {
   )
 }
 
-/** The Basket ranking's filters and the rows they keep. */
-export type BasketRankingFilters = RowFilterState<RankingRow>
+
+/**
+ * The Basket ranking's filters and the rows they keep, with each row's
+ * Target Pace (which the state filter reads and the table shows).
+ */
+export type BasketRankingFilters = RowFilterState<RankingRow> & {
+  /** A row's Target Pace on the calendar year, or why it has none. */
+  paceOf: (row: RankingRow) => TargetPaceOrReason
+}
+
+const NO_ROW_PACE: TargetPaceOrReason = { pace: null, reason: 'Not measured yet' }
+
+/**
+ * Each row's Target Pace on the calendar year against `yearlyTarget`: a
+ * Basket on its Basket Index, a Benchmark on its closes. Everything here
+ * shares one clock, so the rows compare directly.
+ */
+function rankingPaces(rows: readonly RankingRow[], yearlyTarget: number): Map<RankingRow, TargetPaceOrReason> {
+  const asOf = localTodayIso()
+  return new Map(
+    rows.map((row) => [
+      row,
+      row.indicators.error
+        ? { pace: null, reason: row.indicators.error }
+        : calendarTargetPace(row.indicators.datedCloses, yearlyTarget, asOf),
+    ]),
+  )
+}
 
 /**
  * The Basket ranking's filters (saved as the `basketRanking` table's), held
- * by the page so one filter bar narrows both the table and the BCR chart.
+ * by the page so one filter bar narrows both the table and the BCR chart,
+ * and each row's Target Pace against the user's `yearlyTarget`.
  */
-export function useBasketRankingFilters(rows: readonly RankingRow[]): BasketRankingFilters {
-  const choices = useMemo(() => choiceFields(rows), [rows])
-  return useRowFilters('basketRanking', rows, FILTER_FIELDS, filterText, choices)
+export function useBasketRankingFilters(rows: readonly RankingRow[], yearlyTarget: number): BasketRankingFilters {
+  const paces = useMemo(() => rankingPaces(rows, yearlyTarget), [rows, yearlyTarget])
+  const paceOf = useCallback((row: RankingRow) => paces.get(row) ?? NO_ROW_PACE, [paces])
+  const choices = useMemo(
+    () => [...choiceFields(rows), targetPaceChoiceField((row: RankingRow) => paceOf(row).pace)],
+    [rows, paceOf],
+  )
+  const state = useRowFilters('basketRanking', rows, FILTER_FIELDS, filterText, choices)
+  return { ...state, paceOf }
 }
 
 interface BasketRankingTableProps {
@@ -183,7 +236,8 @@ const keepClick = (e: MouseEvent) => e.stopPropagation()
 
 /**
  * Baskets and benchmark reference rows measured on their index series, with
- * their Vigor (breakdown on hover), sorted by Momentum Score by default. Every column sorts; shift-click adds a
+ * their Target Pace on the calendar year (from `filter.paceOf`) and their
+ * Vigor (breakdown on hover), sorted by Momentum Score by default. Every column sorts; shift-click adds a
  * tie-breaker. The Kind column marks Curated, Personal and benchmark rows;
  * the Style column names a Basket's Style (its driver and sensitivities on
  * hover); the Market column shows where each is listed. A Basket's whole row opens
@@ -197,7 +251,12 @@ const keepClick = (e: MouseEvent) => e.stopPropagation()
  */
 export function BasketRankingTable({ rows, filter, onOpen, renderActions }: BasketRankingTableProps) {
   const sort = useMultiSort<RankingKey>([{ key: 'momentum', dir: 'desc' }], SORT_PERSIST)
-  const getValue = useCallback(value, [])
+  const { paceOf } = filter
+  const getValue = useCallback(
+    (row: RankingRow, key: RankingKey) =>
+      key === TARGET_PACE_KEY ? targetPaceSortValue(paceOf(row).pace) : value(row, key),
+    [paceOf],
+  )
   const docking = useTableDocking('basketRanking')
   const sorted = useSortedRows(filter.matching, sort.terms, getValue)
   const top = useTopN(sorted, RANKING_ROW_LIMIT)
@@ -224,6 +283,7 @@ export function BasketRankingTable({ rows, filter, onOpen, renderActions }: Bask
             {th('Style', 'style', 'The economic behaviour a Basket bets on', false)}
             {th('Market', 'market', 'The countries where the instruments are listed', false)}
             {th('Members', 'members')}
+            {th(TARGET_PACE_LABEL, TARGET_PACE_KEY, CALENDAR_TARGET_PACE_TITLE)}
             <VigorHeader sort={sort} />
             <MeasureHeaders sort={sort} />
             {renderActions && <th aria-label="Actions" />}
@@ -247,6 +307,10 @@ export function BasketRankingTable({ rows, filter, onOpen, renderActions }: Bask
                 <MarketCell markets={row.markets} />
               </td>
             )
+            const { pace, reason } = paceOf(row)
+            const targetPace = (
+              <TargetPaceCell pace={pace} emptyTitle={reason ?? ''} className={styles.num} emptyClassName={styles.muted} />
+            )
             if (row.kind === 'benchmark') {
               return (
                 <tr key={`${row.kind}:${row.id}`} className={styles.inertRow}>
@@ -258,6 +322,7 @@ export function BasketRankingTable({ rows, filter, onOpen, renderActions }: Bask
                   {style}
                   {market}
                   <td className={styles.num}>—</td>
+                  {targetPace}
                   <VigorCell vigor={row.vigor} emptyClassName={styles.muted} />
                   <MeasureCells indicators={row.indicators} />
                   {renderActions && <td className={styles.rowActions} />}
@@ -287,6 +352,7 @@ export function BasketRankingTable({ rows, filter, onOpen, renderActions }: Bask
                 {style}
                 {market}
                 <td className={styles.num}>{row.memberCount}</td>
+                {targetPace}
                 <VigorCell vigor={row.vigor} emptyClassName={styles.muted} />
                 <MeasureCells indicators={row.indicators} />
                 {renderActions && (
