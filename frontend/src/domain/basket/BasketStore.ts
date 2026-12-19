@@ -1,7 +1,7 @@
 import { observable } from '@legendapp/state'
-import type { IBasketRepository } from './IBasketRepository'
+import type { BasketChanges, IBasketRepository } from './IBasketRepository'
 import type { BenchmarkOverlayStore } from '../benchmark/BenchmarkOverlayStore'
-import type { Basket, RankingRow } from './types'
+import type { Basket, BasketStyle, RankingRow } from './types'
 import type { IVigorRepository } from '../vigor/IVigorRepository'
 import type { Vigor } from '../vigor/types'
 import { buildIndexIndicators } from '../radar/indicatorBuild'
@@ -27,10 +27,14 @@ import { detailsOf } from '../ticker/instrumentDetails'
  * Each row also carries its Vigor, scored by the backend on the same series
  * (the Basket Index; the benchmark's closes, once synced). A Vigor failure
  * leaves the rows unscored rather than hiding them.
+ *
+ * `styles$` holds the five Styles a Personal Basket may be given, loaded
+ * with the ranking; a failure there keeps the ones already loaded.
  */
 export class BasketStore {
   readonly baskets$ = observable<Basket[]>([])
   readonly rows$ = observable<RankingRow[]>([])
+  readonly styles$ = observable<BasketStyle[]>([])
   readonly loading$ = observable(false)
   readonly error$ = observable<string | null>(null)
 
@@ -45,11 +49,12 @@ export class BasketStore {
     this.error$.set(null)
     const start = startDate()
     try {
-      const [baskets, indexes, benchmarkRows, basketVigor] = await Promise.all([
+      const [baskets, indexes, benchmarkRows, basketVigor, styles] = await Promise.all([
         this.basketRepo.fetchBaskets(),
         this.basketRepo.fetchBasketIndexes(start),
         this.loadBenchmarkRows(start),
         this.vigor.fetchBasketVigor().catch((): Record<number, Vigor> => ({})),
+        this.basketRepo.fetchStyles().catch(() => this.styles$.peek()),
       ])
       const basketRows: RankingRow[] = baskets.map((b) => ({
         kind: b.kind,
@@ -59,9 +64,11 @@ export class BasketStore {
         markets: marketsOf(b.members.map((m) => b.memberMarkets[m])),
         indicators: buildIndexIndicators(`basket:${b.id}`, indexes.data[b.id] ?? [], indexes.errors[b.id] ?? null),
         description: b.description,
+        style: b.style,
         vigor: basketVigor[b.id],
       }))
       this.baskets$.set(baskets)
+      this.styles$.set(styles)
       this.rows$.set([...basketRows, ...benchmarkRows])
     } catch (err) {
       this.error$.set(err instanceof Error ? err.message : 'Failed to load baskets')
@@ -103,11 +110,14 @@ export class BasketStore {
     return basket
   }
 
-  async renameBasket(id: number, name: string): Promise<Basket> {
-    const basket = await this.basketRepo.renameBasket(id, name)
+  /** Rename a Personal Basket, or set or clear its Style. */
+  async updateBasket(id: number, changes: BasketChanges): Promise<Basket> {
+    const basket = await this.basketRepo.updateBasket(id, changes)
     this.replace(basket)
     this.rows$.set(
-      this.rows$.peek().map((r) => (r.kind !== 'benchmark' && r.id === id ? { ...r, name: basket.name } : r)),
+      this.rows$
+        .peek()
+        .map((r) => (r.kind !== 'benchmark' && r.id === id ? { ...r, name: basket.name, style: basket.style } : r)),
     )
     return basket
   }

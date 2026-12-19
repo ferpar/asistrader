@@ -1,5 +1,6 @@
-import { useCallback, type MouseEvent, type ReactNode } from 'react'
-import type { BasketKind, RankingRow } from '../../domain/basket/types'
+import { useCallback, useMemo, type MouseEvent, type ReactNode } from 'react'
+import type { BasketKind, BasketStyle, RankingRow } from '../../domain/basket/types'
+import { NO_STYLE, NO_STYLE_LABEL, styleTitle } from '../../domain/basket/style'
 import { countryName, flagOf, marketDisplay, marketLabel, marketTitle, type Markets } from '../../domain/basket/market'
 import { useMultiSort, useSortedRows } from '../../hooks/useMultiSort'
 import { SortableTh } from '../../components/table/SortableTh'
@@ -18,12 +19,13 @@ import { useRowFilters, type RowFilterState } from '../../components/table/useRo
 import { BasketInfo, InstrumentInfo } from '../../components/InstrumentInfo'
 import styles from './Baskets.module.css'
 
-type RankingKey = 'name' | 'kind' | 'market' | 'members' | typeof VIGOR_KEY | MeasureKey
+type RankingKey = 'name' | 'kind' | 'style' | 'market' | 'members' | typeof VIGOR_KEY | MeasureKey
 
 /** Every sortable column's header label, for the sort bar (and the saved order's check). */
 const SORT_LABELS: Record<RankingKey, string> = {
   name: 'Basket',
   kind: 'Kind',
+  style: 'Style',
   market: 'Market',
   members: 'Members',
   [VIGOR_KEY]: VIGOR_LABEL,
@@ -37,6 +39,9 @@ const KIND_LABEL: Record<RankingRow['kind'], string> = {
   benchmark: 'Benchmark',
 }
 
+/** A row's Style; benchmarks have none. */
+const styleOf = (row: RankingRow): BasketStyle | null => (row.kind === 'benchmark' ? null : row.style)
+
 function value(row: RankingRow, key: RankingKey): string | number | null {
   if (isMeasureKey(key)) return measureValue(row.indicators, key)
   if (key === VIGOR_KEY) return vigorScore(row.vigor)
@@ -45,6 +50,8 @@ function value(row: RankingRow, key: RankingKey): string | number | null {
       return row.name
     case 'kind':
       return KIND_LABEL[row.kind]
+    case 'style':
+      return styleOf(row)?.name ?? null
     case 'market':
       return marketLabel(row.markets)
     case 'members':
@@ -55,9 +62,9 @@ function value(row: RankingRow, key: RankingKey): string | number | null {
 type BasketRow = Extract<RankingRow, { kind: BasketKind }>
 
 /**
- * Filterable on Vigor and the shared measures, and with "is one of" on Kind
- * and Market; the search reads the name (and a benchmark's symbol, ISIN and
- * TradingView Code) and the Market, by code or country name.
+ * Filterable on Vigor and the shared measures, and with "is one of" on Kind,
+ * Style and Market; the search reads the name (and a benchmark's symbol, ISIN
+ * and TradingView Code) and the Market, by code or country name.
  */
 const FILTER_FIELDS = [vigorField((row: RankingRow) => row.vigor), ...measureFields((row: RankingRow) => row.indicators)]
 
@@ -65,21 +72,38 @@ const FILTER_FIELDS = [vigorField((row: RankingRow) => row.vigor), ...measureFie
  * A row matches a Market filter when every one of its known Markets is
  * selected (`matchesChoice`): "Spain" keeps the Spanish Baskets, not mixed
  * ones holding a Spanish name. A benchmark's Market is its own listing's.
+ *
+ * A row without a Style has the value `NO_STYLE` ("No Style"), so it can be
+ * selected like a Style. Style names are read from the rows (the backend
+ * owns them), so the fields depend on the rows.
  */
-const CHOICE_FIELDS: ChoiceField<RankingRow>[] = [
-  {
-    key: 'kind',
-    label: 'Kind',
-    values: (row) => [row.kind],
-    labelOf: (kind) => KIND_LABEL[kind as RankingRow['kind']] ?? kind,
-  },
-  {
-    key: 'market',
-    label: 'Market',
-    values: (row) => row.markets.known.map((m) => m.code),
-    labelOf: countryName,
-  },
-]
+function choiceFields(rows: readonly RankingRow[]): ChoiceField<RankingRow>[] {
+  const styleNames = new Map<string, string>()
+  for (const row of rows) {
+    const style = styleOf(row)
+    if (style) styleNames.set(style.key, style.name)
+  }
+  return [
+    {
+      key: 'kind',
+      label: 'Kind',
+      values: (row) => [row.kind],
+      labelOf: (kind) => KIND_LABEL[kind as RankingRow['kind']] ?? kind,
+    },
+    {
+      key: 'style',
+      label: 'Style',
+      values: (row) => [styleOf(row)?.key ?? NO_STYLE],
+      labelOf: (key) => (key === NO_STYLE ? NO_STYLE_LABEL : (styleNames.get(key) ?? key)),
+    },
+    {
+      key: 'market',
+      label: 'Market',
+      values: (row) => row.markets.known.map((m) => m.code),
+      labelOf: countryName,
+    },
+  ]
+}
 const filterText = (row: RankingRow) => [
   row.name,
   ...(row.kind === 'benchmark' ? [row.id, row.details.isin, row.details.tradingViewCode] : []),
@@ -123,6 +147,16 @@ function MarketCell({ markets }: { markets: Markets }) {
   }
 }
 
+/** A Style cell: the Style's name, its driver and sensitivities on hover; — without one. */
+function StyleCell({ style }: { style: BasketStyle | null }) {
+  if (!style) return <span className={styles.muted}>—</span>
+  return (
+    <span className={styles.style} title={styleTitle(style)}>
+      {style.name}
+    </span>
+  )
+}
+
 /** The Basket ranking's filters and the rows they keep. */
 export type BasketRankingFilters = RowFilterState<RankingRow>
 
@@ -131,7 +165,8 @@ export type BasketRankingFilters = RowFilterState<RankingRow>
  * by the page so one filter bar narrows both the table and the BCR chart.
  */
 export function useBasketRankingFilters(rows: readonly RankingRow[]): BasketRankingFilters {
-  return useRowFilters('basketRanking', rows, FILTER_FIELDS, filterText, CHOICE_FIELDS)
+  const choices = useMemo(() => choiceFields(rows), [rows])
+  return useRowFilters('basketRanking', rows, FILTER_FIELDS, filterText, choices)
 }
 
 interface BasketRankingTableProps {
@@ -150,12 +185,13 @@ const keepClick = (e: MouseEvent) => e.stopPropagation()
  * Baskets and benchmark reference rows measured on their index series, with
  * their Vigor (breakdown on hover), sorted by Momentum Score by default. Every column sorts; shift-click adds a
  * tie-breaker. The Kind column marks Curated, Personal and benchmark rows;
- * the Market column shows where each is listed. A Basket's whole row opens
+ * the Style column names a Basket's Style (its driver and sensitivities on
+ * hover); the Market column shows where each is listed. A Basket's whole row opens
  * its detail view (its name stays a button for keyboard users); benchmark
  * rows don't react, as there is no benchmark detail view. The ⓘ after a name
  * tells what a Basket or benchmark is (clicking it, or in its popover, never
- * opens the row). The filter bar narrows the rows (measure thresholds, Kind
- * and Market, a search on name, Market, or a benchmark's ISIN or TradingView
+ * opens the row). The filter bar narrows the rows (measure thresholds, Kind,
+ * Style and Market, a search on name, Market, or a benchmark's ISIN or TradingView
  * Code) before they are sorted and capped; the page holds the filters, as
  * the BCR chart follows them too.
  */
@@ -185,6 +221,7 @@ export function BasketRankingTable({ rows, filter, onOpen, renderActions }: Bask
           <tr>
             {th('Basket', 'name', undefined, false, pinned)}
             {th('Kind', 'kind', undefined, false)}
+            {th('Style', 'style', 'The economic behaviour a Basket bets on', false)}
             {th('Market', 'market', 'The countries where the instruments are listed', false)}
             {th('Members', 'members')}
             <VigorHeader sort={sort} />
@@ -200,6 +237,11 @@ export function BasketRankingTable({ rows, filter, onOpen, renderActions }: Bask
                 <span className={`${styles.badge} ${styles[row.kind]}`}>{KIND_LABEL[row.kind]}</span>
               </td>
             )
+            const style = (
+              <td>
+                <StyleCell style={styleOf(row)} />
+              </td>
+            )
             const market = (
               <td>
                 <MarketCell markets={row.markets} />
@@ -213,6 +255,7 @@ export function BasketRankingTable({ rows, filter, onOpen, renderActions }: Bask
                     <InstrumentInfo symbol={row.id} name={row.name} details={row.details} />
                   </td>
                   {kind}
+                  {style}
                   {market}
                   <td className={styles.num}>—</td>
                   <VigorCell vigor={row.vigor} emptyClassName={styles.muted} />
@@ -241,6 +284,7 @@ export function BasketRankingTable({ rows, filter, onOpen, renderActions }: Bask
                   </span>
                 </td>
                 {kind}
+                {style}
                 {market}
                 <td className={styles.num}>{row.memberCount}</td>
                 <VigorCell vigor={row.vigor} emptyClassName={styles.muted} />

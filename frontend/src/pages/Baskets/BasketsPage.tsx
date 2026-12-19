@@ -4,8 +4,10 @@ import { useBasketStore, useRouterStore } from '../../container/ContainerContext
 import { BasketRankingTable, useBasketRankingFilters } from './BasketRankingTable'
 import { BasketDetailPage } from './BasketDetailPage'
 import { BasketNameDialog } from './BasketNameDialog'
+import { BasketEditDialog } from './BasketEditDialog'
 import { BasketMembersDialog } from './BasketMembersDialog'
 import { BcrChart } from './BcrChart'
+import type { BasketStyleKey } from '../../domain/basket/types'
 import styles from './Baskets.module.css'
 
 interface BasketsPageProps {
@@ -32,7 +34,7 @@ export function BasketsPage({ basketId }: BasketsPageProps) {
 /** Which Basket dialog is open on the ranking page, if any. */
 type Dialog =
   | { type: 'create' }
-  | { type: 'rename'; id: number; name: string }
+  | { type: 'edit'; id: number; name: string; style: BasketStyleKey | null }
   | { type: 'copy'; id: number; name: string }
   | { type: 'members'; id: number }
 
@@ -104,8 +106,11 @@ const BasketRanking = observer(function BasketRanking() {
               <button type="button" onClick={() => setDialog({ type: 'members', id: row.id })}>
                 Members
               </button>
-              <button type="button" onClick={() => setDialog({ type: 'rename', id: row.id, name: row.name })}>
-                Rename
+              <button
+                type="button"
+                onClick={() => setDialog({ type: 'edit', id: row.id, name: row.name, style: row.style?.key ?? null })}
+              >
+                Edit
               </button>
               <button type="button" className={styles.danger} onClick={() => handleDelete(row.id, row.name)}>
                 Delete
@@ -128,14 +133,14 @@ const BasketRanking = observer(function BasketRanking() {
           }}
         />
       )}
-      {dialog?.type === 'rename' && (
-        <BasketNameDialog
-          title="Rename Basket"
-          submitLabel="Rename"
+      {dialog?.type === 'edit' && (
+        <BasketEditDialog
           initialName={dialog.name}
+          initialStyle={dialog.style}
+          styles={basketStore.styles$.get()}
           onClose={closeDialog}
-          onSubmit={async (name) => {
-            await basketStore.renameBasket(dialog.id, name)
+          onSubmit={async (changes) => {
+            await basketStore.updateBasket(dialog.id, changes)
             closeDialog()
             rerankBcr()
           }}

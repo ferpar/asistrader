@@ -11,7 +11,7 @@ interface BasketNameDialogProps {
   onClose: () => void
 }
 
-/** Ask for a Personal Basket name: used to create, rename and copy. */
+/** Ask for a Personal Basket name: used to create and copy (editing is BasketEditDialog). */
 export function BasketNameDialog({ title, submitLabel, initialName = '', hint, onSubmit, onClose }: BasketNameDialogProps) {
   const [name, setName] = useState(initialName)
   const [error, setError] = useState<string | null>(null)

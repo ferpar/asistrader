@@ -21,6 +21,7 @@ const baskets: Basket[] = [1, 2, 3, 4].map((id) => ({
   name: `Basket ${id}`,
   description: null,
   slug: null,
+  style: null,
   members: [],
   memberMarkets: {},
 }))
