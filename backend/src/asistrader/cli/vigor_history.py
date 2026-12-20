@@ -4,10 +4,10 @@ Usage:
     python -m asistrader.cli.vigor_history [run] [--as-of YYYY-MM-DD]
     python -m asistrader.cli.vigor_history rebuild [SERIES ...] [--as-of YYYY-MM-DD] [--since YYYY-MM-DD]
 
-`run` (the default) is the nightly job, run as a scheduled task after
-Tickbase's Nightly Run (docs/deployment.md). It brings every instrument,
-Benchmark, Basket and Portfolio up to `--as-of` (default: yesterday, the
-last finished session):
+`run` (the default) is what the worker's hourly job does
+(`asistrader.tasks.refresh_vigor_history`, ADR 0008), run by hand. It brings
+every instrument, Benchmark, Basket and Portfolio up to `--as-of` (default:
+yesterday, the last finished session):
 
   * a new series is backfilled for a year;
   * a series whose inputs changed (a Basket's members, a Portfolio's
@@ -23,7 +23,7 @@ dropped.
 `rebuild` regenerates every series, or only the given ones
 (`instrument:AAPL`, `basket:3`, `portfolio:7`), from the sources, over the
 range each already has (or from `--since`). Run it after committing new
-`BOUNDS` from `calibrate_vigor` (the nightly run would also notice the new
+`BOUNDS` from `calibrate_vigor` (the hourly run would also notice the new
 bounds and recompute) or after repairing bars.
 
 Exits 1 when market data is unavailable. A Portfolio whose Transactions
@@ -58,7 +58,7 @@ def _series(text: str) -> SeriesRef:
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="asistrader.cli.vigor_history",
-        description="Write the daily Vigor history (nightly run) or rebuild it from the sources.",
+        description="Write the daily Vigor history (the hourly run, by hand) or rebuild it from the sources.",
     )
     parser.add_argument("command", nargs="?", choices=["run", "rebuild"], default="run")
     parser.add_argument(

@@ -7,6 +7,7 @@ from datetime import date
 import pytest
 import yfinance
 from fastapi.testclient import TestClient
+from procrastinate.testing import InMemoryConnector
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
@@ -34,6 +35,8 @@ from asistrader.models.db import (
     User,
 )
 from asistrader.market_data import catch_up
+from asistrader import tasks
+from asistrader.queue import app as queue_app
 
 # Use in-memory SQLite for tests
 SQLALCHEMY_DATABASE_URL = "sqlite:///:memory:"
@@ -70,6 +73,16 @@ def no_startup_catch_up(monkeypatch: pytest.MonkeyPatch) -> None:
     adapter nor start a catch-up in the configured database. The catch-up's
     tests drive `catch_up.on_startup` directly."""
     monkeypatch.setattr(catch_up, "on_app_startup", lambda: None)
+
+
+@pytest.fixture(autouse=True)
+def queue_connector(monkeypatch: pytest.MonkeyPatch) -> Generator[InMemoryConnector, None, None]:
+    """Keep every test's job queue in memory (no Postgres): what a test
+    defers lands in `queue_connector.jobs`. Tasks run in the test database."""
+    monkeypatch.setattr(tasks, "session_factory", TestingSessionLocal)
+    connector = InMemoryConnector()
+    with queue_app.replace_connector(connector):
+        yield connector
 
 
 @pytest.fixture(autouse=True)

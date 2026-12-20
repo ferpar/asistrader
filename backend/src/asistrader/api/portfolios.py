@@ -2,13 +2,20 @@
 
 Portfolios are private to their owner: every endpoint is scoped to the
 authenticated user, and another user's Portfolio answers 404.
+
+A write that changes a Portfolio's Transactions (or creates it) queues a
+refresh of its Vigor history, and of the instruments it trades, once
+committed (ADR 0008).
 """
+
+from collections.abc import Iterable
 
 from datetime import date
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from sqlalchemy.orm import Session
 
+from asistrader import tasks
 from asistrader.auth.dependencies import get_current_user
 from asistrader.db.database import get_db
 from asistrader.models.db import PortfolioTransaction, TransactionKind, User
@@ -38,8 +45,21 @@ from asistrader.services.portfolio_service import (
     TransactionNotFoundError,
 )
 from asistrader.services.ticker_service import TickerValidationError
+from asistrader.services.vigor import history
 
 router = APIRouter(prefix="/api/portfolios", tags=["portfolios"])
+
+
+def _transactions_changed(
+    portfolio_id: int, transactions: Iterable[PortfolioTransaction] = ()
+) -> None:
+    """Queue the refresh of a Portfolio's Vigor history after a committed
+    write changed its Transactions, and of the instruments those trade (a
+    Holding first bought here has no history yet for TTRR to rank)."""
+    tickers = sorted({t.ticker for t in transactions if t.ticker is not None})
+    tasks.queue_vigor_refresh(
+        [history.portfolio(portfolio_id)] + [history.instrument(t) for t in tickers]
+    )
 
 
 @router.get("", response_model=PortfolioListResponse)
@@ -64,6 +84,7 @@ def create_portfolio(
         )
     except PortfolioNameExistsError as e:
         raise HTTPException(status_code=409, detail=str(e))
+    _transactions_changed(portfolio.id)
     return PortfolioResponse(
         portfolio=PortfolioSchema.model_validate(portfolio),
         message=f"Portfolio '{portfolio.name}' created",
@@ -177,6 +198,7 @@ def create_transaction(
         raise HTTPException(status_code=400, detail=str(e))
     except PortfolioReplayError as e:
         raise HTTPException(status_code=422, detail=str(e))
+    _transactions_changed(portfolio_id, [transaction])
     return PortfolioTransactionResponse(
         transaction=PortfolioTransactionSchema.model_validate(transaction),
         message=f"{_describe(transaction)} recorded",
@@ -211,6 +233,7 @@ def update_transaction(
         raise HTTPException(status_code=400, detail=str(e))
     except PortfolioReplayError as e:
         raise HTTPException(status_code=422, detail=str(e))
+    _transactions_changed(portfolio_id, [transaction])
     return PortfolioTransactionResponse(
         transaction=PortfolioTransactionSchema.model_validate(transaction),
         message=f"{_describe(transaction)} updated",
@@ -253,6 +276,10 @@ def import_transactions(
     ]
     created = sum(1 for r in rows if r.status == "created")
     failed = sum(1 for r in rows if r.status == "error")
+    if created:
+        _transactions_changed(
+            portfolio_id, [r.transaction for r in results if r.transaction is not None]
+        )
     return PortfolioImportResponse(results=rows, created=created, failed=failed)
 
 
@@ -271,6 +298,7 @@ def delete_transaction(
         raise HTTPException(status_code=404, detail=str(e))
     except PortfolioReplayError as e:
         raise HTTPException(status_code=422, detail=str(e))
+    _transactions_changed(portfolio_id)
     return Response(status_code=204)
 
 

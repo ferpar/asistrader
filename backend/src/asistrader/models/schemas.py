@@ -1767,7 +1767,10 @@ class VigorHistorySeriesSchema(BaseModel):
     "benchmark" or "instrument" (a Holding's), `key` its Basket id or
     Symbol. `vigor[i]` and `rank[i]` are its stored Vigor and rank on
     `dates[i]` (null where it has no snapshot or no score). `through` is the
-    last day its history is computed to (null when it couldn't be)."""
+    last day its history is computed to (null when it isn't yet).
+    `pending` is true while it has no stored history at all (a new Basket,
+    an instrument first bought): the worker computes it shortly, and until
+    then it shows no Vigor and takes no rank."""
 
     kind: Literal["basket", "benchmark", "instrument"]
     key: str
@@ -1775,6 +1778,7 @@ class VigorHistorySeriesSchema(BaseModel):
     vigor: list[float | None]
     rank: list[int | None]
     through: date | None
+    pending: bool = False
 
 
 class VigorHistoryResponse(BaseModel):

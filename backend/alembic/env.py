@@ -21,12 +21,21 @@ if database_url:
     config.set_main_option("sqlalchemy.url", database_url)
 
 
+def include_name(name, type_, parent_names) -> bool:
+    """Leave procrastinate's tables out of autogenerate: they come from its
+    own revision branch (ADR 0008), and autogenerate would drop them."""
+    if type_ == "table" and name and name.startswith("procrastinate_"):
+        return False
+    return True
+
+
 def run_migrations_offline() -> None:
     """Run migrations in 'offline' mode."""
     url = config.get_main_option("sqlalchemy.url")
     context.configure(
         url=url,
         target_metadata=target_metadata,
+        include_name=include_name,
         literal_binds=True,
         dialect_opts={"paramstyle": "named"},
     )
@@ -47,6 +56,7 @@ def run_migrations_online() -> None:
         context.configure(
             connection=connection,
             target_metadata=target_metadata,
+            include_name=include_name,
             # Commit each migration on its own. Postgres can't use an enum value
             # in the transaction that added it (008 adds ORDERED, 017 uses it), so
             # upgrading an empty database in one transaction fails.

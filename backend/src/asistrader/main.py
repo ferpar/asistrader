@@ -31,6 +31,7 @@ from asistrader.market_data.instruments import InstrumentsUnavailableError
 from asistrader.market_data.splits import SplitsUnavailableError
 from asistrader.memory import MemoryWatchMiddleware
 from asistrader.market_data import catch_up
+from asistrader.queue import app as queue_app
 
 # ── Worker threadpool ──
 #
@@ -67,10 +68,17 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 
     Then record which adapter serves Coverage, starting the one-off
     market-data catch-up in the background when Coverage has just switched
-    back to Yahoo (`market_data.catch_up`, ADR 0005)."""
+    back to Yahoo (`market_data.catch_up`, ADR 0005).
+
+    Then open the job queue (ADR 0008), synchronously: the routes run in
+    threads and defer their jobs from there (`tasks.queue_vigor_refresh`)."""
     anyio.to_thread.current_default_thread_limiter().total_tokens = THREADPOOL_SIZE
     await anyio.to_thread.run_sync(catch_up.on_app_startup)
-    yield
+    await anyio.to_thread.run_sync(queue_app.open)
+    try:
+        yield
+    finally:
+        await anyio.to_thread.run_sync(queue_app.close)
 
 
 app = FastAPI(
