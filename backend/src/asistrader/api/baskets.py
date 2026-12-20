@@ -4,6 +4,9 @@ Every endpoint is scoped to what the authenticated user can see. Writes
 (create, rename, set Style, delete, copy, add/remove member, import) only ever
 touch the user's own Personal Baskets: Curated Baskets answer 403 to any write,
 and another user's Personal Basket answers 404 so its existence never leaks.
+
+A write that changes a Basket's members (create, copy, add/remove member,
+import) queues a refresh of its Vigor history once committed (ADR 0008).
 """
 
 from collections.abc import Iterator
@@ -14,6 +17,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from fastapi.responses import JSONResponse
 from sqlalchemy.orm import Session
 
+from asistrader import tasks
 from asistrader.auth.dependencies import get_current_user
 from asistrader.db.database import get_db
 from asistrader.models.basket_style import STYLES, BasketStyle
@@ -49,6 +53,7 @@ from asistrader.services.basket_service import (
     IndexSeries,
 )
 from asistrader.services.ticker_service import TickerValidationError
+from asistrader.services.vigor import history
 
 router = APIRouter(prefix="/api/baskets", tags=["baskets"])
 
@@ -121,8 +126,16 @@ def _preview_response(plan: ImportPlan) -> BasketImportPreviewResponse:
     )
 
 
+def _members_changed(basket_id: int) -> None:
+    """Queue the refresh of a Basket's Vigor history after a committed write
+    changed its members."""
+    tasks.queue_vigor_refresh([history.basket(basket_id)])
+
+
 def _import_response(result: ImportResult) -> BasketImportResponse:
     plan = result.plan
+    if result.basket is not None:
+        _members_changed(result.basket.id)
     return BasketImportResponse(
         entries=_entries(plan),
         added=len(plan.to_add) if result.basket is not None else 0,
@@ -153,6 +166,7 @@ def create_basket(
         basket = basket_service.create_personal_basket(
             db, current_user.id, request.name, request.description
         )
+    _members_changed(basket.id)
     return _schema(basket)
 
 
@@ -308,6 +322,7 @@ def copy_basket(
     """Copy a visible Basket (typically Curated) into a new Personal one."""
     with _write_errors():
         basket = basket_service.copy_basket(db, current_user.id, basket_id, request.name)
+    _members_changed(basket.id)
     return _schema(basket)
 
 
@@ -321,6 +336,7 @@ def add_member(
     """Add a member by symbol; an unknown symbol is created and its history loaded."""
     with _write_errors():
         basket = basket_service.add_member(db, current_user.id, basket_id, request.symbol)
+    _members_changed(basket.id)
     return _schema(basket)
 
 
@@ -363,4 +379,5 @@ def remove_member(
     """Remove a member from a Personal Basket."""
     with _write_errors():
         basket_service.remove_member(db, current_user.id, basket_id, symbol)
+    _members_changed(basket_id)
     return Response(status_code=204)

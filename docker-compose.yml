@@ -18,7 +18,8 @@ services:
 
   backend:
     build: ./backend
-    environment:
+    # Shared with the worker, which runs the same code.
+    environment: &backend_env
       DATABASE_URL: postgresql://asistrader:asistrader@db:5432/asistrader
       JWT_SECRET_KEY: "${JWT_SECRET_KEY:-dev-secret-key-change-in-production}"
       # Base URL for the password reset links printed by cli/reset_password.py.
@@ -59,6 +60,26 @@ services:
       interval: 10s
       timeout: 5s
       retries: 5
+
+  # Runs the background jobs (ADR 0008): the hourly Vigor history refresh and
+  # the refreshes writes queue. Same image as the backend, another command.
+  worker:
+    build: ./backend
+    environment: *backend_env
+    # One worker, one job at a time (concurrency is set in asistrader/queue.py).
+    command: procrastinate --app=asistrader.queue.app --log-level=info worker
+    depends_on:
+      # The backend applies the queue's schema (alembic upgrade head); start
+      # once it is up.
+      backend:
+        condition: service_healthy
+    healthcheck:
+      # Checks the worker's database connection and the queue's tables.
+      test: ["CMD", "procrastinate", "--app=asistrader.queue.app", "healthchecks"]
+      interval: 60s
+      timeout: 10s
+      retries: 3
+      start_period: 20s
 
   frontend:
     build: ./frontend

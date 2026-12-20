@@ -28,9 +28,12 @@ running twice is harmless and a run that stops halfway leaves every series
 either as it was or fully updated. A concurrent writer of the same series
 wins (`IntegrityError`): the other's result, from the same sources, stands.
 
-The nightly job (`cli/vigor_history.py`) refreshes every series; the read
-endpoints refresh only their scope (without settling) before reading, so
-they never serve a series whose inputs changed since it was stored.
+Refreshing is the worker's job (ADR 0008, `asistrader.tasks`): every hour
+it refreshes every series, and a write that changes a series' inputs (a
+Basket's members, a Portfolio's Transactions) queues a refresh of just that
+series. `cli/vigor_history.py` runs the same refresh, or a rebuild, by hand.
+Reads never compute: they serve what is stored, and a series not computed
+yet is reported pending until its job runs.
 """
 
 import hashlib
@@ -82,7 +85,7 @@ KINDS: tuple[SeriesKind, ...] = (INSTRUMENT, BASKET, PORTFOLIO)
 #: Calendar days of history a new series is backfilled with.
 BACKFILL_DAYS = 365
 
-#: Calendar days before the last computed day that each nightly run
+#: Calendar days before the last computed day that each hourly run
 #: recomputes, so a session whose bars landed late is scored with them.
 SETTLE_DAYS = 7
 
@@ -144,8 +147,8 @@ def bounds_version() -> str:
 
 
 def last_finished_day(today: date | None = None) -> date:
-    """The last day whose sessions are finished when the nightly job runs
-    (after Tickbase's Nightly Run): yesterday. Today's bar isn't stored yet,
+    """The last day whose sessions are finished when the hourly job runs
+    (once Tickbase's Nightly Run has stored it): yesterday. Today's bar isn't stored yet,
     so a snapshot for today would only repeat yesterday's close."""
     return (today or date.today()) - timedelta(days=1)
 
@@ -319,7 +322,7 @@ def _store(
 
 
 def _universe(db: Session) -> list[SeriesRef]:
-    """Every series the nightly job keeps: each ticker and Benchmark, Basket
+    """Every series the hourly job keeps: each ticker and Benchmark, Basket
     and Portfolio."""
     symbols = set(db.scalars(select(Ticker.symbol))) | set(db.scalars(select(Benchmark.symbol)))
     return sorted(
@@ -659,12 +662,11 @@ def holdings_scope(db: Session, user_id: int, portfolio_id: int) -> list[ScopeMe
 def scope_history(
     db: Session, scope: Sequence[ScopeMember], start: date, end: date
 ) -> RankedHistory:
-    """A scope's ranked history over [start, end], after bringing its series
-    up to `last_finished_day()`: missing days are computed and a series whose
-    inputs or bounds changed is recomputed, so nothing known to be stale is
-    read."""
+    """A scope's ranked history over [start, end], as stored. Computes
+    nothing (ADR 0008): a series the worker hasn't computed yet has no
+    scores and no `last_day`, and one whose inputs changed since keeps its
+    stored days until its queued refresh runs."""
     refs = list(dict.fromkeys(m.ref for m in scope))
-    refresh(db, series=refs, settle_days=0)
     return ranked_history(db, refs, start, end)
 
 

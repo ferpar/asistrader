@@ -1,0 +1,144 @@
+"""Background tasks run by the worker (ADR 0008): the hourly Vigor history
+refresh, the refresh of the series a write changed, and queue maintenance.
+
+Every Vigor history job shares one procrastinate `lock`, so no two of them
+ever run at once (the hourly run and a write's refresh would otherwise
+compute the same series side by side), and each has a queueing lock, so at
+most one of each waits in the queue.
+"""
+
+import asyncio
+import logging
+import time
+from collections.abc import Callable, Iterable
+from datetime import date
+
+from procrastinate.exceptions import AlreadyEnqueued
+from sqlalchemy.orm import Session
+
+from asistrader.db.database import SessionLocal
+from asistrader.queue import DEFAULT_RETRY, app
+from asistrader.services.vigor import history
+from asistrader.services.vigor.history import RefreshReport, SeriesRef
+
+logger = logging.getLogger(__name__)
+
+#: Opens the session a task works in (the tests swap in theirs).
+session_factory: Callable[[], Session] = SessionLocal
+
+# Finished jobs are kept this long for inspection, then deleted. Failed jobs are
+# kept until someone looks at them.
+FINISHED_JOB_RETENTION_HOURS = 7 * 24
+
+#: Every hour, at a quarter past. Cheap when nothing changed (each series only
+#: settles its last week), and it picks up Tickbase's Nightly Run whenever it
+#: lands, without coupling to its timing.
+VIGOR_HISTORY_CRON = "15 * * * *"
+
+#: Held by every Vigor history job, so they run one at a time. `mutex`: a job
+#: waiting for a retry doesn't hold the others back.
+VIGOR_HISTORY_LOCK = "vigor_history"
+
+
+@app.periodic(cron="*/10 * * * *")
+@app.task(queueing_lock="retry_stalled_jobs")
+async def retry_stalled_jobs(timestamp: int) -> int:
+    """Re-queue jobs left `doing` by a worker that stopped sending heartbeats.
+
+    A worker killed mid-job (OOM, redeploy) leaves its job `doing` forever,
+    holding the Vigor history lock; procrastinate does not reclaim it on its
+    own. Re-running is safe: a refresh recomputes from what is stored.
+    """
+    stalled = await app.job_manager.get_stalled_jobs()
+    for job in stalled:
+        logger.warning("Re-queueing stalled job %s (%s)", job.id, job.task_name)
+        await app.job_manager.retry_job(job)
+    return len(stalled)
+
+
+@app.periodic(cron="30 3 * * *")
+@app.task(queueing_lock="prune_finished_jobs")
+async def prune_finished_jobs(timestamp: int) -> None:
+    """Delete succeeded jobs older than the retention window."""
+    await app.job_manager.delete_old_jobs(nb_hours=FINISHED_JOB_RETENTION_HOURS)
+
+
+# --- Vigor history (ADR 0006) ------------------------------------------------
+
+
+def _summary(report: RefreshReport, seconds: float) -> str:
+    text = (
+        f"Vigor history through {report.end}: {len(report.backfilled)} series computed in full, "
+        f"{len(report.extended)} extended, {report.rows} rows written, {report.pruned} pruned "
+        f"({seconds:.1f}s)"
+    )
+    if report.skipped:
+        text += "; skipped " + ", ".join(f"{ref} ({why})" for ref, why in report.skipped.items())
+    if report.conflicts:
+        text += "; written meanwhile: " + ", ".join(map(str, report.conflicts))
+    return text
+
+
+def run_refresh(
+    series: Iterable[SeriesRef] | None = None, end: date | None = None, settle_days: int = history.SETTLE_DAYS
+) -> RefreshReport:
+    """`history.refresh` in a session of its own, logged."""
+    started = time.monotonic()
+    db = session_factory()
+    try:
+        report = history.refresh(db, end, None if series is None else list(series), settle_days=settle_days)
+    finally:
+        db.close()
+    logger.info("%s", _summary(report, time.monotonic() - started))
+    return report
+
+
+@app.periodic(cron=VIGOR_HISTORY_CRON)
+@app.task(queueing_lock="refresh_vigor_history", lock=VIGOR_HISTORY_LOCK, lock_mode="mutex")
+async def refresh_vigor_history(timestamp: int | None = None) -> int:
+    """Bring every instrument, Benchmark, Basket and Portfolio up to the last
+    finished day, as `python -m asistrader.cli.vigor_history` does: new
+    series backfilled, changed ones recomputed in full, the rest extended
+    with their last week settled, deleted ones pruned. Returns the rows
+    written.
+
+    Not retried: a failed run (Tickbase down) is the next hour's to redo.
+    """
+    report = await asyncio.to_thread(run_refresh)
+    return report.rows
+
+
+@app.task(retry=DEFAULT_RETRY, lock=VIGOR_HISTORY_LOCK, lock_mode="mutex")
+async def refresh_vigor_series(series: str) -> int:
+    """Bring one series (`basket:3`, `portfolio:7`, `instrument:AAPL`) up to
+    the last finished day after a write changed its inputs: recomputed in
+    full when they changed, else only its missing days. Queued by
+    `queue_vigor_refresh` with a per-series queueing lock. Returns the rows
+    written."""
+    report = await asyncio.to_thread(run_refresh, [SeriesRef.parse(series)], None, 0)
+    return report.rows
+
+
+def series_queueing_lock(ref: SeriesRef) -> str:
+    return f"refresh_vigor_series:{ref}"
+
+
+def queue_vigor_refresh(refs: Iterable[SeriesRef]) -> list[SeriesRef]:
+    """Queue `refresh_vigor_series` for each series a committed write changed
+    (call it after the commit), unless one is already waiting for it.
+    Returns the series queued.
+
+    Never raises: a write must not fail because its refresh couldn't be
+    queued (the queue unreachable, the app not open). That is logged, and
+    the hourly run refreshes the series anyway."""
+    queued: list[SeriesRef] = []
+    for ref in dict.fromkeys(refs):
+        try:
+            refresh_vigor_series.configure(queueing_lock=series_queueing_lock(ref)).defer(series=str(ref))
+        except AlreadyEnqueued:
+            continue
+        except Exception:
+            logger.exception("Couldn't queue a Vigor history refresh of %s; the hourly run will do it", ref)
+            continue
+        queued.append(ref)
+    return queued

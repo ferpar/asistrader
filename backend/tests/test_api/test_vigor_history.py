@@ -1,7 +1,11 @@
 """The ranked Vigor history endpoints: BCR (visible Baskets and Benchmarks)
-and TTRR (a Portfolio's Holdings), read from the stored Vigor history."""
+and TTRR (a Portfolio's Holdings), read from the stored Vigor history.
+
+Reads compute nothing (ADR 0008): the tests store the history first, as the
+worker's refresh does, and check that a read serves only what is stored."""
 
 from datetime import date, timedelta
+from unittest.mock import patch
 
 import pytest
 from fastapi.testclient import TestClient
@@ -81,6 +85,12 @@ def trade(pid: int, kind: str, symbol: str, i: int, closes: list[float]) -> Port
     )
 
 
+def store_history(db: Session) -> None:
+    """What the worker's hourly run does: bring every series up to date."""
+    history.refresh(db)
+    db.expire_all()
+
+
 def assert_ranked(body: dict) -> None:
     """Every day's ranks are the competition ranks of that day's Vigor."""
     for i in range(len(body["dates"])):
@@ -100,12 +110,14 @@ def bcr(db_session: Session, sample_user: User) -> dict:
         for d, c in zip(DAYS, SWING)
     )
     db_session.commit()
-    return {
+    baskets = {
         "up": make_basket(db_session, "Up", ["UPP"]),
         "down": make_basket(db_session, "Down", ["DWN"]),
         "mine": make_basket(db_session, "Mine", ["UPP"], owner=sample_user),
         "theirs": make_basket(db_session, "Theirs", ["SWG"], owner=make_user(db_session)),
     }
+    store_history(db_session)
+    return baskets
 
 
 def test_bcr_ranks_visible_baskets_and_benchmarks_day_by_day(
@@ -126,6 +138,7 @@ def test_bcr_ranks_visible_baskets_and_benchmarks_day_by_day(
         ("benchmark", "^IDX", "Index"),
     ]
     assert all(s["through"] == END.isoformat() for s in body["series"])
+    assert not any(s["pending"] for s in body["series"])
     assert_ranked(body)
 
     series = {s["key"]: s for s in body["series"]}
@@ -149,14 +162,11 @@ def test_bcr_reads_what_the_live_vigor_says(client: TestClient, db_session: Sess
         assert series["^IDX"]["vigor"][i] == idx.vigor.score
 
 
-def test_bcr_never_shows_or_computes_another_users_basket(
+def test_bcr_never_shows_another_users_basket(
     client: TestClient, db_session: Session, bcr: dict
 ) -> None:
     body = client.get("/api/vigor/history/baskets").json()
     assert str(bcr["theirs"]) not in {s["key"] for s in body["series"]}
-    computed = {(s.kind, s.key) for s in db_session.scalars(select(VigorSeries))}
-    assert ("basket", str(bcr["theirs"])) not in computed
-    assert ("instrument", "UPP") not in computed  # only what the scope ranks
 
     # Its owner sees it.
     other = db_session.get(Basket, bcr["theirs"]).owner_user_id
@@ -167,15 +177,39 @@ def test_bcr_never_shows_or_computes_another_users_basket(
     assert str(bcr["mine"]) not in keys
 
 
-def test_bcr_recomputes_a_basket_whose_members_changed(
+def test_a_read_computes_nothing(client: TestClient, db_session: Session, sample_user: User) -> None:
+    """Nothing stored yet: the read stores nothing and reports every series
+    pending, without Vigor or rank."""
+    seed(db_session, "UPP", UP)
+    make_basket(db_session, "Up", ["UPP"])
+
+    with patch.object(history, "refresh", side_effect=AssertionError("a read refreshed")):
+        body = client.get("/api/vigor/history/baskets").json()
+
+    assert db_session.scalars(select(VigorSeries)).all() == []
+    assert body["dates"] == []
+    [up] = body["series"]
+    assert up["pending"] is True
+    assert up["through"] is None
+    assert up["vigor"] == up["rank"] == []
+
+
+def test_bcr_serves_a_changed_basket_as_stored_until_its_refresh_runs(
     client: TestClient, db_session: Session, sample_user: User, bcr: dict
 ) -> None:
     before = client.get("/api/vigor/history/baskets").json()
+    stored = next(s for s in before["series"] if s["key"] == str(bcr["mine"]))
     basket_service.add_member(db_session, sample_user.id, bcr["mine"], "DWN")
 
+    # Its inputs changed, but the read doesn't recompute it.
+    with patch.object(history, "refresh", side_effect=AssertionError("a read refreshed")):
+        unchanged = client.get("/api/vigor/history/baskets").json()
+    assert next(s for s in unchanged["series"] if s["key"] == str(bcr["mine"])) == stored
+
+    store_history(db_session)
     after = client.get("/api/vigor/history/baskets").json()
     mine = next(s for s in after["series"] if s["key"] == str(bcr["mine"]))
-    assert mine["vigor"] != next(s for s in before["series"] if s["key"] == str(bcr["mine"]))["vigor"]
+    assert mine["vigor"] != stored["vigor"]
     live = basket_vigor(db_session, sample_user.id, as_of=END)[bcr["mine"]]
     assert mine["vigor"][-1] == live.vigor.score
     assert_ranked(after)
@@ -217,6 +251,7 @@ def test_ttrr_ranks_the_portfolios_current_holdings(
         ]
     )
     db_session.commit()
+    store_history(db_session)
 
     response = client.get(f"/api/vigor/history/portfolios/{p.id}")
     assert response.status_code == 200, response.text

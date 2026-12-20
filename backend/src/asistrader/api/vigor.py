@@ -112,6 +112,7 @@ def _history_response(
                 vigor=by_ref[member.ref].scores,
                 rank=by_ref[member.ref].ranks,
                 through=by_ref[member.ref].last_day,
+                pending=by_ref[member.ref].last_day is None,
             )
             for member in scope
         ],
@@ -127,8 +128,9 @@ def get_basket_history(
 ) -> VigorHistoryResponse:
     """BCR: the daily Vigor and rank of every Basket the user can see
     (Curated and their own Personal ones) and every Benchmark, ranked
-    together, from the stored Vigor history (ADR 0006). Series whose inputs
-    changed, or that lack days, are computed first."""
+    together, from the stored Vigor history (ADR 0006). Computes nothing:
+    a series the worker hasn't computed yet (a new Basket) is `pending`
+    (ADR 0008)."""
     start, end = _window(start, end)
     return _history_response(db, history.basket_scope(db, current_user.id), start, end)
 
@@ -143,7 +145,8 @@ def get_holdings_history(
 ) -> VigorHistoryResponse:
     """TTRR: the daily Vigor and rank of the instruments of one of the
     user's Portfolios' current Holdings, ranked among themselves, from the
-    stored Vigor history (ADR 0006)."""
+    stored Vigor history (ADR 0006). Computes nothing: an instrument the
+    worker hasn't computed yet is `pending` (ADR 0008)."""
     start, end = _window(start, end)
     try:
         scope = history.holdings_scope(db, current_user.id, portfolio_id)
