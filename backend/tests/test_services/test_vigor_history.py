@@ -41,6 +41,8 @@ TODAY = date.today()
 END = history.last_finished_day()
 DAYS = list(business_days(TODAY - timedelta(days=600), END))
 YEAR = list(business_days(END - timedelta(days=history.BACKFILL_DAYS), END))
+#: The last day with a snapshot: END itself is a weekend day on Sundays and Mondays.
+LAST = YEAR[-1]
 
 
 def path(daily: float, wobble: float = 0.0) -> list[float]:
@@ -169,8 +171,8 @@ def test_a_benchmark_is_an_instrument_series(db_session: Session) -> None:
 
     refresh(db_session)
     snapshots = stored(db_session, history.instrument("^IDX"))
-    live = instrument_vigor(market_data.bars(db_session), ["^IDX"], as_of=END)["^IDX"]
-    assert snapshots[END] == (live.vigor.score, live.as_of)
+    live = instrument_vigor(market_data.bars(db_session), ["^IDX"], as_of=LAST)["^IDX"]
+    assert snapshots[LAST] == (live.vigor.score, live.as_of)
 
 
 def test_days_before_a_series_starts_have_no_rows(db_session: Session, sample_user: User) -> None:
@@ -213,14 +215,14 @@ def test_a_later_run_adds_the_new_days(db_session: Session, world: dict) -> None
 def test_a_late_bar_is_scored_on_the_next_run(db_session: Session) -> None:
     seed(db_session, "LTE", UP[:-1], DAYS[:-1])
     refresh(db_session)
-    assert stored(db_session, history.instrument("LTE"))[END][1] == DAYS[-2]
+    assert stored(db_session, history.instrument("LTE"))[LAST][1] == DAYS[-2]
 
-    db_session.add(MarketData(ticker="LTE", date=END, open=1, high=1, low=1, close=UP[-1], adj_close=UP[-1], volume=0))
+    db_session.add(MarketData(ticker="LTE", date=LAST, open=1, high=1, low=1, close=UP[-1], adj_close=UP[-1], volume=0))
     db_session.commit()
     refresh(db_session)
 
-    live = instrument_vigor(market_data.bars(db_session), ["LTE"], as_of=END)["LTE"]
-    assert stored(db_session, history.instrument("LTE"))[END] == (live.vigor.score, END)
+    live = instrument_vigor(market_data.bars(db_session), ["LTE"], as_of=LAST)["LTE"]
+    assert stored(db_session, history.instrument("LTE"))[LAST] == (live.vigor.score, LAST)
 
 
 # --- Invalidation ---------------------------------------------------------------
@@ -305,6 +307,29 @@ def test_history_loaded_further_back_recomputes_the_instrument(db_session: Sessi
 
     assert report.backfilled == [history.instrument("GRW")]
     assert stored(db_session, history.instrument("GRW")) != short
+
+
+def test_history_loaded_before_what_a_series_reads_recomputes_nothing(db_session: Session) -> None:
+    """A backfill that only adds bars older than a series' first read (an
+    instrument's first window, a Basket's first index read) changes none of
+    its days, so it keeps every series as it is."""
+    long_days = list(business_days(TODAY - timedelta(days=1600), END))
+    closes = [100 * 1.001**i * (1 + 0.004 * ((i % 7) - 3)) for i in range(len(long_days))]
+    cut = next(i for i, d in enumerate(long_days) if d >= TODAY - timedelta(days=1300))
+    seed(db_session, "DEEP", closes[cut:], long_days[cut:])
+    basket = history.basket(make_basket(db_session, "Deep", ["DEEP"]))
+    refresh(db_session)
+    before = {ref: stored(db_session, ref) for ref in (history.instrument("DEEP"), basket)}
+
+    db_session.add_all(
+        MarketData(ticker="DEEP", date=d, open=c, high=c, low=c, close=c, adj_close=c, volume=0)
+        for d, c in zip(long_days[:cut], closes[:cut])
+    )
+    db_session.commit()
+    report = refresh(db_session)
+
+    assert report.backfilled == []
+    assert {ref: stored(db_session, ref) for ref in before} == before
 
 
 def test_a_portfolio_that_does_not_replay_is_skipped(db_session: Session, sample_user: User, world: dict) -> None:
@@ -402,8 +427,8 @@ def test_new_bounds_recompute_every_series(
     assert {s.bounds_version for s in db_session.scalars(select(VigorSeries))} == {history.bounds_version()}
     after = stored(db_session, history.instrument("UPP"))
     assert after != before
-    live = instrument_vigor(market_data.bars(db_session), ["UPP"], as_of=END)["UPP"]
-    assert after[END] == (live.vigor.score, live.as_of)
+    live = instrument_vigor(market_data.bars(db_session), ["UPP"], as_of=LAST)["UPP"]
+    assert after[LAST] == (live.vigor.score, live.as_of)
 
 
 # --- Ranking --------------------------------------------------------------------

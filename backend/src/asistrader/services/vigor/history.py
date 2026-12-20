@@ -41,6 +41,7 @@ from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
+from functools import partial
 from itertools import groupby
 from typing import Literal, TypeVar
 
@@ -214,7 +215,8 @@ def refresh(
         if not inputs.exists(ref):
             report.skipped[ref] = "not found"
             continue
-        plan = _plan(ref, inputs.fingerprint(ref), states.get(ref), version, end, settle_days, rebuild, since)
+        fingerprint = partial(inputs.fingerprint, ref)
+        plan = _plan(ref, fingerprint, states.get(ref), version, end, settle_days, rebuild, since)
         if plan.days:
             plans.append(plan)
 
@@ -246,7 +248,7 @@ def refresh(
 
 def _plan(
     ref: SeriesRef,
-    fingerprint: str,
+    fingerprint: Callable[[date], str],
     state: VigorSeries | None,
     version: str,
     end: date,
@@ -255,21 +257,27 @@ def _plan(
     since: date | None,
 ) -> _Plan:
     """Which days of `ref` to compute: all of them when it's new, rebuilt or
-    invalid, else the ones after its last day (and the settling ones)."""
+    invalid, else the ones after its last day (and the settling ones).
+
+    The fingerprint depends on the series' first day (what it reads starts
+    from there), so a series is checked against its own first day and a
+    recomputed one is fingerprinted from the first day it is computed from."""
     valid = (
         state is not None
-        and state.fingerprint == fingerprint
+        and state.first_day is not None
+        and state.fingerprint == fingerprint(state.first_day)
         and state.bounds_version == version
     )
     if rebuild or not valid:
         first = since or (state.first_day if state is not None else end - timedelta(days=BACKFILL_DAYS))
-        return _Plan(ref, fingerprint, state, True, list(business_days(first, end)))
+        days = list(business_days(first, end))
+        return _Plan(ref, fingerprint(days[0]) if days else "", state, True, days)
     assert state is not None
     if settle_days > 0:
         first = max(state.first_day, min(state.last_day, end) - timedelta(days=settle_days))
     else:
         first = state.last_day + timedelta(days=1)
-    return _Plan(ref, fingerprint, state, False, list(business_days(first, end)))
+    return _Plan(ref, state.fingerprint, state, False, list(business_days(first, end)))
 
 
 def _store(
@@ -422,11 +430,16 @@ class _Inputs:
             return int(ref.key) in self.baskets
         return int(ref.key) in self.portfolios
 
-    def fingerprint(self, ref: SeriesRef) -> str:
-        """A hash of the inputs a series is computed from, besides the bars
-        themselves: its members or Transactions, and when each Symbol's
-        stored history starts."""
-        first = lambda symbols: {s: self.earliest.get(s.upper()) for s in sorted(symbols)}  # noqa: E731
+    def fingerprint(self, ref: SeriesRef, first_day: date) -> str:
+        """A hash of the inputs a series starting on `first_day` is computed
+        from, besides the bars themselves: its members or Transactions, and
+        when each Symbol's stored history starts, as far as the series reads
+        it. History loaded further back than the series' first read changes
+        none of its days, so it doesn't invalidate the series."""
+        reads_from = _reads_from(ref, first_day)
+        first = lambda symbols: {  # noqa: E731
+            s: _clamped(self.earliest.get(s.upper()), reads_from) for s in sorted(symbols)
+        }
         if ref.kind == INSTRUMENT:
             return _digest({"earliest": first([ref.key])})
         if ref.kind == BASKET:
@@ -440,6 +453,22 @@ class _Inputs:
         )
         symbols = {tx.ticker for tx in p.transactions if tx.ticker is not None}
         return _digest({"currency": p.currency, "transactions": transactions, "earliest": first(symbols)})
+
+
+def _reads_from(ref: SeriesRef, first_day: date) -> date:
+    """The earliest day a series starting on `first_day` reads bars from:
+    its first Basket Index read for a Basket, its first window otherwise."""
+    if ref.kind == BASKET:
+        return basket_index_start(date(first_day.year, 1, 1))
+    return window_start(first_day)
+
+
+def _clamped(earliest: date | None, reads_from: date) -> str | None:
+    """A Symbol's history start as a series sees it: any start on or before
+    `reads_from` reads the same."""
+    if earliest is None:
+        return None
+    return max(earliest, reads_from).isoformat()
 
 
 # --- Daily Vigor of each kind ------------------------------------------------
