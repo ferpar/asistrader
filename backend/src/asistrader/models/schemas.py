@@ -288,6 +288,15 @@ class RadarPresetResponse(BaseModel):
     message: str
 
 
+class VigorThresholdSchema(BaseModel):
+    """A user's Vigor Threshold for one Portfolio or Basket: `base` is
+    `fixed_50` (Vigor 50) or `average` (the average Vigor of the Holdings or
+    members); `margin` widens it into a neutral band, 0..50."""
+
+    base: Literal["fixed_50", "average"]
+    margin: float = Field(ge=0, le=50)
+
+
 ConvictionValue = Annotated[int, Field(strict=True, ge=-2, le=2)]
 
 

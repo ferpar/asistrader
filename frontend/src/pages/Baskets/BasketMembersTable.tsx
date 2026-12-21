@@ -27,6 +27,11 @@ import { MeasureCells, MeasureHeaders } from '../../components/table/MeasureCell
 import { VigorCell, VigorHeader } from '../../components/table/VigorCell'
 import { VIGOR_KEY, VIGOR_LABEL, vigorField, vigorScore } from '../../components/table/vigorColumn'
 import { ConvictionCell } from '../../components/table/ConvictionCell'
+import { GradeCell, type GradeLabels } from '../../components/table/GradeCell'
+import { GradeHeader, type GradeSetting } from '../../components/table/GradeHeader'
+import { GRADE_KEY, GRADE_LABEL, gradeChoiceField } from '../../components/table/gradeColumn'
+import { gradeCounts, gradeOf, gradeSortValue, resolveVigorThreshold } from '../../domain/grade/grade'
+import { DEFAULT_VIGOR_THRESHOLD, type Grade } from '../../domain/grade/types'
 import { TargetPaceCell } from '../../components/table/TargetPaceCell'
 import {
   CALENDAR_TARGET_PACE_TITLE,
@@ -65,6 +70,7 @@ type MemberKey =
   | typeof TARGET_PACE_KEY
   | 'conviction'
   | typeof VIGOR_KEY
+  | typeof GRADE_KEY
   | MeasureKey
 
 /** Every sortable column's header label, for the sort bar (and the saved order's check). */
@@ -76,6 +82,7 @@ const SORT_LABELS: Record<MemberKey, string> = {
   [TARGET_PACE_KEY]: TARGET_PACE_LABEL,
   conviction: CONVICTION_LABEL,
   [VIGOR_KEY]: VIGOR_LABEL,
+  [GRADE_KEY]: GRADE_LABEL,
   ...MEASURE_LABELS,
 }
 const SORT_PERSIST = { tableKey: 'basketMembers', keys: Object.keys(SORT_LABELS) as MemberKey[] }
@@ -99,7 +106,12 @@ interface Row {
   pace: TargetPace | null
   /** Why `pace` is null once measured. */
   paceReason: string | null
+  /** Its Grade from its Momentum Score, Vigor and Conviction. */
+  grade: Grade
 }
+
+/** A Basket member's Grade reads its Momentum Score. */
+const GRADE_LABELS: GradeLabels = { returnLabel: 'Momentum Score', averageOf: 'Members’' }
 
 /**
  * Filterable on Conviction, Vigor and the shared measures, and with "is one
@@ -116,6 +128,7 @@ const CHOICE_FIELDS = [
   exchangeField((row: Row) => row.ticker),
   marketField((row: Row) => row.ticker),
   targetPaceChoiceField((row: Row) => row.pace),
+  gradeChoiceField((row: Row) => row.grade),
 ]
 const filterText = (row: Row) => [row.member.symbol, row.member.name, ...identifiersOf(row.ticker)]
 
@@ -127,6 +140,7 @@ function rowValue(row: Row, key: MemberKey): Sortable {
   if (key === TARGET_PACE_KEY) return targetPaceSortValue(row.pace)
   if (key === 'conviction') return row.conviction
   if (key === VIGOR_KEY) return vigorScore(row.vigor)
+  if (key === GRADE_KEY) return gradeSortValue(row.grade)
   return row.member.heldIn.length
 }
 
@@ -151,6 +165,10 @@ function paceTitle(row: Row): string {
  * calendar year (domain/targetPace/calendarYear: from the year's first close,
  * due on 31 December), as the Basket ranking does; sorted by days ahead,
  * filtered "is one of" on its state.
+ * Grade (domain/grade) reads each member's Momentum Score, Vigor and
+ * Conviction against the user's Vigor Threshold for this Basket (averaged over
+ * every member when so set); breakdown on hover, rule, threshold and counts on
+ * the header's ⚙.
  * Exchange and Market, next to the Ticker, tell where each member is listed.
  * Every column sorts (Momentum Score by default); shift-click adds a tie-breaker.
  * The filter bar narrows the rows (measure thresholds, Exchange and Market, a
@@ -161,20 +179,32 @@ export const BasketMembersTable = observer(function BasketMembersTable({
   members,
   yearlyTarget,
   onOpenPortfolio,
+  gradeSetting,
 }: {
   members: BasketMember[]
   /** The user's Yearly Target (0.3 = 30%), which Target Pace measures against. */
   yearlyTarget: number
   onOpenPortfolio: (id: number) => void
+  /** The user's Vigor Threshold for this Basket's Grades, and how to change it; 50 ± 0, fixed, without. */
+  gradeSetting?: GradeSetting
 }) {
   const indicatorStore = useIndicatorStore()
   const indicators = indicatorStore.indicators$.get()
   const loading = indicatorStore.loading$.get()
-  const convictions = useConvictionStore().bySymbol$.get()
+  const convictionStore = useConvictionStore()
+  const convictions = convictionStore.bySymbol$.get()
+  const convictionsLoading = convictionStore.loading$.get()
   const vigorStore = useVigorStore()
   const vigor = vigorStore.vigor$.get()
   const vigorLoading = vigorStore.loading$.get()
   const tickers = useTickerStore().tickers$.get()
+
+  // The threshold's average is over every member, whatever the filters show.
+  const thresholdSetting = gradeSetting?.threshold ?? DEFAULT_VIGOR_THRESHOLD
+  const threshold = useMemo(
+    () => resolveVigorThreshold(thresholdSetting, members.map((m) => vigorScore(vigor[m.symbol.toUpperCase()]))),
+    [thresholdSetting, members, vigor],
+  )
 
   const rows = useMemo<Row[]>(() => {
     const bySymbol = new Map(indicators.map((ind) => [ind.symbol.toUpperCase(), ind]))
@@ -183,18 +213,25 @@ export const BasketMembersTable = observer(function BasketMembersTable({
     return members.map((member) => {
       const ind = bySymbol.get(member.symbol.toUpperCase())
       const target = ind ? calendarTargetPace(ind.datedCloses, yearlyTarget, asOf) : null
+      const rowVigor = vigor[member.symbol.toUpperCase()]
+      const conviction = convictions[member.symbol.toUpperCase()]?.value ?? null
       return {
         member,
         indicators: ind,
-        vigor: vigor[member.symbol.toUpperCase()],
+        vigor: rowVigor,
         status: ind ? 'ready' : loading ? 'loading' : 'missing',
-        conviction: convictions[member.symbol.toUpperCase()]?.value ?? null,
+        conviction,
         ticker: tickerBySymbol.get(member.symbol.toUpperCase()),
         pace: target?.pace ?? null,
         paceReason: target?.reason ?? null,
+        grade: gradeOf(
+          { return: ind?.momentum.score ?? null, vigor: vigorScore(rowVigor), conviction },
+          threshold,
+        ),
       }
     })
-  }, [members, indicators, loading, convictions, vigor, tickers, yearlyTarget])
+  }, [members, indicators, loading, convictions, vigor, tickers, yearlyTarget, threshold])
+  const counts = useMemo(() => gradeCounts(rows.map((row) => row.grade)), [rows])
 
   const sort = useMultiSort<MemberKey>([{ key: 'momentum', dir: 'desc' }], SORT_PERSIST)
   const filter = useRowFilters('basketMembers', rows, FILTER_FIELDS, filterText, CHOICE_FIELDS)
@@ -228,6 +265,7 @@ export const BasketMembersTable = observer(function BasketMembersTable({
             {th(TARGET_PACE_LABEL, TARGET_PACE_KEY, CALENDAR_TARGET_PACE_TITLE)}
             {th(CONVICTION_LABEL, 'conviction', CONVICTION_TITLE)}
             <VigorHeader sort={sort} />
+            <GradeHeader sort={sort} threshold={threshold} counts={counts} labels={GRADE_LABELS} setting={gradeSetting} />
             <MeasureHeaders sort={sort} />
           </tr>
         </thead>
@@ -270,6 +308,11 @@ export const BasketMembersTable = observer(function BasketMembersTable({
                 />
                 <ConvictionCell symbol={member.symbol} />
                 <VigorCell vigor={row.vigor} emptyClassName={detail.muted} loading={vigorLoading || loading} />
+                <GradeCell
+                  grade={row.grade}
+                  labels={GRADE_LABELS}
+                  loading={vigorLoading || loading || convictionsLoading}
+                />
                 <MeasureCells
                   indicators={row.indicators}
                   emptyClassName={detail.muted}

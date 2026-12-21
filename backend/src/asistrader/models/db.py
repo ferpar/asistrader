@@ -760,6 +760,7 @@ class Portfolio(Base):
         cascade="all, delete-orphan",
         order_by="(PortfolioTransaction.date, PortfolioTransaction.id)",
     )
+    vigor_thresholds = relationship("VigorThreshold", cascade="all, delete-orphan")
 
 
 class PortfolioTransaction(Base):
@@ -847,6 +848,7 @@ class Basket(Base):
         cascade="all, delete-orphan",
         order_by="BasketMember.ticker",
     )
+    vigor_thresholds = relationship("VigorThreshold", cascade="all, delete-orphan")
 
 
 class BasketMember(Base):
@@ -865,6 +867,47 @@ class BasketMember(Base):
 
     basket_rel = relationship("Basket", back_populates="members")
     ticker_rel = relationship("Ticker", viewonly=True)
+
+
+class VigorThresholdBase(str, PyEnum):
+    """What a Vigor Threshold is centred on: a fixed 50, or the average Vigor of
+    the Portfolio's Holdings (or the Basket's members)."""
+
+    FIXED_50 = "fixed_50"
+    AVERAGE = "average"
+
+
+class VigorThreshold(Base):
+    """A user's Vigor Threshold for the Grades of one Portfolio or one Basket
+    (see GLOSSARY.md).
+
+    Exactly one of `portfolio_id` / `basket_id` is set. `base` holds a
+    VigorThresholdBase value; `margin` (>= 0) widens it into a neutral band.
+    No row means the default, 50 ± 0. Per user, so Curated Baskets (shared and
+    read-only) can carry one too.
+    """
+
+    __tablename__ = "vigor_thresholds"
+
+    id = Column(Integer, primary_key=True)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    portfolio_id = Column(
+        Integer, ForeignKey("portfolios.id", ondelete="CASCADE"), nullable=True
+    )
+    basket_id = Column(Integer, ForeignKey("baskets.id", ondelete="CASCADE"), nullable=True)
+    base = Column(String(16), nullable=False)
+    margin = Column(Float, nullable=False, default=0.0, server_default="0")
+
+    __table_args__ = (
+        CheckConstraint(
+            "(portfolio_id IS NULL) <> (basket_id IS NULL)",
+            name="ck_vigor_thresholds_one_scope",
+        ),
+        CheckConstraint("base IN ('fixed_50', 'average')", name="ck_vigor_thresholds_base"),
+        CheckConstraint("margin >= 0 AND margin <= 50", name="ck_vigor_thresholds_margin"),
+        UniqueConstraint("user_id", "portfolio_id", name="uq_vigor_thresholds_user_portfolio"),
+        UniqueConstraint("user_id", "basket_id", name="uq_vigor_thresholds_user_basket"),
+    )
 
 
 class MarketDataState(Base):

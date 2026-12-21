@@ -117,6 +117,13 @@ A return a user expects within a year (30% unless they set another), with its de
 How many days ahead of or behind its Yearly Target's deadline an instrument, Holding, Basket or Benchmark would reach the target at its recent speed; or that it is receding or has reached it.
 _Avoid_: Drift (reserved for Trades)
 
+**Grade**:
+A, B or C for a Holding or a Basket member, from whether its return agrees in direction with its Vigor and with its Conviction: A when both agree it is rising, C when both agree it is falling (a candidate to exit), B otherwise (on watch). The return is a Holding's Unrealized Gain, or a Basket member's Momentum Score. Vigor counts as rising or falling only beyond the Vigor Threshold; Conviction above or below 0. Without all three inputs there is no Grade.
+_Avoid_: Rating (Conviction is the user's rating), score
+
+**Vigor Threshold**:
+The Vigor a Grade compares against: 50, or the average Vigor of a Portfolio's Holdings (or a Basket's members), widened by a margin into a neutral band. Set by each user per Portfolio and per Basket.
+
 **BCR (Basket Chronological Reappraisal)**:
 The day-by-day ranking of Baskets and Benchmarks by Vigor over time.
 

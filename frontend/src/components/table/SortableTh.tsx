@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import type { SortTerm } from '../../hooks/useMultiSort'
 import styles from './SortableTh.module.css'
 
@@ -17,6 +18,7 @@ export function SortableTh<K extends string>({
   sort,
   className,
   title,
+  children,
 }: {
   label: string
   sortKey: K
@@ -26,6 +28,8 @@ export function SortableTh<K extends string>({
   className?: string
   /** Column-meaning tooltip; the sort hint is appended after it. */
   title?: string
+  /** Extra content after the label (e.g. a settings button); clicks on it don't sort. */
+  children?: ReactNode
 }) {
   const dir = sort.dirOf(sortKey)
   const showPriority = sort.terms.length > 1 && dir !== null
@@ -42,6 +46,13 @@ export function SortableTh<K extends string>({
       {label}
       {dir && <span className={styles.sortArrow}>{dir === 'asc' ? '▲' : '▼'}</span>}
       {showPriority && <span className={styles.sortPriority}>{sort.priorityOf(sortKey)}</span>}
+      {children && (
+        // React bubbles events out of portals too, so this also keeps a
+        // portaled popover's clicks from sorting.
+        <span className={styles.extra} onClick={(e) => e.stopPropagation()}>
+          {children}
+        </span>
+      )}
     </th>
   )
 }

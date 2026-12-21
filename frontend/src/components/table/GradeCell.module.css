@@ -1,0 +1,51 @@
+/* Grade chip (A green, B amber, C red) + hover breakdown (VigorCell's popover styles). */
+
+.cell {
+  text-align: center;
+}
+
+.chip {
+  display: inline-flex;
+  justify-content: center;
+  min-width: 22px;
+  padding: 2px 6px;
+  font-size: 0.8125rem;
+  font-weight: 700;
+  border-radius: 4px;
+  border: 1px solid hsl(var(--grade-hue) 65% 40% / 45%);
+  background-color: hsl(var(--grade-hue) 70% 45% / 18%);
+  color: hsl(var(--grade-hue) 80% 26%);
+  cursor: help;
+}
+
+:global([data-theme='dark']) .chip {
+  color: hsl(var(--grade-hue) 70% 68%);
+}
+
+.chip:focus-visible {
+  outline: 2px solid var(--color-primary, #0969da);
+  outline-offset: 1px;
+}
+
+.A {
+  --grade-hue: 120;
+}
+
+.B {
+  --grade-hue: 40;
+}
+
+.C {
+  --grade-hue: 0;
+}
+
+.none {
+  border-color: transparent;
+  background: none;
+  color: var(--color-text-muted, #57606a);
+  font-weight: 400;
+}
+
+:global([data-theme='dark']) .none {
+  color: var(--color-text-muted, #8b949e);
+}

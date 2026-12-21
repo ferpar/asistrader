@@ -11,6 +11,7 @@ import { RebasedLineChart, type LevelSeries } from '../../components/charts/Reba
 import { BenchmarkOverlayToggles } from '../../components/charts/BenchmarkOverlayToggles'
 import { overlaySeries } from '../../components/charts/overlaySeries'
 import { useOverlaySelection } from '../../components/charts/useOverlaySelection'
+import { useGradeSetting } from '../../components/table/useGradeSetting'
 import { BasketMembersTable } from './BasketMembersTable'
 import { BasketMembersDialog } from './BasketMembersDialog'
 import styles from './Baskets.module.css'
@@ -27,6 +28,7 @@ export const BasketDetailPage = observer(function BasketDetailPage({ basketId }:
   const yearlyTarget = useFundStore().yearlyTarget$.get()
   const { selection, toggle, setByPickOrder } = useOverlaySelection()
   const [editingMembers, setEditingMembers] = useState(false)
+  const gradeSetting = useGradeSetting('basket', basketId)
 
   useEffect(() => {
     store.load(basketId)
@@ -113,6 +115,7 @@ export const BasketDetailPage = observer(function BasketDetailPage({ basketId }:
         <BasketMembersTable
           members={members}
           yearlyTarget={yearlyTarget}
+          gradeSetting={gradeSetting}
           onOpenPortfolio={(id) => router.navigate(`/portfolio/portfolios/${id}`)}
         />
       </div>

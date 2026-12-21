@@ -8,6 +8,7 @@ import { TradeDashboard, FundDashboard, RadarDashboard, DriversDashboard, Screen
 import {
   useAuthStore,
   useConvictionStore,
+  useVigorThresholdStore,
   useFundStore,
   useRouterStore,
   useRadarStore,
@@ -51,6 +52,7 @@ const App = observer(function App() {
   const fundStore = useFundStore()
   const radarStore = useRadarStore()
   const convictionStore = useConvictionStore()
+  const vigorThresholdStore = useVigorThresholdStore()
 
   const bootstrapping = authStore.bootstrapping$.get()
   const bootstrapError = authStore.bootstrapError$.get()
@@ -73,6 +75,11 @@ const App = observer(function App() {
   useEffect(() => {
     convictionStore.scopeToUser(userId)
   }, [userId, convictionStore])
+
+  // So are Vigor Thresholds.
+  useEffect(() => {
+    vigorThresholdStore.scopeToUser(userId)
+  }, [userId, vigorThresholdStore])
 
   useEffect(() => {
     if (isAuthenticated) {
