@@ -4,8 +4,8 @@ Adds `vigor_thresholds`: per user, for one Portfolio or one Basket, a base
 (`fixed_50` or `average`) and a margin. No row means 50 ± 0, so nothing is
 backfilled.
 
-Revision ID: 039
-Revises: 038
+Revision ID: 040
+Revises: 039
 """
 
 from typing import Sequence, Union
@@ -13,8 +13,8 @@ from typing import Sequence, Union
 import sqlalchemy as sa
 from alembic import op
 
-revision: str = "039"
-down_revision: Union[str, None] = "038"
+revision: str = "040"
+down_revision: Union[str, None] = "039"
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 
