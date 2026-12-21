@@ -122,3 +122,7 @@ export function usePortfolioStore() {
 export function useConvictionStore() {
   return useContainer().convictionStore
 }
+
+export function useVigorThresholdStore() {
+  return useContainer().vigorThresholdStore
+}

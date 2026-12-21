@@ -1,11 +1,9 @@
-import { useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
+import type { CSSProperties } from 'react'
 import type { Vigor } from '../../domain/vigor/types'
 import { SortableTh, type SortCtl } from './SortableTh'
 import { VIGOR_KEY, VIGOR_LABEL, VIGOR_METRICS, VIGOR_TITLE, vigorHue } from './vigorColumn'
+import { useAnchoredPopover } from './useAnchoredPopover'
 import styles from './VigorCell.module.css'
-
-const VIEWPORT_PAD = 8
-const GAP = 6
 
 /** The Vigor column's sortable header. */
 export function VigorHeader<K extends string>({
@@ -60,44 +58,16 @@ export function VigorCell({
 
 /** A Vigor score as a red→green chip, with its breakdown on hover or focus. */
 export function VigorChip({ vigor, score }: { vigor: Vigor; score: number }) {
-  const chipRef = useRef<HTMLSpanElement>(null)
-  const popRef = useRef<HTMLSpanElement>(null)
-  const [pos, setPos] = useState<{ left: number; top: number } | null>(null)
-
-  // The popover is fixed-positioned so the table's scrolling box doesn't
-  // clip it: right-aligned under the chip (above it when there's no room
-  // below), clamped into the viewport once it can be measured. The place
-  // depends only on the chip and the popover, so re-running settles.
-  const open = () => {
-    const rect = chipRef.current?.getBoundingClientRect()
-    if (rect) setPos({ left: rect.left, top: rect.bottom + GAP })
-  }
-  useLayoutEffect(() => {
-    if (!pos || !popRef.current || !chipRef.current) return
-    const pop = popRef.current.getBoundingClientRect()
-    const chip = chipRef.current.getBoundingClientRect()
-    const maxLeft = window.innerWidth - pop.width - VIEWPORT_PAD
-    const left = Math.max(VIEWPORT_PAD, Math.min(chip.right - pop.width, maxLeft))
-    const below = chip.bottom + GAP
-    const top =
-      below + pop.height > window.innerHeight - VIEWPORT_PAD
-        ? Math.max(VIEWPORT_PAD, chip.top - pop.height - GAP)
-        : below
-    if (left !== pos.left || top !== pos.top) setPos({ left, top })
-  }, [pos])
+  const { anchorProps, popRef, pos } = useAnchoredPopover()
 
   const rounded = Math.round(score)
   return (
     <span
-      ref={chipRef}
+      {...anchorProps}
       className={styles.chip}
       style={{ '--vigor-hue': vigorHue(score) } as CSSProperties}
       tabIndex={0}
       aria-label={`Vigor ${rounded} of 100`}
-      onMouseEnter={open}
-      onMouseLeave={() => setPos(null)}
-      onFocus={open}
-      onBlur={() => setPos(null)}
     >
       {rounded}
       {pos && (

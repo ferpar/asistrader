@@ -33,3 +33,12 @@
   background-color: var(--color-primary, #0969da);
   border-radius: 6px;
 }
+
+/* Extra header content after the label, e.g. a settings button. */
+.extra {
+  display: inline-flex;
+  align-items: center;
+  margin-left: 4px;
+  vertical-align: middle;
+  cursor: default;
+}

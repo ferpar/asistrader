@@ -6,6 +6,7 @@ import { signClass } from '../../components/portfolio/signClass'
 import type { ClosedLot, PortfolioSummary, PortfolioTransaction } from '../../domain/portfolio/types'
 import type { Vigor } from '../../domain/vigor/types'
 import { VigorChip } from '../../components/table/VigorCell'
+import { useGradeSetting } from '../../components/table/useGradeSetting'
 import { ClosedLotsTable } from './ClosedLotsTable'
 import { CsvImport } from './CsvImport'
 import { HoldingsTable } from './HoldingsTable'
@@ -31,6 +32,7 @@ export const PortfolioDetailPage = observer(function PortfolioDetailPage({
   const router = useRouterStore()
   const tickerStore = useTickerStore()
   const fundStore = useFundStore()
+  const gradeSetting = useGradeSetting('portfolio', portfolioId)
 
   useEffect(() => {
     store.loadDetail(portfolioId)
@@ -139,6 +141,7 @@ export const PortfolioDetailPage = observer(function PortfolioDetailPage({
           assetClasses={summary.assetClasses}
           currency={summary.currency}
           yearlyTarget={fundStore.yearlyTarget$.get()}
+          gradeSetting={gradeSetting}
           onOverride={(symbol, assetClass) =>
             run(async () => {
               await tickerStore.setAssetClassOverride(symbol, assetClass)
