@@ -31,6 +31,9 @@ function transactions(count: number): PortfolioTransaction[] {
     price: Decimal.from(10),
     fees: Decimal.from(0),
     fxRate: null,
+    amount: null,
+    note: null,
+    session: null,
   }))
 }
 

@@ -6,6 +6,7 @@ import type {
   PortfolioSummary,
   PortfolioTransaction,
   TransactionInput,
+  TransactionSession,
 } from './types'
 import type {
   PortfolioCreateRequest,
@@ -19,8 +20,16 @@ import type {
   PortfolioTransactionListResponseDTO,
   PortfolioTransactionResponseDTO,
   TransactionRequest,
+  TransactionSessionResponseDTO,
 } from '../../types/portfolio'
-import { mapHistory, mapImportResult, mapPortfolio, mapSummary, mapTransaction } from './mappers'
+import {
+  mapHistory,
+  mapImportResult,
+  mapPortfolio,
+  mapSummary,
+  mapTransaction,
+  mapTransactionSession,
+} from './mappers'
 import { buildHeaders, failure } from '../shared/httpHelpers'
 import { fetchWithTimeout } from '../../api/http'
 
@@ -99,6 +108,16 @@ export class HttpPortfolioRepository implements IPortfolioRepository {
       headers: buildHeaders(this.getToken),
     })
     if (!response.ok) throw await failure(response, 'Failed to delete Portfolio')
+  }
+
+  async fetchSession(portfolioId: number, ticker: string, on: string): Promise<TransactionSession> {
+    const params = new URLSearchParams({ ticker, on })
+    const response = await fetch(this.url(`/${portfolioId}/session?${params}`), {
+      headers: buildHeaders(this.getToken),
+    })
+    if (!response.ok) throw await failure(response, 'Failed to load the session')
+    const data: TransactionSessionResponseDTO = await response.json()
+    return mapTransactionSession(data)
   }
 
   async fetchTransactions(portfolioId: number): Promise<PortfolioTransaction[]> {

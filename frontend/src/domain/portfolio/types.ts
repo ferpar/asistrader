@@ -27,6 +27,26 @@ export const movesMoney = (kind: TransactionKind): kind is MoneyKind =>
   kind === 'deposit' || kind === 'withdrawal'
 
 /**
+ * The session of a Buy or Sell: its ticker's last stored bar on or before
+ * its date (a weekend's is the Friday before), with prices in the basis of
+ * that date (a later split multiplied back), as the broker would have
+ * reported them. A value the market data lacks is null.
+ */
+export interface SessionPrices {
+  date: Date
+  close: number | null
+  low: number | null
+  high: number | null
+}
+
+/** What the market did for a Buy or Sell of a ticker on a date. */
+export interface TransactionSession {
+  session: SessionPrices | null
+  /** Stored rate from the ticker's currency into the Portfolio's; null when none is stored. */
+  fxRate: number | null
+}
+
+/**
  * A dated Transaction. A Buy or Sell has the units and price as entered
  * (splits are applied automatically by the backend); price and fees are in
  * the instrument's currency. A Deposit or Withdrawal has only `amount`, in
@@ -45,6 +65,9 @@ export interface PortfolioTransaction {
   /** A Deposit's or Withdrawal's amount; null for a Buy or Sell. */
   amount: Decimal | null
   note: string | null
+  /** A Buy's or Sell's session; null for a Deposit or Withdrawal, without a
+   *  bar on or before its date, or when market data was unavailable. */
+  session: SessionPrices | null
 }
 
 /** A Transaction as entered by the user, to record or to replace one. */

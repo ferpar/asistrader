@@ -11,6 +11,8 @@ import type {
   PortfolioImportRowResultDTO,
   PortfolioSummaryDTO,
   PortfolioTransactionDTO,
+  SessionPricesDTO,
+  TransactionSessionResponseDTO,
 } from '../../types/portfolio'
 import type {
   AssetClassSubtotal,
@@ -23,6 +25,8 @@ import type {
   PortfolioHistory,
   PortfolioSummary,
   PortfolioTransaction,
+  SessionPrices,
+  TransactionSession,
 } from './types'
 
 const decimalOrNull = (value: number | null): Decimal | null =>
@@ -50,7 +54,17 @@ export function mapTransaction(dto: PortfolioTransactionDTO): PortfolioTransacti
     fxRate: decimalOrNull(dto.fx_rate),
     amount: decimalOrNull(dto.amount),
     note: dto.note,
+    session: mapSession(dto.session ?? null),
   }
+}
+
+export function mapSession(dto: SessionPricesDTO | null): SessionPrices | null {
+  if (dto === null) return null
+  return { date: parseDateOnly(dto.date), close: dto.close, low: dto.low, high: dto.high }
+}
+
+export function mapTransactionSession(dto: TransactionSessionResponseDTO): TransactionSession {
+  return { session: mapSession(dto.session), fxRate: dto.fx_rate }
 }
 
 function mapImportRow(dto: PortfolioImportRowResultDTO): ImportRowResult {

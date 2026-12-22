@@ -25,6 +25,7 @@ function tx(id: number, kind: TransactionKind, date: string, ticker: string, uni
     fxRate: null,
     amount: null,
     note: null,
+    session: null,
   }
 }
 
@@ -148,6 +149,7 @@ describe('TransactionsTable Deposits and Withdrawals', () => {
     fxRate: null,
     amount: Decimal.from(1500),
     note: 'Opening',
+    session: null,
   }
 
   it('shows a Deposit by its amount and note, styled apart from Buys, without a breakdown', () => {
@@ -169,5 +171,53 @@ describe('TransactionsTable Deposits and Withdrawals', () => {
     const depositKind = within(row).getByText('Deposit')
     const buyKind = screen.getAllByText('Buy')[0]
     expect(depositKind.className).not.toBe(buyKind.className)
+  })
+})
+
+describe('TransactionsTable flags prices outside their session (#134)', () => {
+  // AMD's session for Saturday 2026-01-31 is Friday's.
+  const FRIDAY = { date: new Date('2026-01-30T00:00:00'), close: 236.73, low: 234.55, high: 245.24 }
+  const withSession = (t: PortfolioTransaction): PortfolioTransaction => ({ ...t, session: FRIDAY })
+
+  function renderWith(transactions: PortfolioTransaction[]) {
+    render(
+      <TransactionsTable
+        portfolio={PORTFOLIO}
+        transactions={transactions}
+        closedLots={[]}
+        heldTickers={[]}
+        onUpdate={vi.fn(async () => {})}
+        onDelete={vi.fn()}
+      />,
+    )
+  }
+
+  it('flags a price outside its range, saying how far, and counts the flags', () => {
+    renderWith([
+      withSession(tx(1, 'buy', '2026-01-31', 'AMD', 4, 515)),
+      withSession(tx(2, 'buy', '2026-01-31', 'AMD', 1, 240)),
+    ])
+
+    const flags = screen.getAllByRole('img')
+    expect(flags).toHaveLength(1)
+    expect(flags[0]).toHaveAccessibleName("Price is 110% above AMD's range on 2026-01-30 (234.55–245.24)")
+    expect(flags[0].closest('tr')).toBe(screen.getAllByRole('row').find((r) => r.textContent?.includes('515')))
+    expect(screen.getByRole('status')).toHaveTextContent("1 Transaction has a price outside its session's range")
+  })
+
+  it('shows no flags or count when every price is inside its range or has no session', () => {
+    renderWith([withSession(tx(1, 'buy', '2026-01-31', 'AMD', 1, 240)), tx(2, 'buy', '2026-01-31', 'AMD', 1, 515)])
+
+    expect(screen.queryByRole('img')).toBeNull()
+    expect(screen.queryByRole('status')).toBeNull()
+  })
+
+  it('counts several flags in the plural', () => {
+    renderWith([
+      withSession(tx(1, 'buy', '2026-01-31', 'AMD', 4, 515)),
+      withSession(tx(2, 'sell', '2026-01-31', 'AMD', 1, 100)),
+    ])
+
+    expect(screen.getByRole('status')).toHaveTextContent("2 Transactions have prices outside their session's range")
   })
 })

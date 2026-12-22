@@ -4,6 +4,7 @@ import { ShowMore } from '../../components/table/ShowMore'
 import { fmtMoney } from '../../components/portfolio/format'
 import { signClass } from '../../components/portfolio/signClass'
 import { closedLotsBySell, closedLotTotals } from '../../domain/portfolio/closedLots'
+import { priceOutside } from '../../domain/portfolio/priceCheck'
 import {
   TRANSACTION_KIND_LABELS,
   type ClosedLot,
@@ -12,6 +13,7 @@ import {
   type TransactionInput,
 } from '../../domain/portfolio/types'
 import { TransactionForm } from './TransactionForm'
+import { describeOutside } from './priceCheckText'
 import { fmtDate, fmtOptionalPct, fmtPrice, fmtUnits } from './format'
 import styles from './Portfolio.module.css'
 
@@ -39,7 +41,9 @@ const sellLabel = (tx: PortfolioTransaction) => `the Sell of ${tx.ticker} on ${f
  *  A Sell shows its Realized Gain, and expands into the Lots it consumed
  *  (its Closed Lots), which add up to it. Each kind has its own badge; a
  *  Deposit or Withdrawal shows its amount (in Portfolio currency) and note
- *  where a Buy or Sell shows its instrument, and has no Closed Lots. */
+ *  where a Buy or Sell shows its instrument, and has no Closed Lots. A Buy
+ *  or Sell whose price is outside its session's range is flagged (#134), and
+ *  the flags are counted above the table. */
 export function TransactionsTable({
   portfolio,
   transactions,
@@ -54,6 +58,16 @@ export function TransactionsTable({
   const newestFirst = [...transactions].reverse()
   const top = useTopN(newestFirst, TRANSACTION_ROW_LIMIT)
   const ccy = portfolio.currency
+  const flagged = useMemo(() => {
+    const today = new Date()
+    const outside = new Map<number, string>()
+    for (const tx of transactions) {
+      if (tx.ticker === null || tx.price === null) continue
+      const verdict = priceOutside(tx.price.toNumber(), tx.session, tx.date, today)
+      if (verdict) outside.set(tx.id, `Price is ${describeOutside(verdict, tx.ticker)}`)
+    }
+    return outside
+  }, [transactions])
 
   const toggle = (id: number) =>
     setExpanded((prev) => {
@@ -67,6 +81,14 @@ export function TransactionsTable({
 
   return (
     <div className={styles.tableWrap}>
+      {flagged.size > 0 && (
+        <p className={styles.priceFlagCount} role="status">
+          ⚠{' '}
+          {flagged.size === 1
+            ? "1 Transaction has a price outside its session's range"
+            : `${flagged.size} Transactions have prices outside their session's range`}
+        </p>
+      )}
       <table className={styles.table}>
         <thead>
           <tr>
@@ -136,7 +158,14 @@ export function TransactionsTable({
                   <>
                     <td>{tx.ticker}</td>
                     <td className={styles.num}>{fmtUnits(tx.units)}</td>
-                    <td className={styles.num}>{fmtPrice(tx.price)}</td>
+                    <td className={styles.num}>
+                      {flagged.has(tx.id) && (
+                        <span className={styles.priceFlag} role="img" aria-label={flagged.get(tx.id)} title={flagged.get(tx.id)}>
+                          ⚠
+                        </span>
+                      )}
+                      {fmtPrice(tx.price)}
+                    </td>
                     <td className={styles.num}>{fmtPrice(tx.fees)}</td>
                     <td className={styles.num}>{tx.fxRate === null ? 'stored' : fmtPrice(tx.fxRate)}</td>
                     <td className={styles.num}>—</td>
