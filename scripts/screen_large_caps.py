@@ -125,7 +125,6 @@ OVERRIDES: dict[str, str | None] = {
     "CPGN.MX": "CPG.L",  # Compass Group
     "TCS.BO": "TCS.NS",  # Tata Consultancy Services
     "ANZ.NZ": "ANZ.AX",  # ANZ Group
-    "ROP.SW": "ROG.SW",  # Roche: the non-voting Genussschein is the traded line
     "ARGX": "ARGX.BR",  # argenx: Euronext Brussels is home, Nasdaq an ADR
 }
 
