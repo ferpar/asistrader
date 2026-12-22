@@ -34,8 +34,14 @@ from asistrader.models.schemas import (
     PortfolioTransactionResponse,
     PortfolioTransactionSchema,
     PortfolioUpdateRequest,
+    SessionPricesSchema,
+    TransactionSessionResponse,
 )
-from asistrader.services import portfolio_import_service, portfolio_service
+from asistrader.services import (
+    portfolio_import_service,
+    portfolio_service,
+    transaction_sessions,
+)
 from asistrader.services.portfolio_computation_service import PortfolioReplayError
 from asistrader.services.portfolio_import_service import ImportFileError
 from asistrader.services.portfolio_service import (
@@ -173,8 +179,45 @@ def list_transactions(
         transactions = portfolio_service.list_transactions(db, current_user.id, portfolio_id)
     except PortfolioNotFoundError as e:
         raise HTTPException(status_code=404, detail=str(e))
-    schemas = [PortfolioTransactionSchema.model_validate(t) for t in transactions]
+    sessions = transaction_sessions.transaction_sessions(db, transactions)
+    schemas = [
+        PortfolioTransactionSchema.model_validate(t).model_copy(
+            update={"session": _session_schema(sessions.get(t.id))}
+        )
+        for t in transactions
+    ]
     return PortfolioTransactionListResponse(transactions=schemas, count=len(schemas))
+
+
+def _session_schema(
+    session: transaction_sessions.SessionPrices | None,
+) -> SessionPricesSchema | None:
+    return None if session is None else SessionPricesSchema.model_validate(session)
+
+
+@router.get("/{portfolio_id}/session", response_model=TransactionSessionResponse)
+def get_transaction_session(
+    portfolio_id: int,
+    ticker: str = Query(..., min_length=1),
+    on: date = Query(...),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> TransactionSessionResponse:
+    """The session of a Buy or Sell of `ticker` on `on`, and the stored FX
+    rate into the Portfolio's currency: what the Transaction form suggests
+    and checks the entered price against (#134)."""
+    try:
+        portfolio = portfolio_service.get_portfolio(db, current_user.id, portfolio_id)
+    except PortfolioNotFoundError as e:
+        raise HTTPException(status_code=404, detail=str(e))
+    symbol = ticker.strip().upper()
+    session = transaction_sessions.sessions_on(db, [(symbol, on)]).get((symbol, on))
+    return TransactionSessionResponse(
+        ticker=symbol,
+        on=on,
+        session=_session_schema(session),
+        fx_rate=transaction_sessions.fx_rate_on(db, symbol, portfolio, on),
+    )
 
 
 @router.post(

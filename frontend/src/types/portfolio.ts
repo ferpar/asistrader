@@ -39,6 +39,23 @@ export interface PortfolioTransactionDTO {
   amount: number | null
   note: string | null
   created_at: string
+  /** A Buy's or Sell's session, in the list only (null otherwise). */
+  session?: SessionPricesDTO | null
+}
+
+/** A ticker's last stored bar on or before a date, its prices in that date's basis. */
+export interface SessionPricesDTO {
+  date: string
+  close: number | null
+  low: number | null
+  high: number | null
+}
+
+export interface TransactionSessionResponseDTO {
+  ticker: string
+  on: string
+  session: SessionPricesDTO | null
+  fx_rate: number | null
 }
 
 export interface PortfolioTransactionListResponseDTO {

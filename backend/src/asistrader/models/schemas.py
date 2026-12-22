@@ -1444,12 +1444,27 @@ class PortfolioResponse(BaseModel):
     message: str
 
 
+class SessionPricesSchema(BaseModel):
+    """The session of a Buy or Sell (#134): its ticker's last stored bar on or
+    before its date, with the prices in the basis of that date (a later split
+    multiplied back), as a broker would have reported them."""
+
+    date: date
+    close: float | None
+    low: float | None
+    high: float | None
+
+    model_config = {"from_attributes": True}
+
+
 class PortfolioTransactionSchema(BaseModel):
     """A dated Transaction in a Portfolio. A Buy or Sell has the ticker, units
     and price the user entered; price and fees are in the instrument's
     currency and `fx_rate` converts it into the Portfolio's. A Deposit or
     Withdrawal has only `amount`, in the Portfolio's currency. `note` is
-    optional on any kind."""
+    optional on any kind. In the list, a Buy or Sell carries its `session`
+    (null when there's no bar on or before its date, or market data is
+    unavailable)."""
 
     id: int
     kind: str
@@ -1462,8 +1477,21 @@ class PortfolioTransactionSchema(BaseModel):
     amount: float | None = None
     note: str | None = None
     created_at: datetime
+    session: SessionPricesSchema | None = None
 
     model_config = {"from_attributes": True}
+
+
+class TransactionSessionResponse(BaseModel):
+    """What the market did for a Buy or Sell of `ticker` on `on`: its session
+    (null without a bar on or before that date) and the stored FX rate from
+    the ticker's currency into the Portfolio's (null when none is stored, or
+    the ticker is unknown)."""
+
+    ticker: str
+    on: date
+    session: SessionPricesSchema | None
+    fx_rate: float | None
 
 
 class PortfolioTransactionCreateRequest(BaseModel):

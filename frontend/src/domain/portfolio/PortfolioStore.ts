@@ -9,6 +9,7 @@ import type {
   PortfolioSummary,
   PortfolioTransaction,
   TransactionInput,
+  TransactionSession,
 } from './types'
 
 const message = (err: unknown, fallback: string) =>
@@ -138,6 +139,12 @@ export class PortfolioStore {
     const result = await this.repo.importTransactions(portfolioId, csv)
     if (result.created > 0) await this.loadDetail(portfolioId)
     return result
+  }
+
+  /** The session of a Buy or Sell of `ticker` on `on` (ISO date), and the
+   *  stored FX rate: what the Transaction form suggests and checks against. */
+  fetchSession(portfolioId: number, ticker: string, on: string): Promise<TransactionSession> {
+    return this.repo.fetchSession(portfolioId, ticker, on)
   }
 
   async deleteTransaction(portfolioId: number, transactionId: number): Promise<void> {
