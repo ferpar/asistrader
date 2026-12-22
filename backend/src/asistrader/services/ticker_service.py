@@ -2,6 +2,7 @@
 
 import logging
 from collections.abc import Iterable
+from dataclasses import dataclass, field
 from datetime import date
 
 from sqlalchemy.orm import Session
@@ -204,6 +205,48 @@ def load_new_ticker_history(db: Session, symbols: list[str], since: date) -> Non
     else:
         for key, reason in report.errors.items():
             logger.warning("Failed to load history for new ticker %s: %s", key, reason)
+
+
+@dataclass
+class TickerImport:
+    """What `import_tickers` did with each Symbol it was given."""
+
+    created: list[str] = field(default_factory=list)
+    known: list[str] = field(default_factory=list)
+    unknown: list[str] = field(default_factory=list)
+    # Left untouched because the market couldn't be asked (`unavailable` says why).
+    not_attempted: list[str] = field(default_factory=list)
+    unavailable: str | None = None
+
+
+def import_tickers(db: Session, symbols: Iterable[str], since: date) -> TickerImport:
+    """Create every one of `symbols` AsisTrader doesn't have yet, from its
+    Instrument facts, and track the new ones from `since` in one Coverage call.
+
+    Symbols the market doesn't know are reported and skipped. When the market
+    can't be asked, creation stops there and the rest are left for a rerun;
+    what was created is still tracked. Each ticker is committed as it's
+    created, so a rerun picks up where this one stopped.
+    """
+    wanted = list(dict.fromkeys(s.strip().upper() for s in symbols if s.strip()))
+    existing = {s for (s,) in db.query(Ticker.symbol).filter(Ticker.symbol.in_(wanted))}
+    result = TickerImport(known=[s for s in wanted if s in existing])
+    todo = [s for s in wanted if s not in existing]
+    for i, symbol in enumerate(todo):
+        try:
+            facts = read_instrument(db, symbol)
+        except InstrumentsUnavailableError as exc:
+            result.not_attempted = todo[i:]
+            result.unavailable = str(exc)
+            break
+        if facts is None:
+            result.unknown.append(symbol)
+            continue
+        db.add(ticker_from_facts(facts))
+        db.commit()
+        result.created.append(facts.symbol)
+    load_new_ticker_history(db, result.created, since)
+    return result
 
 
 def create_ticker(db: Session, symbol: str) -> Ticker:

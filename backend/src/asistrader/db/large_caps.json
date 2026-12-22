@@ -1,0 +1,2814 @@
+{
+  "description": "Common stock worth at least 50 billion USD, one primary listing per company (scripts/screen_large_caps.py).",
+  "generated": "2026-12-22",
+  "tickers": [
+    {
+      "symbol": "AAPL",
+      "name": "Apple Inc.",
+      "exchange": "NMS",
+      "market_cap_usd_bn": 4970
+    },
+    {
+      "symbol": "GOOGL",
+      "name": "Alphabet Inc.",
+      "exchange": "NMS",
+      "market_cap_usd_bn": 3567
+    },
+    {
+      "symbol": "MSFT",
+      "name": "Microsoft Corporation",
+      "exchange": "NMS",
+      "market_cap_usd_bn": 3407
+    },
+    {
+      "symbol": "NVDA",
+      "name": "NVIDIA Corporation",
+      "exchange": "NMS",
+      "market_cap_usd_bn": 3395
+    },
+    {
+      "symbol": "AMZN",
+      "name": "Amazon.com, Inc.",
+      "exchange": "NMS",
+      "market_cap_usd_bn": 2915
+    },
+    {
+      "symbol": "SPCX",
+      "name": "Space Exploration Technologies Corp.",
+      "exchange": "NMS",
+      "market_cap_usd_bn": 2061
+    },
+    {
+      "symbol": "ANT",
+      "name": "Anthropic, PBC",
+      "exchange": "NMS",
+      "market_cap_usd_bn": 1985
+    },
+    {
+      "symbol": "AVGO",
+      "name": "Broadcom Inc.",
+      "exchange": "NMS",
+      "market_cap_usd_bn": 1913
+    },
+    {
+      "symbol": "META",
+      "name": "Meta Platforms, Inc.",
+      "exchange": "NMS",
+      "market_cap_usd_bn": 1847
+    },
+    {
+      "symbol": "2222.SR",
+      "name": "Saudi Arabian Oil Company",
+      "exchange": "SAU",
+      "market_cap_usd_bn": 1748
+    },
+    {
+      "symbol": "2330.TW",
+      "name": "Taiwan Semiconductor Manufacturing Company Limited",
+      "exchange": "TAI",
+      "market_cap_usd_bn": 1724
+    },
+    {
+      "symbol": "TSLA",
+      "name": "Tesla, Inc.",
+      "exchange": "NMS",
+      "market_cap_usd_bn": 1548
+    },
+    {
+      "symbol": "BRK-B",
+      "name": "Berkshire Hathaway Inc.",
+      "exchange": "NYQ",
+      "market_cap_usd_bn": 1227
+    },
+    {
+      "symbol": "LLY",
+      "name": "Eli Lilly and Company",
+      "exchange": "NYQ",
+      "market_cap_usd_bn": 1171
+    },
+    {
+      "symbol": "WMT",
+      "name": "Walmart Inc.",
+      "exchange": "NMS",
+      "market_cap_usd_bn": 963
+    },
+    {
+      "symbol": "MU",
+      "name": "Micron Technology, Inc.",
+      "exchange": "NMS",
+      "market_cap_usd_bn": 905
+    },
+    {
+      "symbol": "005930.KS",
+      "name": "Samsung Electronics Co., Ltd.",
+      "exchange": "KSC",
+      "market_cap_usd_bn": 893
+    },
+    {
+      "symbol": "AMD",
+      "name": "Advanced Micro Devices, Inc.",
+      "exchange": "NMS",
+      "market_cap_usd_bn": 836
+    },
+    {
+      "symbol": "JPM",
+      "name": "JPMorgan Chase & Co.",
+      "exchange": "NYQ",
+      "market_cap_usd_bn": 812
+    },
+    {
+      "symbol": "V",
+      "name": "Visa Inc.",
+      "exchange": "NYQ",
+      "market_cap_usd_bn": 807
+    },
+    {
+      "symbol": "000660.KS",
+      "name": "SK hynix Inc.",
+      "exchange": "KSC",
+      "market_cap_usd_bn": 647
+    },
+    {
+      "symbol": "XOM",
+      "name": "ExxonMobil Holdings Corporation",
+      "exchange": "NYQ",
+      "market_cap_usd_bn": 636
+    },
+    {
+      "symbol": "JNJ",
+      "name": "Johnson & Johnson",
+      "exchange": "NYQ",
+      "market_cap_usd_bn": 612
+    },
+    {
+      "symbol": "MA",
+      "name": "Mastercard Incorporated",
+      "exchange": "NYQ",
+      "market_cap_usd_bn": 574
+    },
+    {
+      "symbol": "ASML.AS",
+      "name": "ASML Holding N.V.",
+      "exchange": "AMS",
+      "market_cap_usd_bn": 534
+    },
+    {
+      "symbol": "CSCO",
+      "name": "Cisco Systems, Inc.",
+      "exchange": "NMS",
+      "market_cap_usd_bn": 518
+    },
+    {
+      "symbol": "ABBV",
+      "name": "AbbVie Inc.",
+      "exchange": "NYQ",
+      "market_cap_usd_bn": 508
+    },
+    {
+      "symbol": "PLTR",
+      "name": "Palantir Technologies Inc.",
+      "exchange": "NMS",
+      "market_cap_usd_bn": 499
+    },
+    {
+      "symbol": "601398.SS",
+      "name": "Industrial and Commercial Bank of China Limited",
+      "exchange": "SHH",
+      "market_cap_usd_bn": 458
+    },
+    {
+      "symbol": "COST",
+      "name": "Costco Wholesale Corporation",
+      "exchange": "NMS",
+      "market_cap_usd_bn": 457
+    },
+    {
+      "symbol": "688825.SS",
+      "name": "CXMT Corporation",
+      "exchange": "SHH",
+      "market_cap_usd_bn": 410
+    },
+    {
+      "symbol": "PANW",
+      "name": "Palo Alto Networks, Inc.",
+      "exchange": "NMS",
+      "market_cap_usd_bn": 405
+    },
+    {
+      "symbol": "0700.HK",
+      "name": "Tencent Holdings Limited",
+      "exchange": "HKG",
+      "market_cap_usd_bn": 402
+    },
+    {
+      "symbol": "PG",
+      "name": "The Procter & Gamble Company",
+      "exchange": "NYQ",
+      "market_cap_usd_bn": 401
+    },
+    {
+      "symbol": "KO",
+      "name": "The Coca-Cola Company",
+      "exchange": "NYQ",
+      "market_cap_usd_bn": 399
+    },
+    {
+      "symbol": "CVX",
+      "name": "Chevron Corporation",
+      "exchange": "NYQ",
+      "market_cap_usd_bn": 399
+    },
+    {
+      "symbol": "ORCL",
+      "name": "Oracle Corporation",
+      "exchange": "NYQ",
+      "market_cap_usd_bn": 380
+    },
+    {
+      "symbol": "ROG.SW",
+      "name": "Roche Holding AG",
+      "exchange": "EBS",
+      "market_cap_usd_bn": 372
+    },
+    {
+      "symbol": "GE",
+      "name": "GE Aerospace",
+      "exchange": "NYQ",
+      "market_cap_usd_bn": 361
+    },
+    {
+      "symbol": "0939.HK",
+      "name": "China Construction Bank Corporation",
+      "exchange": "HKG",
+      "market_cap_usd_bn": 336
+    },
+    {
+      "symbol": "MRK",
+      "name": "Merck & Co., Inc.",
+      "exchange": "NYQ",
+      "market_cap_usd_bn": 335
+    },
+    {
+      "symbol": "601857.SS",
+      "name": "PetroChina Company Limited",
+      "exchange": "SHH",
+      "market_cap_usd_bn": 335
+    },
+    {
+      "symbol": "HD",
+      "name": "The Home Depot, Inc.",
+      "exchange": "NYQ",
+      "market_cap_usd_bn": 327
+    },
+    {
+      "symbol": "BAC",
+      "name": "Bank of America Corporation",
+      "exchange": "NYQ",
+      "market_cap_usd_bn": 324
+    },
+    {
+      "symbol": "601988.SS",
+      "name": "Bank of China Limited",
+      "exchange": "SHH",
+      "market_cap_usd_bn": 324
+    },
+    {
+      "symbol": "INTC",
+      "name": "Intel Corporation",
+      "exchange": "NMS",
+      "market_cap_usd_bn": 315
+    },
+    {
+      "symbol": "UNH",
+      "name": "UnitedHealth Group Incorporated",
+      "exchange": "NYQ",
+      "market_cap_usd_bn": 312
+    },
+    {
+      "symbol": "ANET",
+      "name": "Arista Networks, Inc.",
+      "exchange": "NYQ",
+      "market_cap_usd_bn": 291
+    },
+    {
+      "symbol": "PM",
+      "name": "Philip Morris International Inc.",
+      "exchange": "NYQ",
+      "market_cap_usd_bn": 282
+    },
+    {
+      "symbol": "NOVN.SW",
+      "name": "Novartis AG",
+      "exchange": "EBS",
+      "market_cap_usd_bn": 277
+    },
+    {
+      "symbol": "RTX",
+      "name": "RTX Corporation",
+      "exchange": "NYQ",
+      "market_cap_usd_bn": 277
+    },
+    {
+      "symbol": "TXN",
+      "name": "Texas Instruments Incorporated",
+      "exchange": "NMS",
+      "market_cap_usd_bn": 273
+    },
+    {
+      "symbol": "AZN.L",
+      "name": "AstraZeneca PLC",
+      "exchange": "LSE",
+      "market_cap_usd_bn": 271
+    },
+    {
+      "symbol": "TMO",
+      "name": "Thermo Fisher Scientific Inc.",
+      "exchange": "NYQ",
+      "market_cap_usd_bn": 267
+    },
+    {
+      "symbol": "SHEL.L",
+      "name": "Shell plc",
+      "exchange": "LSE",
+      "market_cap_usd_bn": 266
+    },
+    {
+      "symbol": "CAT",
+      "name": "Caterpillar Inc.",
+      "exchange": "NYQ",
+      "market_cap_usd_bn": 266
+    },
+    {
+      "symbol": "IBM",
+      "name": "International Business Machines Corporation",
+      "exchange": "NYQ",
+      "market_cap_usd_bn": 266
+    },
+    {
+      "symbol": "CRWD",
+      "name": "CrowdStrike Holdings, Inc.",
+      "exchange": "NMS",
+      "market_cap_usd_bn": 264
+    },
+    {
+      "symbol": "MS",
+      "name": "Morgan Stanley",
+      "exchange": "NYQ",
+      "market_cap_usd_bn": 263
+    },
+    {
+      "symbol": "HSBA.L",
+      "name": "HSBC Holdings plc",
+      "exchange": "LSE",
+      "market_cap_usd_bn": 261
+    },
+    {
+      "symbol": "7203.T",
+      "name": "Toyota Motor Corporation",
+      "exchange": "JPX",
+      "market_cap_usd_bn": 260
+    },
+    {
+      "symbol": "NFLX",
+      "name": "Netflix, Inc.",
+      "exchange": "NMS",
+      "market_cap_usd_bn": 259
+    },
+    {
+      "symbol": "OR.PA",
+      "name": "L'Oréal S.A.",
+      "exchange": "PAR",
+      "market_cap_usd_bn": 257
+    },
+    {
+      "symbol": "AMGN",
+      "name": "Amgen Inc.",
+      "exchange": "NMS",
+      "market_cap_usd_bn": 254
+    },
+    {
+      "symbol": "NESN.SW",
+      "name": "Nestlé S.A.",
+      "exchange": "EBS",
+      "market_cap_usd_bn": 252
+    },
+    {
+      "symbol": "AMAT",
+      "name": "Applied Materials, Inc.",
+      "exchange": "NMS",
+      "market_cap_usd_bn": 250
+    },
+    {
+      "symbol": "RY.TO",
+      "name": "Royal Bank of Canada",
+      "exchange": "TOR",
+      "market_cap_usd_bn": 248
+    },
+    {
+      "symbol": "LRCX",
+      "name": "Lam Research Corporation",
+      "exchange": "NMS",
+      "market_cap_usd_bn": 239
+    },
+    {
+      "symbol": "GS",
+      "name": "The Goldman Sachs Group, Inc.",
+      "exchange": "NYQ",
+      "market_cap_usd_bn": 237
+    },
+    {
+      "symbol": "WFC",
+      "name": "Wells Fargo & Company",
+      "exchange": "NYQ",
+      "market_cap_usd_bn": 235
+    },
+    {
+      "symbol": "SAP.DE",
+      "name": "SAP SE",
+      "exchange": "GER",
+      "market_cap_usd_bn": 235
+    },
+    {
+      "symbol": "LIN",
+      "name": "Linde plc",
+      "exchange": "NMS",
+      "market_cap_usd_bn": 230
+    },
+    {
+      "symbol": "SHOP.TO",
+      "name": "Shopify Inc.",
+      "exchange": "TOR",
+      "market_cap_usd_bn": 223
+    },
+    {
+      "symbol": "DIS",
+      "name": "The Walt Disney Company",
+      "exchange": "NYQ",
+      "market_cap_usd_bn": 223
+    },
+    {
+      "symbol": "DELL",
+      "name": "Dell Technologies Inc.",
+      "exchange": "NYQ",
+      "market_cap_usd_bn": 222
+    },
+    {
+      "symbol": "GEV",
+      "name": "GE Vernova Inc.",
+      "exchange": "NYQ",
+      "market_cap_usd_bn": 218
+    },
+    {
+      "symbol": "0941.HK",
+      "name": "China Mobile Limited",
+      "exchange": "HKG",
+      "market_cap_usd_bn": 216
+    },
+    {
+      "symbol": "9988.HK",
+      "name": "Alibaba Group Holding Limited",
+      "exchange": "HKG",
+      "market_cap_usd_bn": 215
+    },
+    {
+      "symbol": "ARM",
+      "name": "Arm Holdings plc",
+      "exchange": "NMS",
+      "market_cap_usd_bn": 211
+    },
+    {
+      "symbol": "SIE.DE",
+      "name": "Siemens Aktiengesellschaft",
+      "exchange": "GER",
+      "market_cap_usd_bn": 211
+    },
+    {
+      "symbol": "8306.T",
+      "name": "Mitsubishi UFJ Financial Group, Inc.",
+      "exchange": "JPX",
+      "market_cap_usd_bn": 210
+    },
+    {
+      "symbol": "VZ",
+      "name": "Verizon Communications Inc.",
+      "exchange": "NYQ",
+      "market_cap_usd_bn": 208
+    },
+    {
+      "symbol": "AXP",
+      "name": "American Express Company",
+      "exchange": "NYQ",
+      "market_cap_usd_bn": 201
+    },
+    {
+      "symbol": "MCD",
+      "name": "McDonald's Corporation",
+      "exchange": "NYQ",
+      "market_cap_usd_bn": 199
+    },
+    {
+      "symbol": "APH",
+      "name": "Amphenol Corporation",
+      "exchange": "NYQ",
+      "market_cap_usd_bn": 196
+    },
+    {
+      "symbol": "ITX.MC",
+      "name": "Industria de Diseño Textil, S.A.",
+      "exchange": "MCE",
+      "market_cap_usd_bn": 196
+    },
+    {
+      "symbol": "MC.PA",
+      "name": "LVMH Moët Hennessy - Louis Vuitton, Société Européenne",
+      "exchange": "PAR",
+      "market_cap_usd_bn": 194
+    },
+    {
+      "symbol": "GILD",
+      "name": "Gilead Sciences, Inc.",
+      "exchange": "NMS",
+      "market_cap_usd_bn": 193
+    },
+    {
+      "symbol": "KLAC",
+      "name": "KLA Corporation",
+      "exchange": "NMS",
+      "market_cap_usd_bn": 192
+    },
+    {
+      "symbol": "BHP.AX",
+      "name": "BHP Group Limited",
+      "exchange": "ASX",
+      "market_cap_usd_bn": 191
+    },
+    {
+      "symbol": "WELL",
+      "name": "Welltower Inc.",
+      "exchange": "NYQ",
+      "market_cap_usd_bn": 187
+    },
+    {
+      "symbol": "ALV.DE",
+      "name": "Allianz SE",
+      "exchange": "GER",
+      "market_cap_usd_bn": 187
+    },
+    {
+      "symbol": "PEP",
+      "name": "PepsiCo, Inc.",
+      "exchange": "NMS",
+      "market_cap_usd_bn": 186
+    },
+    {
+      "symbol": "2454.TW",
+      "name": "MediaTek Inc.",
+      "exchange": "TAI",
+      "market_cap_usd_bn": 185
+    },
+    {
+      "symbol": "C",
+      "name": "Citigroup Inc.",
+      "exchange": "NYQ",
+      "market_cap_usd_bn": 183
+    },
+    {
+      "symbol": "ABT",
+      "name": "Abbott Laboratories",
+      "exchange": "NYQ",
+      "market_cap_usd_bn": 183
+    },
+    {
+      "symbol": "TTE.PA",
+      "name": "TotalEnergies SE",
+      "exchange": "PAR",
+      "market_cap_usd_bn": 182
+    },
+    {
+      "symbol": "RELIANCE.NS",
+      "name": "Reliance Industries Limited",
+      "exchange": "NSI",
+      "market_cap_usd_bn": 181
+    },
+    {
+      "symbol": "TMUS",
+      "name": "T-Mobile US, Inc.",
+      "exchange": "NMS",
+      "market_cap_usd_bn": 179
+    },
+    {
+      "symbol": "ADI",
+      "name": "Analog Devices, Inc.",
+      "exchange": "NMS",
+      "market_cap_usd_bn": 178
+    },
+    {
+      "symbol": "QCOM",
+      "name": "QUALCOMM Incorporated",
+      "exchange": "NMS",
+      "market_cap_usd_bn": 177
+    },
+    {
+      "symbol": "TD.TO",
+      "name": "The Toronto-Dominion Bank",
+      "exchange": "TOR",
+      "market_cap_usd_bn": 175
+    },
+    {
+      "symbol": "AIR.PA",
+      "name": "Airbus SE",
+      "exchange": "PAR",
+      "market_cap_usd_bn": 175
+    },
+    {
+      "symbol": "BLK",
+      "name": "BlackRock, Inc.",
+      "exchange": "NYQ",
+      "market_cap_usd_bn": 173
+    },
+    {
+      "symbol": "NEE",
+      "name": "NextEra Energy, Inc.",
+      "exchange": "NYQ",
+      "market_cap_usd_bn": 172
+    },
+    {
+      "symbol": "CBA.AX",
+      "name": "Commonwealth Bank of Australia",
+      "exchange": "ASX",
+      "market_cap_usd_bn": 172
+    },
+    {
+      "symbol": "NOVO-B.CO",
+      "name": "Novo Nordisk A/S",
+      "exchange": "CPH",
+      "market_cap_usd_bn": 170
+    },
+    {
+      "symbol": "DE",
+      "name": "Deere & Company",
+      "exchange": "NYQ",
+      "market_cap_usd_bn": 169
+    },
+    {
+      "symbol": "UNP",
+      "name": "Union Pacific Corporation",
+      "exchange": "NYQ",
+      "market_cap_usd_bn": 168
+    },
+    {
+      "symbol": "DHR",
+      "name": "Danaher Corporation",
+      "exchange": "NYQ",
+      "market_cap_usd_bn": 168
+    },
+    {
+      "symbol": "IBE.MC",
+      "name": "Iberdrola, S.A.",
+      "exchange": "MCE",
+      "market_cap_usd_bn": 167
+    },
+    {
+      "symbol": "APP",
+      "name": "AppLovin Corporation",
+      "exchange": "NMS",
+      "market_cap_usd_bn": 164
+    },
+    {
+      "symbol": "601088.SS",
+      "name": "China Shenhua Energy Company Limited",
+      "exchange": "SHH",
+      "market_cap_usd_bn": 164
+    },
+    {
+      "symbol": "SCHW",
+      "name": "The Charles Schwab Corporation",
+      "exchange": "NYQ",
+      "market_cap_usd_bn": 162
+    },
+    {
+      "symbol": "6501.T",
+      "name": "Hitachi, Ltd.",
+      "exchange": "JPX",
+      "market_cap_usd_bn": 162
+    },
+    {
+      "symbol": "SAN.MC",
+      "name": "Banco Santander, S.A.",
+      "exchange": "MCE",
+      "market_cap_usd_bn": 161
+    },
+    {
+      "symbol": "600036.SS",
+      "name": "China Merchants Bank Co., Ltd.",
+      "exchange": "SHH",
+      "market_cap_usd_bn": 160
+    },
+    {
+      "symbol": "T",
+      "name": "AT&T Inc.",
+      "exchange": "NYQ",
+      "market_cap_usd_bn": 159
+    },
+    {
+      "symbol": "9984.T",
+      "name": "SoftBank Group Corp.",
+      "exchange": "JPX",
+      "market_cap_usd_bn": 159
+    },
+    {
+      "symbol": "MRVL",
+      "name": "Marvell Technology, Inc.",
+      "exchange": "NMS",
+      "market_cap_usd_bn": 157
+    },
+    {
+      "symbol": "COP",
+      "name": "ConocoPhillips",
+      "exchange": "NYQ",
+      "market_cap_usd_bn": 157
+    },
+    {
+      "symbol": "6758.T",
+      "name": "Sony Group Corporation",
+      "exchange": "JPX",
+      "market_cap_usd_bn": 154
+    },
+    {
+      "symbol": "RR.L",
+      "name": "Rolls-Royce Holdings plc",
+      "exchange": "LSE",
+      "market_cap_usd_bn": 154
+    },
+    {
+      "symbol": "TJX",
+      "name": "The TJX Companies, Inc.",
+      "exchange": "NYQ",
+      "market_cap_usd_bn": 149
+    },
+    {
+      "symbol": "ISRG",
+      "name": "Intuitive Surgical, Inc.",
+      "exchange": "NMS",
+      "market_cap_usd_bn": 149
+    },
+    {
+      "symbol": "PFE",
+      "name": "Pfizer Inc.",
+      "exchange": "NYQ",
+      "market_cap_usd_bn": 149
+    },
+    {
+      "symbol": "ABI.BR",
+      "name": "Anheuser-Busch InBev SA/NV",
+      "exchange": "BRU",
+      "market_cap_usd_bn": 148
+    },
+    {
+      "symbol": "9983.T",
+      "name": "Fast Retailing Co., Ltd.",
+      "exchange": "JPX",
+      "market_cap_usd_bn": 147
+    },
+    {
+      "symbol": "SU.PA",
+      "name": "Schneider Electric S.E.",
+      "exchange": "PAR",
+      "market_cap_usd_bn": 146
+    },
+    {
+      "symbol": "DTE.DE",
+      "name": "Deutsche Telekom AG",
+      "exchange": "GER",
+      "market_cap_usd_bn": 146
+    },
+    {
+      "symbol": "HDFCBANK.NS",
+      "name": "HDFC Bank Limited",
+      "exchange": "NSI",
+      "market_cap_usd_bn": 145
+    },
+    {
+      "symbol": "601628.SS",
+      "name": "China Life Insurance Company Limited",
+      "exchange": "SHH",
+      "market_cap_usd_bn": 145
+    },
+    {
+      "symbol": "ABBN.SW",
+      "name": "ABB Ltd",
+      "exchange": "EBS",
+      "market_cap_usd_bn": 144
+    },
+    {
+      "symbol": "300750.SZ",
+      "name": "Contemporary Amperex Technology Co., Limited",
+      "exchange": "SHZ",
+      "market_cap_usd_bn": 144
+    },
+    {
+      "symbol": "FTNT",
+      "name": "Fortinet, Inc.",
+      "exchange": "NMS",
+      "market_cap_usd_bn": 143
+    },
+    {
+      "symbol": "NET",
+      "name": "Cloudflare, Inc.",
+      "exchange": "NYQ",
+      "market_cap_usd_bn": 143
+    },
+    {
+      "symbol": "BX",
+      "name": "Blackstone Inc.",
+      "exchange": "NYQ",
+      "market_cap_usd_bn": 143
+    },
+    {
+      "symbol": "SAF.PA",
+      "name": "Safran SA",
+      "exchange": "PAR",
+      "market_cap_usd_bn": 142
+    },
+    {
+      "symbol": "LMT",
+      "name": "Lockheed Martin Corporation",
+      "exchange": "NYQ",
+      "market_cap_usd_bn": 141
+    },
+    {
+      "symbol": "STX",
+      "name": "Seagate Technology Holdings plc",
+      "exchange": "NMS",
+      "market_cap_usd_bn": 140
+    },
+    {
+      "symbol": "6098.T",
+      "name": "Recruit Holdings Co., Ltd.",
+      "exchange": "JPX",
+      "market_cap_usd_bn": 140
+    },
+    {
+      "symbol": "8316.T",
+      "name": "Sumitomo Mitsui Financial Group, Inc.",
+      "exchange": "JPX",
+      "market_cap_usd_bn": 138
+    },
+    {
+      "symbol": "ULVR.L",
+      "name": "Unilever PLC",
+      "exchange": "LSE",
+      "market_cap_usd_bn": 138
+    },
+    {
+      "symbol": "WDC",
+      "name": "Western Digital Corporation",
+      "exchange": "NMS",
+      "market_cap_usd_bn": 137
+    },
+    {
+      "symbol": "JPL.NS",
+      "name": "Jio Platforms Limited",
+      "exchange": "NSI",
+      "market_cap_usd_bn": 137
+    },
+    {
+      "symbol": "CB",
+      "name": "Chubb Limited",
+      "exchange": "NYQ",
+      "market_cap_usd_bn": 136
+    },
+    {
+      "symbol": "BHARTIARTL.NS",
+      "name": "Bharti Airtel Limited",
+      "exchange": "NSI",
+      "market_cap_usd_bn": 136
+    },
+    {
+      "symbol": "SPGI",
+      "name": "S&P Global Inc.",
+      "exchange": "NYQ",
+      "market_cap_usd_bn": 135
+    },
+    {
+      "symbol": "VRTX",
+      "name": "Vertex Pharmaceuticals Incorporated",
+      "exchange": "NMS",
+      "market_cap_usd_bn": 133
+    },
+    {
+      "symbol": "RMS.PA",
+      "name": "Hermès International Société en commandite par actions",
+      "exchange": "PAR",
+      "market_cap_usd_bn": 132
+    },
+    {
+      "symbol": "D05.SI",
+      "name": "DBS Group Holdings Ltd",
+      "exchange": "SES",
+      "market_cap_usd_bn": 132
+    },
+    {
+      "symbol": "UBSG.SW",
+      "name": "UBS Group AG",
+      "exchange": "EBS",
+      "market_cap_usd_bn": 131
+    },
+    {
+      "symbol": "ETN",
+      "name": "Eaton Corporation plc",
+      "exchange": "NYQ",
+      "market_cap_usd_bn": 131
+    },
+    {
+      "symbol": "PGR",
+      "name": "The Progressive Corporation",
+      "exchange": "NYQ",
+      "market_cap_usd_bn": 130
+    },
+    {
+      "symbol": "6857.T",
+      "name": "Advantest Corporation",
+      "exchange": "JPX",
+      "market_cap_usd_bn": 130
+    },
+    {
+      "symbol": "0883.HK",
+      "name": "CNOOC Limited",
+      "exchange": "HKG",
+      "market_cap_usd_bn": 130
+    },
+    {
+      "symbol": "ACN",
+      "name": "Accenture plc",
+      "exchange": "NYQ",
+      "market_cap_usd_bn": 129
+    },
+    {
+      "symbol": "UCG.MI",
+      "name": "UniCredit S.p.A.",
+      "exchange": "MIL",
+      "market_cap_usd_bn": 129
+    },
+    {
+      "symbol": "BA",
+      "name": "The Boeing Company",
+      "exchange": "NYQ",
+      "market_cap_usd_bn": 128
+    },
+    {
+      "symbol": "ICICIBANK.NS",
+      "name": "ICICI Bank Limited",
+      "exchange": "NSI",
+      "market_cap_usd_bn": 126
+    },
+    {
+      "symbol": "RIO.L",
+      "name": "Rio Tinto Group",
+      "exchange": "LSE",
+      "market_cap_usd_bn": 126
+    },
+    {
+      "symbol": "MO",
+      "name": "Altria Group, Inc.",
+      "exchange": "NYQ",
+      "market_cap_usd_bn": 126
+    },
+    {
+      "symbol": "SPOT",
+      "name": "Spotify Technology S.A.",
+      "exchange": "NYQ",
+      "market_cap_usd_bn": 126
+    },
+    {
+      "symbol": "SAN.PA",
+      "name": "Sanofi",
+      "exchange": "PAR",
+      "market_cap_usd_bn": 125
+    },
+    {
+      "symbol": "PDD",
+      "name": "PDD Holdings Inc.",
+      "exchange": "NMS",
+      "market_cap_usd_bn": 125
+    },
+    {
+      "symbol": "PLD",
+      "name": "Prologis, Inc.",
+      "exchange": "NYQ",
+      "market_cap_usd_bn": 125
+    },
+    {
+      "symbol": "BBVA.MC",
+      "name": "Banco Bilbao Vizcaya Argentaria, S.A.",
+      "exchange": "MCE",
+      "market_cap_usd_bn": 124
+    },
+    {
+      "symbol": "CRM",
+      "name": "Salesforce, Inc.",
+      "exchange": "NYQ",
+      "market_cap_usd_bn": 124
+    },
+    {
+      "symbol": "AI.PA",
+      "name": "L'Air Liquide S.A.",
+      "exchange": "PAR",
+      "market_cap_usd_bn": 124
+    },
+    {
+      "symbol": "UBER",
+      "name": "Uber Technologies, Inc.",
+      "exchange": "NYQ",
+      "market_cap_usd_bn": 123
+    },
+    {
+      "symbol": "MCK",
+      "name": "McKesson Corporation",
+      "exchange": "NYQ",
+      "market_cap_usd_bn": 122
+    },
+    {
+      "symbol": "BATS.L",
+      "name": "British American Tobacco p.l.c.",
+      "exchange": "LSE",
+      "market_cap_usd_bn": 122
+    },
+    {
+      "symbol": "SCCO",
+      "name": "Southern Copper Corporation",
+      "exchange": "NYQ",
+      "market_cap_usd_bn": 122
+    },
+    {
+      "symbol": "INVE-B.ST",
+      "name": "Investor AB (publ)",
+      "exchange": "STO",
+      "market_cap_usd_bn": 122
+    },
+    {
+      "symbol": "ADP",
+      "name": "Automatic Data Processing, Inc.",
+      "exchange": "NMS",
+      "market_cap_usd_bn": 121
+    },
+    {
+      "symbol": "LOW",
+      "name": "Lowe's Companies, Inc.",
+      "exchange": "NYQ",
+      "market_cap_usd_bn": 121
+    },
+    {
+      "symbol": "ENR.DE",
+      "name": "Siemens Energy AG",
+      "exchange": "GER",
+      "market_cap_usd_bn": 120
+    },
+    {
+      "symbol": "PH",
+      "name": "Parker-Hannifin Corporation",
+      "exchange": "NYQ",
+      "market_cap_usd_bn": 119
+    },
+    {
+      "symbol": "SBUX",
+      "name": "Starbucks Corporation",
+      "exchange": "NMS",
+      "market_cap_usd_bn": 118
+    },
+    {
+      "symbol": "ZURN.SW",
+      "name": "Zurich Insurance Group AG",
+      "exchange": "EBS",
+      "market_cap_usd_bn": 117
+    },
+    {
+      "symbol": "8058.T",
+      "name": "Mitsubishi Corporation",
+      "exchange": "JPX",
+      "market_cap_usd_bn": 117
+    },
+    {
+      "symbol": "6861.T",
+      "name": "Keyence Corporation",
+      "exchange": "JPX",
+      "market_cap_usd_bn": 117
+    },
+    {
+      "symbol": "8035.T",
+      "name": "Tokyo Electron Limited",
+      "exchange": "JPX",
+      "market_cap_usd_bn": 116
+    },
+    {
+      "symbol": "2318.HK",
+      "name": "Ping An Insurance (Group) Company of China, Ltd.",
+      "exchange": "HKG",
+      "market_cap_usd_bn": 115
+    },
+    {
+      "symbol": "601138.SS",
+      "name": "Foxconn Industrial Internet Co., Ltd.",
+      "exchange": "SHH",
+      "market_cap_usd_bn": 115
+    },
+    {
+      "symbol": "BMY",
+      "name": "Bristol-Myers Squibb Company",
+      "exchange": "NYQ",
+      "market_cap_usd_bn": 114
+    },
+    {
+      "symbol": "MDT",
+      "name": "Medtronic plc",
+      "exchange": "NYQ",
+      "market_cap_usd_bn": 114
+    },
+    {
+      "symbol": "8411.T",
+      "name": "Mizuho Financial Group, Inc.",
+      "exchange": "JPX",
+      "market_cap_usd_bn": 113
+    },
+    {
+      "symbol": "CFR.SW",
+      "name": "Compagnie Financière Richemont SA",
+      "exchange": "EBS",
+      "market_cap_usd_bn": 113
+    },
+    {
+      "symbol": "BKNG",
+      "name": "Booking Holdings Inc.",
+      "exchange": "NMS",
+      "market_cap_usd_bn": 112
+    },
+    {
+      "symbol": "CME",
+      "name": "CME Group Inc.",
+      "exchange": "NMS",
+      "market_cap_usd_bn": 112
+    },
+    {
+      "symbol": "601328.SS",
+      "name": "Bank of Communications Co., Ltd.",
+      "exchange": "SHH",
+      "market_cap_usd_bn": 112
+    },
+    {
+      "symbol": "SYK",
+      "name": "Stryker Corporation",
+      "exchange": "NYQ",
+      "market_cap_usd_bn": 111
+    },
+    {
+      "symbol": "NEM",
+      "name": "Newmont Corporation",
+      "exchange": "NYQ",
+      "market_cap_usd_bn": 111
+    },
+    {
+      "symbol": "ABNB",
+      "name": "Airbnb, Inc.",
+      "exchange": "NMS",
+      "market_cap_usd_bn": 111
+    },
+    {
+      "symbol": "BP.L",
+      "name": "BP p.l.c.",
+      "exchange": "LSE",
+      "market_cap_usd_bn": 110
+    },
+    {
+      "symbol": "600900.SS",
+      "name": "China Yangtze Power Co., Ltd.",
+      "exchange": "SHH",
+      "market_cap_usd_bn": 110
+    },
+    {
+      "symbol": "BNP.PA",
+      "name": "BNP Paribas SA",
+      "exchange": "PAR",
+      "market_cap_usd_bn": 109
+    },
+    {
+      "symbol": "ENB.TO",
+      "name": "Enbridge Inc.",
+      "exchange": "TOR",
+      "market_cap_usd_bn": 108
+    },
+    {
+      "symbol": "SBIN.NS",
+      "name": "State Bank of India",
+      "exchange": "NSI",
+      "market_cap_usd_bn": 108
+    },
+    {
+      "symbol": "SO",
+      "name": "The Southern Company",
+      "exchange": "NYQ",
+      "market_cap_usd_bn": 107
+    },
+    {
+      "symbol": "REGN",
+      "name": "Regeneron Pharmaceuticals, Inc.",
+      "exchange": "NMS",
+      "market_cap_usd_bn": 107
+    },
+    {
+      "symbol": "SNOW",
+      "name": "Snowflake Inc.",
+      "exchange": "NYQ",
+      "market_cap_usd_bn": 106
+    },
+    {
+      "symbol": "ENEL.MI",
+      "name": "Enel SpA",
+      "exchange": "MIL",
+      "market_cap_usd_bn": 106
+    },
+    {
+      "symbol": "SNDK",
+      "name": "Sandisk Corporation",
+      "exchange": "NMS",
+      "market_cap_usd_bn": 105
+    },
+    {
+      "symbol": "ISP.MI",
+      "name": "Intesa Sanpaolo S.p.A.",
+      "exchange": "MIL",
+      "market_cap_usd_bn": 105
+    },
+    {
+      "symbol": "EQIX",
+      "name": "Equinix, Inc.",
+      "exchange": "NMS",
+      "market_cap_usd_bn": 104
+    },
+    {
+      "symbol": "BN.TO",
+      "name": "Brookfield Corporation Ltd.",
+      "exchange": "TOR",
+      "market_cap_usd_bn": 104
+    },
+    {
+      "symbol": "MAR",
+      "name": "Marriott International, Inc.",
+      "exchange": "NMS",
+      "market_cap_usd_bn": 103
+    },
+    {
+      "symbol": "HCA",
+      "name": "HCA Healthcare, Inc.",
+      "exchange": "NYQ",
+      "market_cap_usd_bn": 103
+    },
+    {
+      "symbol": "CS.PA",
+      "name": "AXA SA",
+      "exchange": "PAR",
+      "market_cap_usd_bn": 103
+    },
+    {
+      "symbol": "LISPE.SW",
+      "name": "Chocoladefabriken Lindt & Sprüngli AG",
+      "exchange": "EBS",
+      "market_cap_usd_bn": 103
+    },
+    {
+      "symbol": "600028.SS",
+      "name": "China Petroleum & Chemical Corporation",
+      "exchange": "SHH",
+      "market_cap_usd_bn": 103
+    },
+    {
+      "symbol": "000333.SZ",
+      "name": "Midea Group Co., Ltd.",
+      "exchange": "SHZ",
+      "market_cap_usd_bn": 103
+    },
+    {
+      "symbol": "COF",
+      "name": "Capital One Financial Corporation",
+      "exchange": "NYQ",
+      "market_cap_usd_bn": 102
+    },
+    {
+      "symbol": "002594.SZ",
+      "name": "BYD Company Limited",
+      "exchange": "SHZ",
+      "market_cap_usd_bn": 102
+    },
+    {
+      "symbol": "GD",
+      "name": "General Dynamics Corporation",
+      "exchange": "NYQ",
+      "market_cap_usd_bn": 101
+    },
+    {
+      "symbol": "CVS",
+      "name": "CVS Health Corporation",
+      "exchange": "NYQ",
+      "market_cap_usd_bn": 101
+    },
+    {
+      "symbol": "BMO.TO",
+      "name": "Bank of Montreal",
+      "exchange": "TOR",
+      "market_cap_usd_bn": 101
+    },
+    {
+      "symbol": "VLO",
+      "name": "Valero Energy Corporation",
+      "exchange": "NYQ",
+      "market_cap_usd_bn": 101
+    },
+    {
+      "symbol": "8001.T",
+      "name": "ITOCHU Corporation",
+      "exchange": "JPX",
+      "market_cap_usd_bn": 101
+    },
+    {
+      "symbol": "PETR4.SA",
+      "name": "Petróleo Brasileiro S.A. - Petrobras",
+      "exchange": "SAO",
+      "market_cap_usd_bn": 100
+    },
+    {
+      "symbol": "PWR",
+      "name": "Quanta Services, Inc.",
+      "exchange": "NYQ",
+      "market_cap_usd_bn": 100
+    },
+    {
+      "symbol": "8766.T",
+      "name": "Tokio Marine Holdings, Inc.",
+      "exchange": "JPX",
+      "market_cap_usd_bn": 100
+    },
+    {
+      "symbol": "MRNA",
+      "name": "Moderna, Inc.",
+      "exchange": "NMS",
+      "market_cap_usd_bn": 99
+    },
+    {
+      "symbol": "ICE",
+      "name": "Intercontinental Exchange, Inc.",
+      "exchange": "NYQ",
+      "market_cap_usd_bn": 99
+    },
+    {
+      "symbol": "CEG",
+      "name": "Constellation Energy Corporation",
+      "exchange": "NMS",
+      "market_cap_usd_bn": 99
+    },
+    {
+      "symbol": "MPC",
+      "name": "Marathon Petroleum Corporation",
+      "exchange": "NYQ",
+      "market_cap_usd_bn": 99
+    },
+    {
+      "symbol": "MRSH",
+      "name": "Marsh & McLennan Companies, Inc.",
+      "exchange": "NYQ",
+      "market_cap_usd_bn": 99
+    },
+    {
+      "symbol": "601658.SS",
+      "name": "Postal Savings Bank of China Co., Ltd.",
+      "exchange": "SHH",
+      "market_cap_usd_bn": 99
+    },
+    {
+      "symbol": "TCS.NS",
+      "name": "Tata Consultancy Services Limited",
+      "exchange": "BSE",
+      "market_cap_usd_bn": 99
+    },
+    {
+      "symbol": "HWM",
+      "name": "Howmet Aerospace Inc.",
+      "exchange": "NYQ",
+      "market_cap_usd_bn": 98
+    },
+    {
+      "symbol": "DUK",
+      "name": "Duke Energy Corporation",
+      "exchange": "NYQ",
+      "market_cap_usd_bn": 98
+    },
+    {
+      "symbol": "601899.SS",
+      "name": "Zijin Mining Group Company Limited",
+      "exchange": "SHH",
+      "market_cap_usd_bn": 98
+    },
+    {
+      "symbol": "1120.SR",
+      "name": "Al Rajhi Banking and Investment Corporation",
+      "exchange": "SAU",
+      "market_cap_usd_bn": 98
+    },
+    {
+      "symbol": "PSX",
+      "name": "Phillips 66",
+      "exchange": "NYQ",
+      "market_cap_usd_bn": 97
+    },
+    {
+      "symbol": "GSK.L",
+      "name": "GSK plc",
+      "exchange": "LSE",
+      "market_cap_usd_bn": 97
+    },
+    {
+      "symbol": "2317.TW",
+      "name": "Hon Hai Precision Industry Co., Ltd.",
+      "exchange": "TAI",
+      "market_cap_usd_bn": 97
+    },
+    {
+      "symbol": "MMM",
+      "name": "3M Company",
+      "exchange": "NYQ",
+      "market_cap_usd_bn": 96
+    },
+    {
+      "symbol": "UPS",
+      "name": "United Parcel Service, Inc.",
+      "exchange": "NYQ",
+      "market_cap_usd_bn": 96
+    },
+    {
+      "symbol": "BNS.TO",
+      "name": "The Bank of Nova Scotia",
+      "exchange": "TOR",
+      "market_cap_usd_bn": 96
+    },
+    {
+      "symbol": "GLW",
+      "name": "Corning Incorporated",
+      "exchange": "NYQ",
+      "market_cap_usd_bn": 95
+    },
+    {
+      "symbol": "601728.SS",
+      "name": "China Telecom Corporation Limited",
+      "exchange": "SHH",
+      "market_cap_usd_bn": 95
+    },
+    {
+      "symbol": "BNY",
+      "name": "The Bank of New York Mellon Corporation",
+      "exchange": "NYQ",
+      "market_cap_usd_bn": 94
+    },
+    {
+      "symbol": "WM",
+      "name": "Waste Management, Inc.",
+      "exchange": "NYQ",
+      "market_cap_usd_bn": 94
+    },
+    {
+      "symbol": "CMCSA",
+      "name": "Comcast Corporation",
+      "exchange": "NMS",
+      "market_cap_usd_bn": 93
+    },
+    {
+      "symbol": "CM.TO",
+      "name": "Canadian Imperial Bank of Commerce",
+      "exchange": "TOR",
+      "market_cap_usd_bn": 93
+    },
+    {
+      "symbol": "MSI",
+      "name": "Motorola Solutions, Inc.",
+      "exchange": "NYQ",
+      "market_cap_usd_bn": 93
+    },
+    {
+      "symbol": "AMT",
+      "name": "American Tower Corporation",
+      "exchange": "NYQ",
+      "market_cap_usd_bn": 92
+    },
+    {
+      "symbol": "WMB",
+      "name": "The Williams Companies, Inc.",
+      "exchange": "NYQ",
+      "market_cap_usd_bn": 92
+    },
+    {
+      "symbol": "1299.HK",
+      "name": "AIA Group Limited",
+      "exchange": "HKG",
+      "market_cap_usd_bn": 92
+    },
+    {
+      "symbol": "CNQ.TO",
+      "name": "Canadian Natural Resources Limited",
+      "exchange": "TOR",
+      "market_cap_usd_bn": 91
+    },
+    {
+      "symbol": "285A.T",
+      "name": "Kioxia Holdings Corporation",
+      "exchange": "JPX",
+      "market_cap_usd_bn": 91
+    },
+    {
+      "symbol": "EQNR.OL",
+      "name": "Equinor ASA",
+      "exchange": "OSL",
+      "market_cap_usd_bn": 90
+    },
+    {
+      "symbol": "SNPS",
+      "name": "Synopsys, Inc.",
+      "exchange": "NMS",
+      "market_cap_usd_bn": 90
+    },
+    {
+      "symbol": "ATCO-A.ST",
+      "name": "Atlas Copco AB (publ)",
+      "exchange": "STO",
+      "market_cap_usd_bn": 90
+    },
+    {
+      "symbol": "EMR",
+      "name": "Emerson Electric Co.",
+      "exchange": "NYQ",
+      "market_cap_usd_bn": 89
+    },
+    {
+      "symbol": "CSX",
+      "name": "CSX Corporation",
+      "exchange": "NMS",
+      "market_cap_usd_bn": 89
+    },
+    {
+      "symbol": "CTAS",
+      "name": "Cintas Corporation",
+      "exchange": "NMS",
+      "market_cap_usd_bn": 89
+    },
+    {
+      "symbol": "CVNA",
+      "name": "Carvana Co.",
+      "exchange": "NYQ",
+      "market_cap_usd_bn": 89
+    },
+    {
+      "symbol": "9432.T",
+      "name": "NTT, Inc.",
+      "exchange": "JPX",
+      "market_cap_usd_bn": 89
+    },
+    {
+      "symbol": "CDNS",
+      "name": "Cadence Design Systems, Inc.",
+      "exchange": "NMS",
+      "market_cap_usd_bn": 88
+    },
+    {
+      "symbol": "TT",
+      "name": "Trane Technologies plc",
+      "exchange": "NYQ",
+      "market_cap_usd_bn": 87
+    },
+    {
+      "symbol": "2308.TW",
+      "name": "Delta Electronics, Inc.",
+      "exchange": "TAI",
+      "market_cap_usd_bn": 87
+    },
+    {
+      "symbol": "KKR",
+      "name": "KKR & Co. Inc.",
+      "exchange": "NYQ",
+      "market_cap_usd_bn": 86
+    },
+    {
+      "symbol": "688256.SS",
+      "name": "Cambricon Technologies Corporation Limited",
+      "exchange": "SHH",
+      "market_cap_usd_bn": 86
+    },
+    {
+      "symbol": "MNST",
+      "name": "Monster Beverage Corporation",
+      "exchange": "NMS",
+      "market_cap_usd_bn": 85
+    },
+    {
+      "symbol": "ECL",
+      "name": "Ecolab Inc.",
+      "exchange": "NYQ",
+      "market_cap_usd_bn": 85
+    },
+    {
+      "symbol": "RCL",
+      "name": "Royal Caribbean Cruises Ltd.",
+      "exchange": "NYQ",
+      "market_cap_usd_bn": 85
+    },
+    {
+      "symbol": "AEM.TO",
+      "name": "Agnico Eagle Mines Limited",
+      "exchange": "TOR",
+      "market_cap_usd_bn": 85
+    },
+    {
+      "symbol": "JCI",
+      "name": "Johnson Controls International plc",
+      "exchange": "NYQ",
+      "market_cap_usd_bn": 85
+    },
+    {
+      "symbol": "O39.SI",
+      "name": "Oversea-Chinese Banking Corporation Limited",
+      "exchange": "SES",
+      "market_cap_usd_bn": 85
+    },
+    {
+      "symbol": "8031.T",
+      "name": "Mitsui & Co., Ltd.",
+      "exchange": "JPX",
+      "market_cap_usd_bn": 84
+    },
+    {
+      "symbol": "MCO",
+      "name": "Moody's Corporation",
+      "exchange": "NYQ",
+      "market_cap_usd_bn": 83
+    },
+    {
+      "symbol": "SPG",
+      "name": "Simon Property Group, Inc.",
+      "exchange": "NYQ",
+      "market_cap_usd_bn": 83
+    },
+    {
+      "symbol": "SHW",
+      "name": "The Sherwin-Williams Company",
+      "exchange": "NYQ",
+      "market_cap_usd_bn": 82
+    },
+    {
+      "symbol": "USB",
+      "name": "U.S. Bancorp",
+      "exchange": "NYQ",
+      "market_cap_usd_bn": 82
+    },
+    {
+      "symbol": "ELV",
+      "name": "Elevance Health, Inc.",
+      "exchange": "NYQ",
+      "market_cap_usd_bn": 82
+    },
+    {
+      "symbol": "BAM",
+      "name": "Brookfield Asset Management Ltd.",
+      "exchange": "NYQ",
+      "market_cap_usd_bn": 82
+    },
+    {
+      "symbol": "NOW",
+      "name": "ServiceNow, Inc.",
+      "exchange": "NYQ",
+      "market_cap_usd_bn": 82
+    },
+    {
+      "symbol": "INGA.AS",
+      "name": "ING Groep N.V.",
+      "exchange": "AMS",
+      "market_cap_usd_bn": 81
+    },
+    {
+      "symbol": "NOC",
+      "name": "Northrop Grumman Corporation",
+      "exchange": "NYQ",
+      "market_cap_usd_bn": 81
+    },
+    {
+      "symbol": "GMEXICOB.MX",
+      "name": "Grupo México, S.A.B. de C.V.",
+      "exchange": "MEX",
+      "market_cap_usd_bn": 81
+    },
+    {
+      "symbol": "1810.HK",
+      "name": "Xiaomi Corporation",
+      "exchange": "HKG",
+      "market_cap_usd_bn": 81
+    },
+    {
+      "symbol": "CDI.PA",
+      "name": "Christian Dior SE",
+      "exchange": "PAR",
+      "market_cap_usd_bn": 81
+    },
+    {
+      "symbol": "NG.L",
+      "name": "National Grid plc",
+      "exchange": "LSE",
+      "market_cap_usd_bn": 80
+    },
+    {
+      "symbol": "EPD",
+      "name": "Enterprise Products Partners L.P.",
+      "exchange": "NYQ",
+      "market_cap_usd_bn": 80
+    },
+    {
+      "symbol": "BA.L",
+      "name": "BAE Systems plc",
+      "exchange": "LSE",
+      "market_cap_usd_bn": 80
+    },
+    {
+      "symbol": "PNC",
+      "name": "The PNC Financial Services Group, Inc.",
+      "exchange": "NYQ",
+      "market_cap_usd_bn": 79
+    },
+    {
+      "symbol": "MDLZ",
+      "name": "Mondelez International, Inc.",
+      "exchange": "NMS",
+      "market_cap_usd_bn": 79
+    },
+    {
+      "symbol": "ADBE",
+      "name": "Adobe Inc.",
+      "exchange": "NMS",
+      "market_cap_usd_bn": 79
+    },
+    {
+      "symbol": "CP.TO",
+      "name": "Canadian Pacific Kansas City Limited",
+      "exchange": "TOR",
+      "market_cap_usd_bn": 79
+    },
+    {
+      "symbol": "CABK.MC",
+      "name": "CaixaBank, S.A.",
+      "exchange": "MCE",
+      "market_cap_usd_bn": 79
+    },
+    {
+      "symbol": "HLT",
+      "name": "Hilton Worldwide Holdings Inc.",
+      "exchange": "NMS",
+      "market_cap_usd_bn": 78
+    },
+    {
+      "symbol": "ITW",
+      "name": "Illinois Tool Works Inc.",
+      "exchange": "NYQ",
+      "market_cap_usd_bn": 78
+    },
+    {
+      "symbol": "TRV",
+      "name": "The Travelers Companies, Inc.",
+      "exchange": "NYQ",
+      "market_cap_usd_bn": 78
+    },
+    {
+      "symbol": "MUV2.DE",
+      "name": "Münchener Rückversicherungs-Gesellschaft Aktiengesellschaft in München",
+      "exchange": "GER",
+      "market_cap_usd_bn": 78
+    },
+    {
+      "symbol": "300308.SZ",
+      "name": "Zhongji Innolight Co., Ltd.",
+      "exchange": "SHZ",
+      "market_cap_usd_bn": 78
+    },
+    {
+      "symbol": "GM",
+      "name": "General Motors Company",
+      "exchange": "NMS",
+      "market_cap_usd_bn": 77
+    },
+    {
+      "symbol": "SU.TO",
+      "name": "Suncor Energy Inc.",
+      "exchange": "TOR",
+      "market_cap_usd_bn": 77
+    },
+    {
+      "symbol": "DASH",
+      "name": "DoorDash, Inc.",
+      "exchange": "NMS",
+      "market_cap_usd_bn": 77
+    },
+    {
+      "symbol": "EL.PA",
+      "name": "EssilorLuxottica Société anonyme",
+      "exchange": "PAR",
+      "market_cap_usd_bn": 77
+    },
+    {
+      "symbol": "ITUB4.SA",
+      "name": "Itaú Unibanco Holding S.A.",
+      "exchange": "SAO",
+      "market_cap_usd_bn": 76
+    },
+    {
+      "symbol": "601998.SS",
+      "name": "China CITIC Bank Corporation Limited",
+      "exchange": "SHH",
+      "market_cap_usd_bn": 76
+    },
+    {
+      "symbol": "MELI",
+      "name": "MercadoLibre, Inc.",
+      "exchange": "NMS",
+      "market_cap_usd_bn": 75
+    },
+    {
+      "symbol": "CL",
+      "name": "Colgate-Palmolive Company",
+      "exchange": "NYQ",
+      "market_cap_usd_bn": 75
+    },
+    {
+      "symbol": "VRT",
+      "name": "Vertiv Holdings Co",
+      "exchange": "NYQ",
+      "market_cap_usd_bn": 75
+    },
+    {
+      "symbol": "MPWR",
+      "name": "Monolithic Power Systems, Inc.",
+      "exchange": "NMS",
+      "market_cap_usd_bn": 75
+    },
+    {
+      "symbol": "PRX.AS",
+      "name": "Prosus N.V.",
+      "exchange": "AMS",
+      "market_cap_usd_bn": 75
+    },
+    {
+      "symbol": "BAJFINANCE.NS",
+      "name": "Bajaj Finance Limited",
+      "exchange": "NSI",
+      "market_cap_usd_bn": 75
+    },
+    {
+      "symbol": "EOG",
+      "name": "EOG Resources, Inc.",
+      "exchange": "NYQ",
+      "market_cap_usd_bn": 74
+    },
+    {
+      "symbol": "AMXB.MX",
+      "name": "América Móvil, S.A.B. de C.V.",
+      "exchange": "MEX",
+      "market_cap_usd_bn": 74
+    },
+    {
+      "symbol": "FCX",
+      "name": "Freeport-McMoRan Inc.",
+      "exchange": "NYQ",
+      "market_cap_usd_bn": 74
+    },
+    {
+      "symbol": "RSG",
+      "name": "Republic Services, Inc.",
+      "exchange": "NYQ",
+      "market_cap_usd_bn": 74
+    },
+    {
+      "symbol": "KMI",
+      "name": "Kinder Morgan, Inc.",
+      "exchange": "NYQ",
+      "market_cap_usd_bn": 74
+    },
+    {
+      "symbol": "DDOG",
+      "name": "Datadog, Inc.",
+      "exchange": "NMS",
+      "market_cap_usd_bn": 74
+    },
+    {
+      "symbol": "4519.T",
+      "name": "Chugai Pharmaceutical Co., Ltd.",
+      "exchange": "JPX",
+      "market_cap_usd_bn": 74
+    },
+    {
+      "symbol": "WBC.AX",
+      "name": "Westpac Banking Corporation",
+      "exchange": "ASX",
+      "market_cap_usd_bn": 74
+    },
+    {
+      "symbol": "ENI.MI",
+      "name": "Eni S.p.A.",
+      "exchange": "MIL",
+      "market_cap_usd_bn": 73
+    },
+    {
+      "symbol": "HON",
+      "name": "Honeywell International Inc.",
+      "exchange": "NMS",
+      "market_cap_usd_bn": 73
+    },
+    {
+      "symbol": "INTU",
+      "name": "Intuit Inc.",
+      "exchange": "NMS",
+      "market_cap_usd_bn": 73
+    },
+    {
+      "symbol": "3711.TW",
+      "name": "ASE Technology Holding Co., Ltd.",
+      "exchange": "TAI",
+      "market_cap_usd_bn": 73
+    },
+    {
+      "symbol": "ANZ.AX",
+      "name": "ANZ Group Holdings Limited",
+      "exchange": "NZE",
+      "market_cap_usd_bn": 73
+    },
+    {
+      "symbol": "NSC",
+      "name": "Norfolk Southern Corporation",
+      "exchange": "NYQ",
+      "market_cap_usd_bn": 72
+    },
+    {
+      "symbol": "CNR.TO",
+      "name": "Canadian National Railway Company",
+      "exchange": "TOR",
+      "market_cap_usd_bn": 72
+    },
+    {
+      "symbol": "TGT",
+      "name": "Target Corporation",
+      "exchange": "NYQ",
+      "market_cap_usd_bn": 72
+    },
+    {
+      "symbol": "REL.L",
+      "name": "RELX PLC",
+      "exchange": "LSE",
+      "market_cap_usd_bn": 72
+    },
+    {
+      "symbol": "AJG",
+      "name": "Arthur J. Gallagher & Co.",
+      "exchange": "NYQ",
+      "market_cap_usd_bn": 72
+    },
+    {
+      "symbol": "G.MI",
+      "name": "Assicurazioni Generali S.p.A.",
+      "exchange": "MIL",
+      "market_cap_usd_bn": 72
+    },
+    {
+      "symbol": "7011.T",
+      "name": "Mitsubishi Heavy Industries, Ltd.",
+      "exchange": "JPX",
+      "market_cap_usd_bn": 72
+    },
+    {
+      "symbol": "ARGX.BR",
+      "name": "argenx SE",
+      "exchange": "NMS",
+      "market_cap_usd_bn": 71
+    },
+    {
+      "symbol": "FDX",
+      "name": "FedEx Corporation",
+      "exchange": "NYQ",
+      "market_cap_usd_bn": 71
+    },
+    {
+      "symbol": "RACE.MI",
+      "name": "Ferrari N.V.",
+      "exchange": "MIL",
+      "market_cap_usd_bn": 71
+    },
+    {
+      "symbol": "GLEN.L",
+      "name": "Glencore plc",
+      "exchange": "LSE",
+      "market_cap_usd_bn": 71
+    },
+    {
+      "symbol": "603259.SS",
+      "name": "WuXi AppTec Co., Ltd.",
+      "exchange": "SHH",
+      "market_cap_usd_bn": 71
+    },
+    {
+      "symbol": "402340.KS",
+      "name": "SK Square Co., Ltd.",
+      "exchange": "KSC",
+      "market_cap_usd_bn": 71
+    },
+    {
+      "symbol": "NAB.AX",
+      "name": "National Australia Bank Limited",
+      "exchange": "ASX",
+      "market_cap_usd_bn": 71
+    },
+    {
+      "symbol": "TRP.TO",
+      "name": "TC Energy Corporation",
+      "exchange": "TOR",
+      "market_cap_usd_bn": 70
+    },
+    {
+      "symbol": "TDG",
+      "name": "TransDigm Group Incorporated",
+      "exchange": "NYQ",
+      "market_cap_usd_bn": 70
+    },
+    {
+      "symbol": "ENGI.PA",
+      "name": "Engie SA",
+      "exchange": "PAR",
+      "market_cap_usd_bn": 70
+    },
+    {
+      "symbol": "ORLY",
+      "name": "O'Reilly Automotive, Inc.",
+      "exchange": "NMS",
+      "market_cap_usd_bn": 69
+    },
+    {
+      "symbol": "CI",
+      "name": "The Cigna Group",
+      "exchange": "NYQ",
+      "market_cap_usd_bn": 69
+    },
+    {
+      "symbol": "NXPI",
+      "name": "NXP Semiconductors N.V.",
+      "exchange": "NMS",
+      "market_cap_usd_bn": 69
+    },
+    {
+      "symbol": "URI",
+      "name": "United Rentals, Inc.",
+      "exchange": "NYQ",
+      "market_cap_usd_bn": 69
+    },
+    {
+      "symbol": "9999.HK",
+      "name": "NetEase, Inc.",
+      "exchange": "HKG",
+      "market_cap_usd_bn": 69
+    },
+    {
+      "symbol": "APO",
+      "name": "Apollo Global Management, Inc.",
+      "exchange": "NYQ",
+      "market_cap_usd_bn": 69
+    },
+    {
+      "symbol": "4502.T",
+      "name": "Takeda Pharmaceutical Company Limited",
+      "exchange": "JPX",
+      "market_cap_usd_bn": 69
+    },
+    {
+      "symbol": "IFX.DE",
+      "name": "Infineon Technologies AG",
+      "exchange": "GER",
+      "market_cap_usd_bn": 69
+    },
+    {
+      "symbol": "9633.HK",
+      "name": "Nongfu Spring Co., Ltd.",
+      "exchange": "HKG",
+      "market_cap_usd_bn": 69
+    },
+    {
+      "symbol": "BARC.L",
+      "name": "Barclays PLC",
+      "exchange": "LSE",
+      "market_cap_usd_bn": 68
+    },
+    {
+      "symbol": "AON",
+      "name": "Aon plc",
+      "exchange": "NYQ",
+      "market_cap_usd_bn": 68
+    },
+    {
+      "symbol": "HOOD",
+      "name": "Robinhood Markets, Inc.",
+      "exchange": "NMS",
+      "market_cap_usd_bn": 68
+    },
+    {
+      "symbol": "AEP",
+      "name": "American Electric Power Company, Inc.",
+      "exchange": "NMS",
+      "market_cap_usd_bn": 68
+    },
+    {
+      "symbol": "SLB",
+      "name": "SLB N.V.",
+      "exchange": "NYQ",
+      "market_cap_usd_bn": 68
+    },
+    {
+      "symbol": "DHL.DE",
+      "name": "DHL AG",
+      "exchange": "GER",
+      "market_cap_usd_bn": 68
+    },
+    {
+      "symbol": "LLOY.L",
+      "name": "Lloyds Banking Group plc",
+      "exchange": "LSE",
+      "market_cap_usd_bn": 67
+    },
+    {
+      "symbol": "COR",
+      "name": "Cencora, Inc.",
+      "exchange": "NYQ",
+      "market_cap_usd_bn": 67
+    },
+    {
+      "symbol": "GWW",
+      "name": "W.W. Grainger, Inc.",
+      "exchange": "NYQ",
+      "market_cap_usd_bn": 67
+    },
+    {
+      "symbol": "6503.T",
+      "name": "Mitsubishi Electric Corporation",
+      "exchange": "JPX",
+      "market_cap_usd_bn": 67
+    },
+    {
+      "symbol": "MFC.TO",
+      "name": "Manulife Financial Corporation",
+      "exchange": "TOR",
+      "market_cap_usd_bn": 66
+    },
+    {
+      "symbol": "TRGP",
+      "name": "Targa Resources Corp.",
+      "exchange": "NYQ",
+      "market_cap_usd_bn": 66
+    },
+    {
+      "symbol": "BSX",
+      "name": "Boston Scientific Corporation",
+      "exchange": "NYQ",
+      "market_cap_usd_bn": 66
+    },
+    {
+      "symbol": "DLR",
+      "name": "Digital Realty Trust, Inc.",
+      "exchange": "NYQ",
+      "market_cap_usd_bn": 66
+    },
+    {
+      "symbol": "DG.PA",
+      "name": "Vinci SA",
+      "exchange": "PAR",
+      "market_cap_usd_bn": 66
+    },
+    {
+      "symbol": "2914.T",
+      "name": "Japan Tobacco Inc.",
+      "exchange": "JPX",
+      "market_cap_usd_bn": 66
+    },
+    {
+      "symbol": "VOLV-B.ST",
+      "name": "AB Volvo (publ)",
+      "exchange": "STO",
+      "market_cap_usd_bn": 66
+    },
+    {
+      "symbol": "9433.T",
+      "name": "KDDI Corporation",
+      "exchange": "JPX",
+      "market_cap_usd_bn": 66
+    },
+    {
+      "symbol": "688041.SS",
+      "name": "Hygon Information Technology Co., Ltd.",
+      "exchange": "SHH",
+      "market_cap_usd_bn": 66
+    },
+    {
+      "symbol": "DELTA.BK",
+      "name": "Delta Electronics (Thailand) Public Company Limited",
+      "exchange": "SET",
+      "market_cap_usd_bn": 66
+    },
+    {
+      "symbol": "APD",
+      "name": "Air Products and Chemicals, Inc.",
+      "exchange": "NYQ",
+      "market_cap_usd_bn": 65
+    },
+    {
+      "symbol": "LSEG.L",
+      "name": "London Stock Exchange Group plc",
+      "exchange": "LSE",
+      "market_cap_usd_bn": 65
+    },
+    {
+      "symbol": "7974.T",
+      "name": "Nintendo Co., Ltd.",
+      "exchange": "JPX",
+      "market_cap_usd_bn": 65
+    },
+    {
+      "symbol": "LNG",
+      "name": "Cheniere Energy, Inc.",
+      "exchange": "NYQ",
+      "market_cap_usd_bn": 64
+    },
+    {
+      "symbol": "ALL",
+      "name": "The Allstate Corporation",
+      "exchange": "NYQ",
+      "market_cap_usd_bn": 64
+    },
+    {
+      "symbol": "HPE",
+      "name": "Hewlett Packard Enterprise Company",
+      "exchange": "NYQ",
+      "market_cap_usd_bn": 64
+    },
+    {
+      "symbol": "LT.NS",
+      "name": "Larsen & Toubro Limited",
+      "exchange": "NSI",
+      "market_cap_usd_bn": 64
+    },
+    {
+      "symbol": "KMB",
+      "name": "Kimberly-Clark Corporation",
+      "exchange": "NMS",
+      "market_cap_usd_bn": 63
+    },
+    {
+      "symbol": "4063.T",
+      "name": "Shin-Etsu Chemical Co., Ltd.",
+      "exchange": "JPX",
+      "market_cap_usd_bn": 63
+    },
+    {
+      "symbol": "005380.KS",
+      "name": "Hyundai Motor Company",
+      "exchange": "KSC",
+      "market_cap_usd_bn": 63
+    },
+    {
+      "symbol": "TEL",
+      "name": "TE Connectivity plc",
+      "exchange": "NYQ",
+      "market_cap_usd_bn": 62
+    },
+    {
+      "symbol": "LITE",
+      "name": "Lumentum Holdings Inc.",
+      "exchange": "NMS",
+      "market_cap_usd_bn": 62
+    },
+    {
+      "symbol": "CAH",
+      "name": "Cardinal Health, Inc.",
+      "exchange": "NYQ",
+      "market_cap_usd_bn": 62
+    },
+    {
+      "symbol": "ROST",
+      "name": "Ross Stores, Inc.",
+      "exchange": "NMS",
+      "market_cap_usd_bn": 62
+    },
+    {
+      "symbol": "NDAQ",
+      "name": "Nasdaq, Inc.",
+      "exchange": "NMS",
+      "market_cap_usd_bn": 62
+    },
+    {
+      "symbol": "BE",
+      "name": "Bloom Energy Corporation",
+      "exchange": "NYQ",
+      "market_cap_usd_bn": 62
+    },
+    {
+      "symbol": "NU",
+      "name": "Nu Holdings Ltd.",
+      "exchange": "NYQ",
+      "market_cap_usd_bn": 62
+    },
+    {
+      "symbol": "CPG.L",
+      "name": "Compass Group PLC",
+      "exchange": "MEX",
+      "market_cap_usd_bn": 62
+    },
+    {
+      "symbol": "WPM.TO",
+      "name": "Wheaton Precious Metals Corp.",
+      "exchange": "TOR",
+      "market_cap_usd_bn": 61
+    },
+    {
+      "symbol": "EW",
+      "name": "Edwards Lifesciences Corporation",
+      "exchange": "NYQ",
+      "market_cap_usd_bn": 61
+    },
+    {
+      "symbol": "HO.PA",
+      "name": "Thales S.A.",
+      "exchange": "PAR",
+      "market_cap_usd_bn": 61
+    },
+    {
+      "symbol": "7182.T",
+      "name": "JAPAN POST BANK Co., Ltd.",
+      "exchange": "JPX",
+      "market_cap_usd_bn": 61
+    },
+    {
+      "symbol": "6981.T",
+      "name": "Murata Manufacturing Co., Ltd.",
+      "exchange": "JPX",
+      "market_cap_usd_bn": 61
+    },
+    {
+      "symbol": "601166.SS",
+      "name": "Industrial Bank Co., Ltd.",
+      "exchange": "SHH",
+      "market_cap_usd_bn": 61
+    },
+    {
+      "symbol": "373220.KS",
+      "name": "LG Energy Solution, Ltd.",
+      "exchange": "KSC",
+      "market_cap_usd_bn": 61
+    },
+    {
+      "symbol": "CSL.AX",
+      "name": "CSL Limited",
+      "exchange": "ASX",
+      "market_cap_usd_bn": 61
+    },
+    {
+      "symbol": "CMI",
+      "name": "Cummins Inc.",
+      "exchange": "NYQ",
+      "market_cap_usd_bn": 60
+    },
+    {
+      "symbol": "PSA",
+      "name": "Public Storage",
+      "exchange": "NYQ",
+      "market_cap_usd_bn": 60
+    },
+    {
+      "symbol": "NUE",
+      "name": "Nucor Corporation",
+      "exchange": "NYQ",
+      "market_cap_usd_bn": 60
+    },
+    {
+      "symbol": "DB1.DE",
+      "name": "Deutsche Börse AG",
+      "exchange": "GER",
+      "market_cap_usd_bn": 60
+    },
+    {
+      "symbol": "002371.SZ",
+      "name": "NAURA Technology Group Co., Ltd.",
+      "exchange": "SHZ",
+      "market_cap_usd_bn": 60
+    },
+    {
+      "symbol": "FAST",
+      "name": "Fastenal Company",
+      "exchange": "NMS",
+      "market_cap_usd_bn": 59
+    },
+    {
+      "symbol": "NWG.L",
+      "name": "NatWest Group plc",
+      "exchange": "LSE",
+      "market_cap_usd_bn": 59
+    },
+    {
+      "symbol": "MPLX",
+      "name": "MPLX LP",
+      "exchange": "NYQ",
+      "market_cap_usd_bn": 59
+    },
+    {
+      "symbol": "UCB.BR",
+      "name": "UCB SA",
+      "exchange": "BRU",
+      "market_cap_usd_bn": 59
+    },
+    {
+      "symbol": "600030.SS",
+      "name": "CITIC Securities Company Limited",
+      "exchange": "SHH",
+      "market_cap_usd_bn": 59
+    },
+    {
+      "symbol": "2388.HK",
+      "name": "BOC Hong Kong (Holdings) Limited",
+      "exchange": "HKG",
+      "market_cap_usd_bn": 59
+    },
+    {
+      "symbol": "1211.SR",
+      "name": "Saudi Arabian Mining Company (Maaden)",
+      "exchange": "SAU",
+      "market_cap_usd_bn": 59
+    },
+    {
+      "symbol": "DBK.DE",
+      "name": "Deutsche Bank Aktiengesellschaft",
+      "exchange": "GER",
+      "market_cap_usd_bn": 58
+    },
+    {
+      "symbol": "CRH",
+      "name": "CRH plc",
+      "exchange": "NYQ",
+      "market_cap_usd_bn": 58
+    },
+    {
+      "symbol": "D",
+      "name": "Dominion Energy, Inc.",
+      "exchange": "NYQ",
+      "market_cap_usd_bn": 58
+    },
+    {
+      "symbol": "GWO.TO",
+      "name": "Great-West Lifeco Inc.",
+      "exchange": "TOR",
+      "market_cap_usd_bn": 58
+    },
+    {
+      "symbol": "002475.SZ",
+      "name": "Luxshare Precision Industry Co., Ltd.",
+      "exchange": "SHZ",
+      "market_cap_usd_bn": 58
+    },
+    {
+      "symbol": "1180.SR",
+      "name": "The Saudi National Bank",
+      "exchange": "SAU",
+      "market_cap_usd_bn": 58
+    },
+    {
+      "symbol": "OKE",
+      "name": "ONEOK, Inc.",
+      "exchange": "NYQ",
+      "market_cap_usd_bn": 57
+    },
+    {
+      "symbol": "ABX.TO",
+      "name": "Barrick Mining Corporation",
+      "exchange": "TOR",
+      "market_cap_usd_bn": 57
+    },
+    {
+      "symbol": "MET",
+      "name": "MetLife, Inc.",
+      "exchange": "NYQ",
+      "market_cap_usd_bn": 57
+    },
+    {
+      "symbol": "IDXX",
+      "name": "IDEXX Laboratories, Inc.",
+      "exchange": "NMS",
+      "market_cap_usd_bn": 57
+    },
+    {
+      "symbol": "BAYN.DE",
+      "name": "Bayer Aktiengesellschaft",
+      "exchange": "GER",
+      "market_cap_usd_bn": 57
+    },
+    {
+      "symbol": "NDA-FI.HE",
+      "name": "Nordea Bank Abp",
+      "exchange": "HEL",
+      "market_cap_usd_bn": 57
+    },
+    {
+      "symbol": "LONN.SW",
+      "name": "Lonza Group AG",
+      "exchange": "EBS",
+      "market_cap_usd_bn": 57
+    },
+    {
+      "symbol": "0388.HK",
+      "name": "Hong Kong Exchanges and Clearing Limited",
+      "exchange": "HKG",
+      "market_cap_usd_bn": 57
+    },
+    {
+      "symbol": "AFL",
+      "name": "Aflac Incorporated",
+      "exchange": "NYQ",
+      "market_cap_usd_bn": 56
+    },
+    {
+      "symbol": "BDX",
+      "name": "Becton, Dickinson and Company",
+      "exchange": "NYQ",
+      "market_cap_usd_bn": 56
+    },
+    {
+      "symbol": "KEYS",
+      "name": "Keysight Technologies, Inc.",
+      "exchange": "NYQ",
+      "market_cap_usd_bn": 56
+    },
+    {
+      "symbol": "COHR",
+      "name": "Coherent Corp.",
+      "exchange": "NYQ",
+      "market_cap_usd_bn": 56
+    },
+    {
+      "symbol": "RBLX",
+      "name": "Roblox Corporation",
+      "exchange": "NYQ",
+      "market_cap_usd_bn": 56
+    },
+    {
+      "symbol": "O",
+      "name": "Realty Income Corporation",
+      "exchange": "NYQ",
+      "market_cap_usd_bn": 56
+    },
+    {
+      "symbol": "KOTAKBANK.NS",
+      "name": "Kotak Mahindra Bank Limited",
+      "exchange": "NSI",
+      "market_cap_usd_bn": 56
+    },
+    {
+      "symbol": "SUNPHARMA.NS",
+      "name": "Sun Pharmaceutical Industries Limited",
+      "exchange": "NSI",
+      "market_cap_usd_bn": 56
+    },
+    {
+      "symbol": "7010.SR",
+      "name": "Saudi Telecom Company",
+      "exchange": "SAU",
+      "market_cap_usd_bn": 56
+    },
+    {
+      "symbol": "AME",
+      "name": "AMETEK, Inc.",
+      "exchange": "NYQ",
+      "market_cap_usd_bn": 55
+    },
+    {
+      "symbol": "IMO.TO",
+      "name": "Imperial Oil Limited",
+      "exchange": "TOR",
+      "market_cap_usd_bn": 55
+    },
+    {
+      "symbol": "L.TO",
+      "name": "Loblaw Companies Limited",
+      "exchange": "TOR",
+      "market_cap_usd_bn": 55
+    },
+    {
+      "symbol": "ATD.TO",
+      "name": "Alimentation Couche-Tard Inc.",
+      "exchange": "TOR",
+      "market_cap_usd_bn": 55
+    },
+    {
+      "symbol": "3690.HK",
+      "name": "Meituan",
+      "exchange": "HKG",
+      "market_cap_usd_bn": 55
+    },
+    {
+      "symbol": "009150.KS",
+      "name": "Samsung Electro-Mechanics Co., Ltd.",
+      "exchange": "KSC",
+      "market_cap_usd_bn": 55
+    },
+    {
+      "symbol": "HINDUNILVR.NS",
+      "name": "Hindustan Unilever Limited",
+      "exchange": "NSI",
+      "market_cap_usd_bn": 55
+    },
+    {
+      "symbol": "WES.AX",
+      "name": "Wesfarmers Limited",
+      "exchange": "ASX",
+      "market_cap_usd_bn": 55
+    },
+    {
+      "symbol": "PCAR",
+      "name": "PACCAR Inc",
+      "exchange": "NMS",
+      "market_cap_usd_bn": 54
+    },
+    {
+      "symbol": "HONA",
+      "name": "Honeywell Aerospace Inc.",
+      "exchange": "NMS",
+      "market_cap_usd_bn": 54
+    },
+    {
+      "symbol": "DAL",
+      "name": "Delta Air Lines, Inc.",
+      "exchange": "NYQ",
+      "market_cap_usd_bn": 54
+    },
+    {
+      "symbol": "DGE.L",
+      "name": "Diageo plc",
+      "exchange": "LSE",
+      "market_cap_usd_bn": 54
+    },
+    {
+      "symbol": "GRMN",
+      "name": "Garmin Ltd.",
+      "exchange": "NYQ",
+      "market_cap_usd_bn": 54
+    },
+    {
+      "symbol": "BIP",
+      "name": "Brookfield Infrastructure Partners Inc.",
+      "exchange": "NYQ",
+      "market_cap_usd_bn": 54
+    },
+    {
+      "symbol": "MDLN",
+      "name": "Medline Inc.",
+      "exchange": "NMS",
+      "market_cap_usd_bn": 54
+    },
+    {
+      "symbol": "NA.TO",
+      "name": "National Bank of Canada",
+      "exchange": "TOR",
+      "market_cap_usd_bn": 54
+    },
+    {
+      "symbol": "SHL.DE",
+      "name": "Siemens Healthineers AG",
+      "exchange": "GER",
+      "market_cap_usd_bn": 54
+    },
+    {
+      "symbol": "0981.HK",
+      "name": "Semiconductor Manufacturing International Corporation",
+      "exchange": "HKG",
+      "market_cap_usd_bn": 54
+    },
+    {
+      "symbol": "2881.TW",
+      "name": "Fubon Financial Holding Co., Ltd.",
+      "exchange": "TAI",
+      "market_cap_usd_bn": 54
+    },
+    {
+      "symbol": "HUM",
+      "name": "Humana Inc.",
+      "exchange": "NYQ",
+      "market_cap_usd_bn": 53
+    },
+    {
+      "symbol": "A",
+      "name": "Agilent Technologies, Inc.",
+      "exchange": "NYQ",
+      "market_cap_usd_bn": 53
+    },
+    {
+      "symbol": "EOAN.DE",
+      "name": "E.ON SE",
+      "exchange": "GER",
+      "market_cap_usd_bn": 53
+    },
+    {
+      "symbol": "Z74.SI",
+      "name": "Singapore Telecommunications Limited",
+      "exchange": "SES",
+      "market_cap_usd_bn": 53
+    },
+    {
+      "symbol": "STAN.L",
+      "name": "Standard Chartered PLC",
+      "exchange": "LSE",
+      "market_cap_usd_bn": 52
+    },
+    {
+      "symbol": "GLE.PA",
+      "name": "Société Générale Société anonyme",
+      "exchange": "PAR",
+      "market_cap_usd_bn": 52
+    },
+    {
+      "symbol": "7741.T",
+      "name": "HOYA Corporation",
+      "exchange": "JPX",
+      "market_cap_usd_bn": 52
+    },
+    {
+      "symbol": "600000.SS",
+      "name": "Shanghai Pudong Development Bank Co., Ltd.",
+      "exchange": "SHH",
+      "market_cap_usd_bn": 52
+    },
+    {
+      "symbol": "VMRK",
+      "name": "Vivmark Residential",
+      "exchange": "NYQ",
+      "market_cap_usd_bn": 51
+    },
+    {
+      "symbol": "ONC",
+      "name": "BeOne Medicines AG",
+      "exchange": "NMS",
+      "market_cap_usd_bn": 51
+    },
+    {
+      "symbol": "SRE",
+      "name": "Sempra",
+      "exchange": "NYQ",
+      "market_cap_usd_bn": 51
+    },
+    {
+      "symbol": "OXY",
+      "name": "Occidental Petroleum Corporation",
+      "exchange": "NYQ",
+      "market_cap_usd_bn": 51
+    },
+    {
+      "symbol": "LHX",
+      "name": "L3Harris Technologies, Inc.",
+      "exchange": "NYQ",
+      "market_cap_usd_bn": 51
+    },
+    {
+      "symbol": "VST",
+      "name": "Vistra Corp.",
+      "exchange": "NYQ",
+      "market_cap_usd_bn": 51
+    },
+    {
+      "symbol": "SREN.SW",
+      "name": "Swiss Re AG",
+      "exchange": "EBS",
+      "market_cap_usd_bn": 51
+    },
+    {
+      "symbol": "XEL",
+      "name": "Xcel Energy Inc.",
+      "exchange": "NMS",
+      "market_cap_usd_bn": 50
+    },
+    {
+      "symbol": "TFC",
+      "name": "Truist Financial Corporation",
+      "exchange": "NYQ",
+      "market_cap_usd_bn": 50
+    },
+    {
+      "symbol": "CCEP.L",
+      "name": "Coca-Cola Europacific Partners PLC",
+      "exchange": "LSE",
+      "market_cap_usd_bn": 50
+    },
+    {
+      "symbol": "207940.KS",
+      "name": "Samsung Biologics Co.,Ltd.",
+      "exchange": "KSC",
+      "market_cap_usd_bn": 50
+    }
+  ]
+}
