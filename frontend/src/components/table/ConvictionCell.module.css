@@ -2,6 +2,7 @@
   font-size: 0.85rem;
   padding: 0.1rem 0.25rem;
   font-variant-numeric: tabular-nums;
+  background: var(--color-bg)
 }
 
 .strongNegative {

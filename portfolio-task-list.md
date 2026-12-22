@@ -111,16 +111,19 @@ So the proposal for a Tickbase script, run on demand, that fills in and checks t
 - Spot-checking TradingView codes: each code becomes a link that opens TradingView's chart. That's ordinary human use of the site, and the users will notice a broken link right away.
 
 
-1. Add New Category for Instrument Groups based on the group analysis that we have in an excel
-2. Add Exchange as a new column
-3. Add Kind as a filterable property on baskets
-4. Add Filtering to BCR
+1. Add Exchange as a new column
+2. Add Kind as a filterable property on baskets
+3. Add Filtering to BCR
     - at least kind and market
 4. Add Annualized TIR to the Performance graph
-5. Create a measure resembling the Drift indicator we have for trading
+5. Add New Category for Instrument Groups based on the group analysis that we have in an excel
 6. Add CSV Import to Baskets
     - when creating a new one
     - to add to an already created one
+7. Create a measure resembling the Drift indicator we have for trading
 
-6. S!! Increase time horizon for all instruments in tickbase
-7. S!! Start backups on S3 or similar for both tickbase and asistrader
+8. S!! Increase time horizon for all instruments in tickbase
+9. S!! Start backups on S3 or similar for both tickbase and asistrader
+
+
+XIRR shouldnt be higher than simple TIR?
