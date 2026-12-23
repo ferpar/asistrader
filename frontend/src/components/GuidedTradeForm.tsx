@@ -3,6 +3,7 @@ import { observer } from '@legendapp/state/react'
 import { TickerSearchInput } from './TickerSearchInput'
 import { PriceInput } from './PriceInput'
 import { TradePreviewCard } from './TradePreviewCard'
+import { StartingPriceLabel } from './StartingPrice'
 import type { UseTradeCreation } from '../hooks/useTradeCreation'
 import { formatPrice } from '../utils/priceFormat'
 import formStyles from '../styles/forms.module.css'
@@ -28,7 +29,7 @@ export const GuidedTradeForm = observer(function GuidedTradeForm({ form, onSubmi
     tickers,
     submitting,
     error,
-    currentPrice,
+    startingPrice,
     loadingPrice,
     preview,
     suggestedUnits,
@@ -74,8 +75,8 @@ export const GuidedTradeForm = observer(function GuidedTradeForm({ form, onSubmi
 
   const currentHint = loadingPrice
     ? <span className={`${styles.currentPriceHint} ${styles.loading}`}>Loading price...</span>
-    : currentPrice !== null
-      ? <span className={styles.currentPriceHint}>Current: {fmt(currentPrice)}</span>
+    : startingPrice !== null
+      ? <span className={styles.currentPriceHint}><StartingPriceLabel price={startingPrice} fmt={fmt} /></span>
       : null
 
   return (

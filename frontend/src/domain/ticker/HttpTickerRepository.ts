@@ -10,6 +10,7 @@ import type {
   TickerResponse,
 } from '../../types/ticker'
 import { mapTicker } from './mappers'
+import { mapStartingPrice, type StartingPrice } from './startingPrice'
 import { buildHeaders } from '../shared/httpHelpers'
 
 export class HttpTickerRepository implements ITickerRepository {
@@ -78,7 +79,7 @@ export class HttpTickerRepository implements ITickerRepository {
     return mapTicker(data.ticker)
   }
 
-  async fetchTickerPrice(symbol: string): Promise<TickerPriceResponse> {
+  async fetchStartingPrice(symbol: string): Promise<StartingPrice | null> {
     const response = await fetch(
       `${this.baseUrl}/api/tickers/${encodeURIComponent(symbol)}/price`,
       { headers: buildHeaders(this.getToken) },
@@ -86,6 +87,7 @@ export class HttpTickerRepository implements ITickerRepository {
     if (!response.ok) {
       throw new Error(`Failed to fetch price: ${response.statusText}`)
     }
-    return response.json()
+    const data: TickerPriceResponse = await response.json()
+    return mapStartingPrice(data)
   }
 }

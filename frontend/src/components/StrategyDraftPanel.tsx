@@ -3,6 +3,9 @@ import { observer } from '@legendapp/state/react'
 import type { UseTradeCreation } from '../hooks/useTradeCreation'
 import type { DraftResult } from '../domain/strategy/types'
 import { orderedPresets } from '../domain/strategy/draftPresets'
+import { QuoteAsOf } from './QuoteTime'
+import { LastCloseValue } from './radar/LastClose'
+import { NO_QUOTE_YET_TITLE } from './StartingPrice'
 import styles from './StrategyDraftPanel.module.css'
 
 function pct(n: number | null): string {
@@ -175,15 +178,25 @@ export const StrategyDraftPanel = observer(function StrategyDraftPanel({
         </p>
       )}
 
-      {result && result.presets.length > 0 && result.referencePrice != null && (
+      {result && result.presets.length > 0 && result.anchor != null && (
         <p className={styles.anchor}>
           Levels anchored on{' '}
-          {result.referencePriceLive ? (
-            <>live price <strong>{price(result.referencePrice)}</strong></>
+          {result.anchor.kind === 'quote' ? (
+            <>
+              the Quote <strong>{price(result.anchor.price)}</strong> <QuoteAsOf asOf={result.anchor.asOf} />
+            </>
           ) : (
             <>
-              last close <strong>{price(result.referencePrice)}</strong>{' '}
-              <span className={styles.anchorWarn}>(live quote unavailable — may differ from current price)</span>
+              the Last Close{' '}
+              <strong>
+                <LastCloseValue
+                  close={result.anchor.price}
+                  date={result.anchor.date}
+                  fmt={price}
+                  title={NO_QUOTE_YET_TITLE}
+                />
+              </strong>{' '}
+              <span className={styles.anchorWarn}>(no Quote yet — may differ from the market now)</span>
             </>
           )}
         </p>

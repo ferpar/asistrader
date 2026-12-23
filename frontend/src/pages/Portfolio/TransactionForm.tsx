@@ -1,6 +1,8 @@
-import { useEffect, useId, useState, type FormEvent } from 'react'
+import { useEffect, useId, useState, type FormEvent, type ReactNode } from 'react'
 import { observer } from '@legendapp/state/react'
 import { usePortfolioStore, useTickerStore } from '../../container/ContainerContext'
+import type { StartingPrice } from '../../domain/ticker/startingPrice'
+import { StartingPriceLabel } from '../../components/StartingPrice'
 import { localTodayIso, parseDateOnly } from '../../utils/dateOnly'
 import { formatPrice } from '../../utils/priceFormat'
 import { fmtMoney } from '../../components/portfolio/format'
@@ -49,11 +51,12 @@ function fieldsOf(tx: PortfolioTransaction | undefined): typeof EMPTY {
 const KINDS: TransactionKind[] = ['buy', 'sell', 'deposit', 'withdrawal']
 
 /** What the market did for the ticker and date being entered: its session
- *  and stored FX rate, and today's Quote when the date is today. */
+ *  and stored FX rate, and, when the date is today, the price today starts
+ *  from (its Quote, else its Last Close). */
 interface MarketContext {
   key: string
   session: TransactionSession | null
-  quote: number | null
+  starting: StartingPrice | null
 }
 
 /**
@@ -94,7 +97,8 @@ function toInput(
  * Cash available on its date is rejected.
  *
  * For a ticker AsisTrader has (#134), the form suggests a price (today's
- * Quote, or the close of the date's session) and warns, without blocking,
+ * Quote, else its Last Close (#142); or the close of a past date's session)
+ * and warns, without blocking,
  * when the Price is outside the session's range. A Buy can be sized from an
  * amount to invest in Portfolio currency. Price and Units only change when a
  * suggestion is clicked: they are what the broker reported.
@@ -134,13 +138,10 @@ export const TransactionForm = observer(function TransactionForm({
     Promise.all([
       portfolioStore.fetchSession(portfolio.id, sym, on).catch(() => null),
       on === localTodayIso()
-        ? tickerStore
-            .fetchTickerPrice(sym)
-            .then((r) => (r.valid ? r.price : null))
-            .catch(() => null)
+        ? tickerStore.fetchStartingPrice(sym).catch(() => null)
         : Promise.resolve(null),
-    ]).then(([session, quote]) => {
-      if (!cancelled) setMarket({ key: marketKey, session, quote })
+    ]).then(([session, starting]) => {
+      if (!cancelled) setMarket({ key: marketKey, session, starting })
     })
     return () => {
       cancelled = true
@@ -152,9 +153,9 @@ export const TransactionForm = observer(function TransactionForm({
   const fmt = (value: number) => formatPrice(value, ticker?.currency, ticker?.priceHint)
   const roundToHint = (value: number) => Number(value.toFixed(ticker?.priceHint ?? 4))
 
-  const suggestedPrice = isToday
-    ? current?.quote != null
-      ? { value: current.quote, label: `Current: ${fmt(current.quote)}` }
+  const suggestedPrice: { value: number; label: ReactNode } | null = isToday
+    ? current?.starting != null
+      ? { value: current.starting.price, label: <StartingPriceLabel price={current.starting} fmt={fmt} /> }
       : null
     : session?.close != null
       ? { value: session.close, label: `Close ${fmtDate(session.date)}: ${fmt(session.close)}` }

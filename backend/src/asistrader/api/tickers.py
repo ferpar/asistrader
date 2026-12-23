@@ -21,6 +21,7 @@ from asistrader.models.schemas import (
     TickerSearchResponse,
     TickerSuggestion,
 )
+from asistrader.services.starting_price import starting_price
 from asistrader.services.ticker_service import (
     TickerExistsError,
     TickerNotFoundError,
@@ -117,19 +118,21 @@ def clear_asset_class(symbol: str, db: Session = Depends(get_db)) -> TickerRespo
 
 
 @router.get("/{symbol}/price", response_model=TickerPriceResponse)
-def get_ticker_price(
-    symbol: str, quotes: Quotes = Depends(get_quotes)
-) -> TickerPriceResponse:
-    """Get current price for a ticker."""
-    quote = quotes.get_quote(symbol.upper())
-    if quote is None:
-        return TickerPriceResponse(symbol=symbol.upper(), valid=False)
+def get_ticker_price(symbol: str, db: Session = Depends(get_db)) -> TickerPriceResponse:
+    """The price a new Trade or Transaction starts from: the ticker's stored
+    Quote with its time, else its Last Close with its date (#142)."""
+    symbol = symbol.upper()
+    start = starting_price(db, symbol)
+    if start is None:
+        return TickerPriceResponse(symbol=symbol, valid=False)
     return TickerPriceResponse(
-        symbol=symbol.upper(),
-        price=quote.price,
-        currency=quote.currency,
+        symbol=symbol,
+        price=start.price,
+        currency=start.currency,
         valid=True,
-        as_of=quote.as_of,
+        kind=start.kind,
+        as_of=start.as_of,
+        close_date=start.close_date,
     )
 
 

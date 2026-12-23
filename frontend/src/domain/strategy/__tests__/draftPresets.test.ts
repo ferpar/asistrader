@@ -36,6 +36,7 @@ function result(presets: DraftPreset[], overrides: Partial<DraftResult> = {}): D
     lastBarDate: '2026-06-16',
     referencePrice: 100,
     referencePriceLive: true,
+    anchor: { kind: 'quote', price: 100, asOf: null },
     speed: 0.01,
     engineLabel: 'Historical Expected Days',
     engineDescription: 'desc',

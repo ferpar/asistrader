@@ -49,7 +49,7 @@ def test_the_trade_forms_price_comes_from_the_service(client: TestClient, tickba
 
     assert response.json() == {
         "symbol": "SPY", "price": 600.5, "currency": "USD", "valid": True,
-        "as_of": "2026-12-14T09:50:03Z",
+        "kind": "quote", "as_of": "2026-12-14T09:50:03Z", "close_date": None,
     }
 
 

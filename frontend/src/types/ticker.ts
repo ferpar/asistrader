@@ -54,6 +54,10 @@ export interface TickerPriceResponse {
   price: number | null
   currency: string | null
   valid: boolean
-  /** When the Quote was taken (ISO 8601, UTC). Null/absent when unpriced or unknown. */
+  /** Which price `price` is: the stored Quote, or the Last Close when there's no Quote yet. */
+  kind?: 'quote' | 'last_close' | null
+  /** When the Quote was taken (ISO 8601, UTC). Null/absent for a Last Close, when unpriced or unknown. */
   as_of?: string | null
+  /** The Last Close's session date (YYYY-MM-DD). Null/absent for a Quote or when unpriced. */
+  close_date?: string | null
 }

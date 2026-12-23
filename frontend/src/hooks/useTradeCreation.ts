@@ -3,6 +3,7 @@ import { TradeCreateRequest, ExitLevelCreateRequest, OrderType, TimeInEffect, Tr
 import type { DraftPreset, DraftResult, Strategy } from '../domain/strategy/types'
 import { buildStrategySnapshot } from '../domain/strategy/draftPresets'
 import type { Ticker } from '../domain/ticker/types'
+import type { StartingPrice } from '../domain/ticker/startingPrice'
 import { useTradeValidation } from './useTradeValidation'
 import { useTradeStore, useStrategyRepo, useTickerStore, useFundStore, useFxStore } from '../container/ContainerContext'
 import { localTodayIso } from '../utils/dateOnly'
@@ -26,7 +27,9 @@ export function useTradeCreation(initialTicker?: string) {
   const [loadingTickers, setLoadingTickers] = useState(true)
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const [currentPrice, setCurrentPrice] = useState<number | null>(null)
+  // The price the form starts from: the stored Quote, else the Last Close (#142).
+  const [startingPrice, setStartingPrice] = useState<StartingPrice | null>(null)
+  const currentPrice = startingPrice?.price ?? null
   const [loadingPrice, setLoadingPrice] = useState(false)
 
   const [formData, setFormData] = useState({
@@ -97,25 +100,28 @@ export function useTradeCreation(initialTicker?: string) {
     loadData()
   }, [])
 
-  const loadCurrentPrice = useCallback(async (symbol: string) => {
+  // A ticker switched mid-lookup must not get the previous ticker's price.
+  useEffect(() => {
+    const symbol = formData.ticker
+    setStartingPrice(null)
     if (!symbol) {
-      setCurrentPrice(null)
+      setLoadingPrice(false)
       return
     }
+    let cancelled = false
     setLoadingPrice(true)
-    try {
-      const response = await tickerStore.fetchTickerPrice(symbol)
-      setCurrentPrice(response.valid ? response.price : null)
-    } catch {
-      setCurrentPrice(null)
-    } finally {
-      setLoadingPrice(false)
+    tickerStore
+      .fetchStartingPrice(symbol)
+      .catch(() => null)
+      .then((price) => {
+        if (cancelled) return
+        setStartingPrice(price)
+        setLoadingPrice(false)
+      })
+    return () => {
+      cancelled = true
     }
-  }, [tickerStore])
-
-  useEffect(() => {
-    loadCurrentPrice(formData.ticker)
-  }, [formData.ticker, loadCurrentPrice])
+  }, [formData.ticker, tickerStore])
 
   // Live trade direction, derived from entry vs stop loss (long = SL below
   // entry). Available mid-edit, unlike `validation.direction` which is null
@@ -388,8 +394,9 @@ export function useTradeCreation(initialTicker?: string) {
     if (direction === null || currentPrice === null || entry <= 0) return null
     if (formData.order_type !== 'limit' && formData.order_type !== 'stop') return null
     if (!wouldAutoSettle(direction, formData.order_type, entry, currentPrice)) return null
-    return `A ${formData.order_type} order at ${entry} would fill immediately — the current price (${currentPrice}) is already on its fill side.`
-  }, [direction, currentPrice, formData.entry_price, formData.order_type])
+    const priceName = startingPrice?.kind === 'last_close' ? 'Last Close' : 'Quote'
+    return `A ${formData.order_type} order at ${entry} would fill immediately — the ${priceName} (${currentPrice}) is already on its fill side.`
+  }, [direction, currentPrice, startingPrice, formData.entry_price, formData.order_type])
 
   // Non-blocking concerns surfaced as confirm() prompts before submit. Shared
   // by both the guided and advanced forms so the gating stays identical.
@@ -536,6 +543,7 @@ export function useTradeCreation(initialTicker?: string) {
     submitting,
     error,
     currentPrice,
+    startingPrice,
     loadingPrice,
     preview,
     suggestedUnits,
