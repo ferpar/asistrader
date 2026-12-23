@@ -31,7 +31,9 @@ from asistrader.models.schemas import (
     LayeredAlert,
     SLTPAlert,
     SLTPHitType,
+    SplitAlert,
 )
+from asistrader.services import split_adjustment_service
 from asistrader.services.sltp_detection_trace import BarEval, LevelCheck, ScanTrace
 
 
@@ -1168,6 +1170,7 @@ def annotate_dismissals(
     entry_alerts: list[EntryAlert],
     sltp_alerts: list[SLTPAlert],
     layered_alerts: list[LayeredAlert],
+    split_alerts: list[SplitAlert] | None = None,
 ) -> None:
     """Set alert_kind / level_key / dismissed on each alert, in place.
 
@@ -1213,6 +1216,11 @@ def annotate_dismissals(
             layered.level_key,
         ) in dismissed
 
+    for split in split_alerts or []:
+        split.alert_kind = AlertKind.SPLIT.value
+        split.level_key = "split"
+        split.dismissed = (split.trade_id, split.hit_date, AlertKind.SPLIT, "split") in dismissed
+
 
 def process_all_trades(db: Session, user_id: int) -> dict:
     """
@@ -1225,6 +1233,9 @@ def process_all_trades(db: Session, user_id: int) -> dict:
       - entry_alerts: list of EntryAlert objects
       - sltp_alerts: list of SLTPAlert objects
       - layered_alerts: list of LayeredAlert objects
+      - split_alerts: list of SplitAlert objects (every Split Adjustment of
+        the user's Trades, applied first so no Trade is scanned unadjusted)
+      - split_adjusted_count: number of Split Adjustments this run made
       - auto_opened_count: number of auto-detect trades auto-opened
       - auto_closed_count: number of auto-detect trades auto-closed
       - partial_close_count: number of partial closes for layered trades
@@ -1234,6 +1245,18 @@ def process_all_trades(db: Session, user_id: int) -> dict:
     from asistrader.services.fund_service import get_detection_margin
 
     margin = get_detection_margin(db, user_id)
+
+    # Split Adjustments first (ADR 0009): a Trade is never scanned in a basis
+    # its bars no longer have.
+    split_adjusted = split_adjustment_service.apply_split_adjustments(
+        db,
+        db.query(Trade)
+        .filter(
+            Trade.user_id == user_id,
+            Trade.status.in_(split_adjustment_service.LIVE_STATUSES),
+        )
+        .all(),
+    )
 
     # One read of every scanned trade's bars. A trade auto-opened below is
     # still covered: it opens on its entry hit, on or after its planned day.
@@ -1262,12 +1285,15 @@ def process_all_trades(db: Session, user_id: int) -> dict:
     # Tag each alert with its signature and whether it was previously
     # dismissed (the blacklist). Dismissed alerts are still returned so the
     # frontend can surface them in a reviewable "Discarded" section.
-    annotate_dismissals(db, user_id, entry_alerts, sltp_alerts, layered_alerts)
+    split_alerts = split_adjustment_service.split_alerts(db, user_id)
+    annotate_dismissals(db, user_id, entry_alerts, sltp_alerts, layered_alerts, split_alerts)
 
     return {
         "entry_alerts": entry_alerts,
         "sltp_alerts": sltp_alerts,
         "layered_alerts": layered_alerts,
+        "split_alerts": split_alerts,
+        "split_adjusted_count": len(split_adjusted),
         "auto_opened_count": auto_opened_count,
         "auto_closed_count": auto_closed_count,
         "partial_close_count": partial_close_count,

@@ -51,7 +51,7 @@ _Avoid_: Tranche, batch
 A Lot, or the part of one, consumed by a Sell, with its proceeds and Realized Gain.
 
 **Split**:
-A split event of an instrument (e.g. 2-for-1), as reported by the market data. Not a Transaction: it is applied automatically, multiplying the units of every Lot bought before it without changing their cost. A Trade whose life crosses it is adjusted once, as a broker does: its units multiplied, its entry price and pending Exit Level prices divided, a fractional unit paid out in cash. The market data reports a spin-off the same way, as a Split whose ratio is not a whole-number one (e.g. 1.057), and it is applied as any other.
+A split event of an instrument (e.g. 2-for-1), as reported by the market data. Not a Transaction: it is applied automatically, multiplying the units of every Lot bought before it without changing their cost. A Trade whose life crosses it is adjusted once, as a broker does: its units multiplied, its entry price and Exit Level prices divided, a fractional unit paid out in cash. The market data reports a spin-off the same way, as a Split whose ratio is not a whole-number one (e.g. 1.057), and it is applied as any other.
 
 **Unrealized Gain**:
 Portfolio Value minus Invested, in absolute terms or relative to Invested.

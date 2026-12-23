@@ -29,6 +29,7 @@ export function useTradeAlerts() {
   const entryAlerts = store.entryAlerts$.get()
   const sltpAlerts = store.sltpAlerts$.get()
   const layeredAlerts = store.layeredAlerts$.get()
+  const splitAlerts = store.splitAlerts$.get()
   const detecting = store.detecting$.get()
   const lastResult = store.lastDetectionResult$.get()
   const actedKeys = store.actedAlertKeys$.get()
@@ -54,13 +55,14 @@ export function useTradeAlerts() {
           sortMode,
         ),
         layered: sortAlerts(layeredAlerts.filter(active), sortMode),
+        split: sortAlerts(splitAlerts.filter(active), sortMode),
       }
     }
     return { active: split(false), dismissed: split(true) }
-  }, [entryAlerts, sltpAlerts, layeredAlerts, sortMode])
+  }, [entryAlerts, sltpAlerts, layeredAlerts, splitAlerts, sortMode])
 
   const count = (c: typeof categories.active) =>
-    c.pe.length + c.sl.length + c.tp.length + c.conflict.length + c.layered.length
+    c.pe.length + c.sl.length + c.tp.length + c.conflict.length + c.layered.length + c.split.length
 
   const activeCount = count(categories.active)
   const dismissedCount = count(categories.dismissed)

@@ -7,6 +7,7 @@ import type {
   EntryAlertDTO,
   SLTPAlertDTO,
   LayeredAlertDTO,
+  SplitAlertDTO,
   TradeDetectionResponseDTO,
   LevelCheckDTO,
   BarEvalDTO,
@@ -20,6 +21,7 @@ import type {
   EntryAlert,
   SLTPAlert,
   LayeredAlert,
+  SplitAlert,
   DetectionResult,
   LevelCheck,
   BarEval,
@@ -155,6 +157,36 @@ export function mapLayeredAlert(dto: LayeredAlertDTO): LayeredAlert {
   }
 }
 
+export function mapSplitAlert(dto: SplitAlertDTO): SplitAlert {
+  const price = (value: number | null) => (value !== null ? Decimal.from(value) : null)
+  return {
+    tradeId: dto.trade_id,
+    ticker: dto.ticker,
+    hitDate: dto.hit_date,
+    ratio: dto.ratio,
+    spinOff: dto.spin_off,
+    outcome: dto.outcome,
+    unitsBefore: dto.units_before,
+    unitsAfter: dto.units_after,
+    entryBefore: price(dto.entry_before),
+    entryAfter: price(dto.entry_after),
+    levels: dto.levels.map(lv => ({
+      levelType: lv.level_type,
+      orderIndex: lv.order_index,
+      priceBefore: Decimal.from(lv.price_before),
+      priceAfter: Decimal.from(lv.price_after),
+    })),
+    cashUnits: dto.cash_units,
+    cashPrice: price(dto.cash_price),
+    exitPrice: price(dto.exit_price),
+    currency: dto.currency,
+    priceHint: dto.price_hint,
+    alertKind: dto.alert_kind,
+    levelKey: dto.level_key,
+    dismissed: dto.dismissed,
+  }
+}
+
 function mapLevelCheck(dto: LevelCheckDTO): LevelCheck {
   return {
     key: dto.key,
@@ -211,13 +243,16 @@ export function mapDetectionResponse(dto: TradeDetectionResponseDTO): {
   entryAlerts: EntryAlert[]
   sltpAlerts: SLTPAlert[]
   layeredAlerts: LayeredAlert[]
+  splitAlerts: SplitAlert[]
   result: DetectionResult
 } {
   return {
     entryAlerts: dto.entry_alerts.map(mapEntryAlert),
     sltpAlerts: dto.sltp_alerts.map(mapSLTPAlert),
     layeredAlerts: dto.layered_alerts.map(mapLayeredAlert),
+    splitAlerts: (dto.split_alerts ?? []).map(mapSplitAlert),
     result: {
+      splitAdjustedCount: dto.split_adjusted_count ?? 0,
       autoOpenedCount: dto.auto_opened_count,
       autoClosedCount: dto.auto_closed_count,
       partialCloseCount: dto.partial_close_count,

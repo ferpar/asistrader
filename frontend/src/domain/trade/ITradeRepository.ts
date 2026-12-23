@@ -1,10 +1,11 @@
 import { TradeCreateRequest, TradeUpdateRequest, MarkLevelHitRequest } from '../../types/trade'
-import type { TradeWithMetrics, PriceData, EntryAlert, SLTPAlert, LayeredAlert, DetectionResult, AlertSignature, DetectionTraceOverrides, DetectionTraceResult } from './types'
+import type { TradeWithMetrics, PriceData, EntryAlert, SLTPAlert, LayeredAlert, SplitAlert, DetectionResult, AlertSignature, DetectionTraceOverrides, DetectionTraceResult } from './types'
 
 export interface DetectionResponse {
   entryAlerts: EntryAlert[]
   sltpAlerts: SLTPAlert[]
   layeredAlerts: LayeredAlert[]
+  splitAlerts: SplitAlert[]
   result: DetectionResult
 }
 

@@ -1,5 +1,6 @@
 """Background tasks run by the worker (ADR 0008): the hourly Vigor history
-refresh, the refresh of the series a write changed, and queue maintenance.
+refresh, the refresh of the series a write changed, the hourly Split
+Adjustments of live Trades, and queue maintenance.
 
 Every Vigor history job shares one procrastinate `lock`, so no two of them
 ever run at once (the hourly run and a write's refresh would otherwise
@@ -142,3 +143,39 @@ def queue_vigor_refresh(refs: Iterable[SeriesRef]) -> list[SeriesRef]:
             continue
         queued.append(ref)
     return queued
+
+
+#: Every hour, at a quarter to: Splits land with Tickbase's Nightly Run.
+SPLIT_ADJUSTMENTS_CRON = "45 * * * *"
+
+
+def run_split_adjustments() -> int:
+    """`split_adjustment_service.apply_split_adjustments` over every live
+    Trade, in a session of its own. Returns the adjustments made; 0 when the
+    market data can't be asked (the next hour retries)."""
+    from asistrader.market_data.bars import BarsUnavailableError
+    from asistrader.market_data.splits import SplitsUnavailableError
+    from asistrader.models.db import Trade
+    from asistrader.services import split_adjustment_service
+
+    db = session_factory()
+    try:
+        trades = (
+            db.query(Trade).filter(Trade.status.in_(split_adjustment_service.LIVE_STATUSES)).all()
+        )
+        made = split_adjustment_service.apply_split_adjustments(db, trades)
+    except (SplitsUnavailableError, BarsUnavailableError):
+        logger.warning("Split Adjustments: market data unavailable, next run retries", exc_info=True)
+        return 0
+    finally:
+        db.close()
+    return len(made)
+
+
+@app.periodic(cron=SPLIT_ADJUSTMENTS_CRON)
+@app.task(queueing_lock="apply_split_adjustments")
+async def apply_split_adjustments(timestamp: int | None = None) -> int:
+    """Apply every Split not yet applied to a live Trade (ADR 0009), so a
+    Trade nobody opens the app for is adjusted too. Detection applies them
+    as well, before it scans."""
+    return await asyncio.to_thread(run_split_adjustments)

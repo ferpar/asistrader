@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { Decimal } from '../../shared/Decimal'
-import { mapTrade, mapExitLevel, mapPriceData, mapEntryAlert, mapSLTPAlert, mapLayeredAlert, mapDetectionResponse } from '../mappers'
-import type { Trade, ExitLevel, PriceData, EntryAlert, SLTPAlert, LayeredAlert, TradeDetectionResponse } from '../../../types/trade'
+import { mapTrade, mapExitLevel, mapPriceData, mapEntryAlert, mapSLTPAlert, mapLayeredAlert, mapSplitAlert, mapDetectionResponse } from '../mappers'
+import type { Trade, ExitLevel, PriceData, EntryAlert, SLTPAlert, LayeredAlert, SplitAlertDTO, TradeDetectionResponse } from '../../../types/trade'
 
 describe('mapExitLevel', () => {
   it('maps all fields correctly', () => {
@@ -364,5 +364,33 @@ describe('mapDetectionResponse', () => {
     expect(result.result.autoClosedCount).toBe(1)
     expect(result.result.partialCloseCount).toBe(0)
     expect(result.result.conflictCount).toBe(2)
+  })
+})
+
+describe('mapSplitAlert', () => {
+  it('maps a Split Adjustment notice, prices as Decimals', () => {
+    const dto: SplitAlertDTO = {
+      trade_id: 641, ticker: 'SNDK', hit_date: '2026-11-20', ratio: 8, spin_off: false, outcome: 'adjusted',
+      units_before: 1, units_after: 8, entry_before: 1716.8, entry_after: 214.6,
+      levels: [{ level_type: 'sl', order_index: 1, price_before: 610.27, price_after: 76.28 }],
+      cash_units: null, cash_price: null, exit_price: null, currency: 'USD', price_hint: 2,
+      alert_kind: 'split', level_key: 'split', dismissed: false,
+    }
+
+    const alert = mapSplitAlert(dto)
+
+    expect(alert.entryAfter?.toNumber()).toBe(214.6)
+    expect(alert.levels[0].priceAfter.toNumber()).toBe(76.28)
+    expect(alert.cashPrice).toBeNull()
+    expect(alert.levelKey).toBe('split')
+  })
+
+  it('reads a detection response without split notices as none', () => {
+    const { splitAlerts, result } = mapDetectionResponse({
+      entry_alerts: [], sltp_alerts: [], layered_alerts: [],
+      auto_opened_count: 0, auto_closed_count: 0, partial_close_count: 0, conflict_count: 0,
+    })
+    expect(splitAlerts).toEqual([])
+    expect(result.splitAdjustedCount).toBe(0)
   })
 })

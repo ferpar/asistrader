@@ -4,6 +4,7 @@ import { TradeStore } from '../TradeStore'
 import { createStubTradeRepository } from '../testing/stubs'
 import { buildTrade } from '../testing/fixtures'
 import type { DetectionResponse } from '../ITradeRepository'
+import type { SplitAlert } from '../types'
 
 function createStore(overrides?: Parameters<typeof createStubTradeRepository>[0]) {
   return new TradeStore(createStubTradeRepository(overrides))
@@ -168,7 +169,9 @@ describe('TradeStore', () => {
         entryAlerts: [{ tradeId: 1, ticker: 'AAPL', hitType: 'entry' as const, hitDate: '2025-01-15', entryPrice: Decimal.from(150), autoDetect: true, autoOpened: true, currency: 'USD', priceHint: 2, alertKind: 'entry', levelKey: 'entry', dismissed: false, hitKind: 'intraday', barOpen: null, prevClose: null }],
         sltpAlerts: [{ tradeId: 2, ticker: 'MSFT', hitType: 'sl' as const, hitDate: '2025-01-15', hitPrice: Decimal.from(140), autoDetect: true, autoClosed: true, currency: 'USD', priceHint: 2, alertKind: 'sltp', levelKey: 'sl', dismissed: false, hitKind: 'intraday', barOpen: null, prevClose: null, alsoWouldHaveHit: [] }],
         layeredAlerts: [],
+        splitAlerts: [],
         result: {
+          splitAdjustedCount: 0,
           autoOpenedCount: 1,
           autoClosedCount: 1,
           partialCloseCount: 0,
@@ -186,6 +189,7 @@ describe('TradeStore', () => {
       expect(store.entryAlerts$.get()).toHaveLength(1)
       expect(store.sltpAlerts$.get()).toHaveLength(1)
       expect(store.lastDetectionResult$.get()).toEqual({
+        splitAdjustedCount: 0,
         autoOpenedCount: 1,
         autoClosedCount: 1,
         partialCloseCount: 0,
@@ -195,12 +199,46 @@ describe('TradeStore', () => {
       expect(fetchTrades).toHaveBeenCalled()
     })
 
+    it('keeps split notices and reloads when a Split Adjustment was made', async () => {
+      const notice: SplitAlert = {
+        tradeId: 3, ticker: 'SNDK', hitDate: '2026-11-20', ratio: 8, spinOff: false, outcome: 'adjusted',
+        unitsBefore: 1, unitsAfter: 8, entryBefore: Decimal.from(1716.8), entryAfter: Decimal.from(214.6),
+        levels: [], cashUnits: null, cashPrice: null, exitPrice: null, currency: 'USD', priceHint: 2,
+        alertKind: 'split', levelKey: 'split', dismissed: false,
+      }
+      const fetchTrades = vi.fn().mockResolvedValue([])
+      const dismissAlert = vi.fn().mockResolvedValue(undefined)
+      const store = createStore({
+        fetchTrades,
+        dismissAlert,
+        detectTradeHits: async () => ({
+          entryAlerts: [],
+          sltpAlerts: [],
+          layeredAlerts: [],
+          splitAlerts: [notice],
+          result: { splitAdjustedCount: 1, autoOpenedCount: 0, autoClosedCount: 0, partialCloseCount: 0, conflictCount: 0 },
+        }),
+      })
+
+      await store.detectTradeHits()
+
+      expect(store.splitAlerts$.get()).toHaveLength(1)
+      expect(fetchTrades).toHaveBeenCalled()
+
+      await store.dismissAllAlerts()
+
+      expect(dismissAlert).toHaveBeenCalledWith({ tradeId: 3, hitDate: '2026-11-20', alertKind: 'split', levelKey: 'split' })
+      expect(store.splitAlerts$.get()[0].dismissed).toBe(true)
+    })
+
     it('does not reload when no auto-actions', async () => {
       const detectionResult: DetectionResponse = {
         entryAlerts: [],
         sltpAlerts: [],
         layeredAlerts: [],
+        splitAlerts: [],
         result: {
+          splitAdjustedCount: 0,
           autoOpenedCount: 0,
           autoClosedCount: 0,
           partialCloseCount: 0,

@@ -1219,12 +1219,47 @@ class LayeredAlert(BaseModel):
     also_would_have_hit: list[str] = []
 
 
+class SplitAlertLevel(BaseModel):
+    """One Exit Level's price before and after a Split Adjustment."""
+
+    level_type: str  # "sl" or "tp"
+    order_index: int
+    price_before: float
+    price_after: float
+
+
+class SplitAlert(BaseModel):
+    """A Split Adjustment's notice (ADR 0009): what a Split changed in a
+    Trade, for the user to check the broker's orders against. `hit_date` is
+    the Split's date. `outcome`: adjusted, already_new, closed, canceled."""
+
+    trade_id: int
+    ticker: str
+    hit_date: date
+    ratio: float
+    spin_off: bool
+    outcome: str
+    units_before: int | None
+    units_after: int | None
+    entry_before: float | None
+    entry_after: float | None
+    levels: list[SplitAlertLevel] = []
+    cash_units: float | None = None
+    cash_price: float | None = None
+    exit_price: float | None = None
+    currency: str | None = None
+    price_hint: int | None = None
+    alert_kind: str = "split"
+    level_key: str = "split"
+    dismissed: bool = False
+
+
 class AlertDismissRequest(BaseModel):
     """Request schema for dismissing or restoring a detection alert."""
 
     trade_id: int
     hit_date: date
-    alert_kind: str  # "entry" | "sltp" | "layered"
+    alert_kind: str  # "entry" | "sltp" | "layered" | "split"
     level_key: str
 
 
@@ -1234,6 +1269,8 @@ class TradeDetectionResponse(BaseModel):
     entry_alerts: list[EntryAlert]
     sltp_alerts: list[SLTPAlert]
     layered_alerts: list[LayeredAlert] = []
+    split_alerts: list[SplitAlert] = []
+    split_adjusted_count: int = 0
     auto_opened_count: int
     auto_closed_count: int
     partial_close_count: int = 0

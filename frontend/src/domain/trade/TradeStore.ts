@@ -1,7 +1,7 @@
 import { observable, computed } from '@legendapp/state'
 import { ExtendedFilter, TradeCreateRequest, TradeUpdateRequest, MarkLevelHitRequest } from '../../types/trade'
 import { ITradeRepository, DetectionResponse } from './ITradeRepository'
-import type { TradeWithMetrics, EntryAlert, SLTPAlert, LayeredAlert, AnyAlert, DetectionResult, AlertSignature } from './types'
+import type { TradeWithMetrics, EntryAlert, SLTPAlert, LayeredAlert, SplitAlert, AnyAlert, DetectionResult, AlertSignature } from './types'
 
 export class TradeStore {
   readonly trades$ = observable<TradeWithMetrics[]>([])
@@ -12,6 +12,7 @@ export class TradeStore {
   readonly entryAlerts$ = observable<EntryAlert[]>([])
   readonly sltpAlerts$ = observable<SLTPAlert[]>([])
   readonly layeredAlerts$ = observable<LayeredAlert[]>([])
+  readonly splitAlerts$ = observable<SplitAlert[]>([])
   readonly detecting$ = observable(false)
   readonly lastDetectionResult$ = observable<DetectionResult | null>(null)
   // Alert keys the user has manually acted on since the last detection run.
@@ -82,10 +83,11 @@ export class TradeStore {
       this.entryAlerts$.set(detection.entryAlerts)
       this.sltpAlerts$.set(detection.sltpAlerts)
       this.layeredAlerts$.set(detection.layeredAlerts)
+      this.splitAlerts$.set(detection.splitAlerts)
       this.lastDetectionResult$.set(detection.result)
       this.actedAlertKeys$.set({})
-      const { autoOpenedCount, autoClosedCount, partialCloseCount } = detection.result
-      if (autoOpenedCount > 0 || autoClosedCount > 0 || partialCloseCount > 0) {
+      const { autoOpenedCount, autoClosedCount, partialCloseCount, splitAdjustedCount } = detection.result
+      if (autoOpenedCount > 0 || autoClosedCount > 0 || partialCloseCount > 0 || splitAdjustedCount > 0) {
         await this.loadTrades()
       }
       return detection
@@ -120,6 +122,7 @@ export class TradeStore {
     this.entryAlerts$.set(prev => prev.map(a => (matches(a) ? { ...a, dismissed } : a)))
     this.sltpAlerts$.set(prev => prev.map(a => (matches(a) ? { ...a, dismissed } : a)))
     this.layeredAlerts$.set(prev => prev.map(a => (matches(a) ? { ...a, dismissed } : a)))
+    this.splitAlerts$.set(prev => prev.map(a => (matches(a) ? { ...a, dismissed } : a)))
   }
 
   /** Persist a dismissal so the alert stays hidden on future check-alerts runs. */
@@ -142,6 +145,7 @@ export class TradeStore {
       ...this.entryAlerts$.get(),
       ...this.sltpAlerts$.get(),
       ...this.layeredAlerts$.get(),
+      ...this.splitAlerts$.get(),
     ].filter(a => !a.dismissed)
     await Promise.all(active.map(a => this.dismissAlert(a)))
   }
