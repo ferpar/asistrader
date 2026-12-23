@@ -1,28 +1,46 @@
 /**
  * When a Quote was taken, and whether it's stale (GLOSSARY: Quote, ADR 0010).
  *
- * Tickbase refreshes every tracked Symbol's Quote hourly on weekdays, so a
- * Quote is up to about an hour old on a weekday; one more than two hours old
- * means the refresh is failing. On weekends Quotes stay as of Friday's last
- * refresh, and nothing is flagged.
- *
- * Times are shown in the viewer's local time, and the weekday is the viewer's
- * local date of *now* ("is it a weekday for me"), not Tickbase's UTC one. So
- * where the local week and the UTC week don't line up, Friday's last Quote
- * (23:50 UTC) reads as stale for a while: from local Monday 00:00 until the
- * first Monday refresh (00:50 UTC) for a viewer ahead of UTC, and from two
- * hours after it until local midnight on Friday for one behind UTC.
+ * Staleness follows Tickbase's schedule, which is in UTC: it refreshes every
+ * tracked Symbol's Quote hourly at :50 on UTC weekdays, so Friday 23:50 UTC
+ * is the last refresh until Monday 00:50 UTC. A Quote is stale once more than
+ * two hours of UTC-weekday time (Mon–Fri UTC; Sat 00:00 → Mon 00:00 UTC
+ * doesn't count) have passed since it was taken, which only happens when the
+ * refresh is failing; and nothing is flagged while it's the weekend in UTC.
+ * So staleness is the same for every viewer, whatever their time zone; only
+ * the display (`formatQuoteTime`, `describeQuoteTime`) is in local time.
  */
 
-/** A Quote older than this on a weekday is stale. */
+/** More than this much UTC-weekday time since a Quote was taken makes it stale. */
 export const QUOTE_STALE_AFTER_MS = 2 * 60 * 60 * 1000
 
-/** Whether a Quote taken at `asOf` is stale at `now`: more than two hours
- *  old on a weekday (by `now`'s local date); never on a weekend. */
+const isUtcWeekend = (d: Date) => d.getUTCDay() === 0 || d.getUTCDay() === 6
+
+/**
+ * Milliseconds between `from` and `to` that fall on a UTC weekday (Mon–Fri),
+ * counting at most `cap` (the stale rule only needs to know it passed 2 h, so
+ * a Quote weeks old doesn't walk every day since).
+ */
+export function utcWeekdayMsBetween(from: Date, to: Date, cap = Infinity): number {
+  const end = to.getTime()
+  let t = from.getTime()
+  let total = 0
+  while (t < end && total <= cap) {
+    const d = new Date(t)
+    const nextUtcMidnight = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() + 1)
+    const segmentEnd = Math.min(nextUtcMidnight, end)
+    if (!isUtcWeekend(d)) total += segmentEnd - t
+    t = segmentEnd
+  }
+  return total
+}
+
+/** Whether a Quote taken at `asOf` is stale at `now`: more than two hours of
+ *  UTC-weekday time since it was taken, and `now` not on a UTC weekend.
+ *  Independent of the viewer's time zone. */
 export function isQuoteStale(asOf: Date, now: Date): boolean {
-  const day = now.getDay()
-  if (day === 0 || day === 6) return false
-  return now.getTime() - asOf.getTime() > QUOTE_STALE_AFTER_MS
+  if (isUtcWeekend(now)) return false
+  return utcWeekdayMsBetween(asOf, now, QUOTE_STALE_AFTER_MS) > QUOTE_STALE_AFTER_MS
 }
 
 /** The wire's `as_of` (ISO 8601, UTC) as a Date; null when absent or unreadable. */
@@ -68,6 +86,6 @@ export function formatQuoteTime(asOf: Date, now: Date): string {
 export function describeQuoteTime(asOf: Date, now: Date): string {
   const taken = `${weekday(asOf)} ${dayMonth(asOf)} ${asOf.getFullYear()}, ${hhmm(asOf)}`
   return isQuoteStale(asOf, now)
-    ? `Stale Quote: taken ${taken}, more than 2 hours ago on a weekday (its hourly refresh may be failing)`
+    ? `Stale Quote: taken ${taken}, over 2 hours of weekday time old (its hourly refresh may be failing)`
     : `Quote taken ${taken}`
 }

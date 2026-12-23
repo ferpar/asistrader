@@ -6,7 +6,7 @@
   white-space: nowrap;
 }
 
-/* A stale Quote (over 2 h old on a weekday): dimmed; its title says when it was taken. */
+/* A stale Quote (over 2 h of UTC-weekday time old): dimmed; its title says when it was taken. */
 .stale {
   opacity: 0.5;
   cursor: help;

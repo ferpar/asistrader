@@ -5,44 +5,78 @@ import {
   isQuoteStale,
   oldestQuoteTime,
   parseQuoteTime,
+  utcWeekdayMsBetween,
 } from '../quoteTime'
 
-// Local times (the viewer's), so the tests hold in any time zone.
-// December 2026: Fri 18, Sat 19, Sun 20, Mon 21, Tue 22, Wed 23.
+// December 2026: Thu 17, Fri 18, Sat 19, Sun 20, Mon 21, Tue 22, Wed 23.
+// Display is local: `at` builds a local time, so the format tests hold in
+// any time zone. Staleness is UTC: `utc` builds an instant, and the stale
+// tests must give the same answers in every time zone (the suite is run
+// under TZ=America/Los_Angeles and TZ=Asia/Tokyo too).
 const at = (day: number, hour: number, minute = 0) => new Date(2026, 11, day, hour, minute)
-const HOUR = 60 * 60 * 1000
+const utc = (day: number, hour: number, minute = 0, second = 0) =>
+  new Date(Date.UTC(2026, 11, day, hour, minute, second))
+const MINUTE = 60 * 1000
+const HOUR = 60 * MINUTE
+
+describe('utcWeekdayMsBetween', () => {
+  it('counts only the time on UTC weekdays', () => {
+    // Fri 23:50 → Mon 01:00 UTC: 10 min of Friday + 60 min of Monday.
+    expect(utcWeekdayMsBetween(utc(18, 23, 50), utc(21, 1, 0))).toBe(70 * MINUTE)
+    // Within one weekday, it's plain elapsed time; across a weekday midnight too.
+    expect(utcWeekdayMsBetween(utc(23, 10, 0), utc(23, 12, 1))).toBe(2 * HOUR + MINUTE)
+    expect(utcWeekdayMsBetween(utc(17, 23, 0), utc(18, 0, 30))).toBe(90 * MINUTE)
+    // All weekend: nothing.
+    expect(utcWeekdayMsBetween(utc(19, 0, 0), utc(21, 0, 0))).toBe(0)
+  })
+
+  it('stops counting past the cap', () => {
+    const counted = utcWeekdayMsBetween(utc(1, 0, 0), utc(23, 12, 0), 2 * HOUR)
+    expect(counted).toBeGreaterThan(2 * HOUR)
+    expect(counted).toBeLessThanOrEqual(24 * HOUR)
+  })
+})
 
 describe('isQuoteStale', () => {
-  it('is fresh up to two hours old on a weekday', () => {
-    const now = at(23, 15, 0)
-    expect(isQuoteStale(at(23, 14, 50), now)).toBe(false)
-    expect(isQuoteStale(new Date(now.getTime() - 2 * HOUR), now)).toBe(false)
+  it('is fresh up to two hours old on a weekday, stale past that', () => {
+    expect(isQuoteStale(utc(23, 10, 0), utc(23, 12, 0))).toBe(false) // exactly 2 h
+    expect(isQuoteStale(utc(23, 10, 0), utc(23, 12, 0, 1))).toBe(true)
+    expect(isQuoteStale(utc(23, 10, 0), utc(23, 12, 1))).toBe(true)
+    expect(isQuoteStale(utc(23, 14, 50), utc(23, 15, 0))).toBe(false)
   })
 
-  it('is stale once more than two hours old on a weekday', () => {
-    const now = at(23, 15, 0)
-    expect(isQuoteStale(new Date(now.getTime() - 2 * HOUR - 1), now)).toBe(true)
-    expect(isQuoteStale(at(22, 23, 50), now)).toBe(true)
+  it('never flags a Quote while it is the weekend in UTC, however old', () => {
+    const fridayLast = utc(18, 23, 50)
+    expect(isQuoteStale(fridayLast, utc(19, 0, 0))).toBe(false) // Saturday
+    expect(isQuoteStale(fridayLast, utc(20, 23, 59))).toBe(false) // Sunday night
+    expect(isQuoteStale(utc(11, 12, 0), utc(20, 12, 0))).toBe(false) // a week old, Sunday
   })
 
-  it('never flags a Quote on a weekend, however old', () => {
-    const fridayLast = at(18, 23, 50)
-    expect(isQuoteStale(fridayLast, at(19, 10, 0))).toBe(false) // Saturday
-    expect(isQuoteStale(fridayLast, at(20, 23, 59))).toBe(false) // Sunday night
-    expect(isQuoteStale(at(11, 12, 0), at(20, 12, 0))).toBe(false) // a week old, Sunday
+  it('doesn’t count the weekend: Friday’s last Quote stays fresh until Monday’s first refresh is due', () => {
+    const fridayLast = utc(18, 23, 50)
+    expect(isQuoteStale(fridayLast, utc(21, 0, 1))).toBe(false) // 11 min of weekday time
+    expect(isQuoteStale(fridayLast, utc(21, 1, 0))).toBe(false) // 70 min
+    expect(isQuoteStale(fridayLast, utc(21, 1, 50))).toBe(false) // exactly 2 h
+    expect(isQuoteStale(fridayLast, utc(21, 2, 30))).toBe(true) // 160 min: Monday's refresh isn't landing
   })
 
-  it('on Monday morning, flags Friday’s Quote but not a Monday one', () => {
-    const mondayMorning = at(21, 9, 0)
-    // Monday's hourly refreshes have run: a Quote from this morning is fresh.
-    expect(isQuoteStale(at(21, 8, 50), mondayMorning)).toBe(false)
-    // Still Friday's: Monday's refresh isn't landing.
-    expect(isQuoteStale(at(18, 23, 50), mondayMorning)).toBe(true)
+  it('on Monday morning, a Quote from Monday’s refreshes is fresh', () => {
+    expect(isQuoteStale(utc(21, 8, 50), utc(21, 9, 0))).toBe(false)
   })
 
-  it('goes by the local date of now: just past local Monday midnight, Friday’s Quote is stale', () => {
-    expect(isQuoteStale(at(18, 23, 50), at(20, 23, 59))).toBe(false) // still Sunday
-    expect(isQuoteStale(at(18, 23, 50), at(21, 0, 1))).toBe(true) // Monday
+  it('flags a Quote whose refresh stopped on Friday once the week starts', () => {
+    // Taken Fri 15:00: already 9 h of Friday by Saturday, but nothing is
+    // flagged until Monday comes (in UTC).
+    expect(isQuoteStale(utc(18, 15, 0), utc(19, 10, 0))).toBe(false)
+    expect(isQuoteStale(utc(18, 15, 0), utc(21, 0, 0))).toBe(true)
+  })
+
+  it('is the same instant-for-instant whatever the viewer’s time zone', () => {
+    // A viewer behind UTC on Friday evening (it's already Saturday in UTC)
+    // and one ahead of UTC on Monday just after midnight (still Sunday in
+    // UTC) both see Friday's last Quote as fresh.
+    expect(isQuoteStale(utc(18, 23, 50), utc(19, 4, 0))).toBe(false)
+    expect(isQuoteStale(utc(18, 23, 50), utc(20, 15, 30))).toBe(false)
   })
 })
 
@@ -70,7 +104,7 @@ describe('describeQuoteTime', () => {
   it('says a stale Quote is stale, and when it was taken', () => {
     const text = describeQuoteTime(at(18, 23, 50), at(21, 9, 0))
     expect(text).toMatch(/^Stale Quote: taken Fri 18 Dec 2026, 23:50/)
-    expect(text).toMatch(/more than 2 hours ago/)
+    expect(text).toMatch(/over 2 hours of weekday time old/)
   })
 })
 
