@@ -4,7 +4,7 @@
 It implements the endpoints AsisTrader's service adapters call, as Tickbase's
 README describes them, answering from in-memory tables:
 
-    POST /v1/quotes                  {symbols} → {quotes, errors}
+    POST /v1/quotes                  {symbols} → {quotes: {price, currency, as_of}, errors}
     GET  /v1/instruments?symbols=    → {instruments, errors}
     GET  /v1/instruments/search?q=&type=&limit=  → {results}
     GET  /v1/fx/rates?currencies=&since=&until=&include_prior=  → {as_of, rates}
@@ -12,6 +12,10 @@ README describes them, answering from in-memory tables:
     POST /v1/bars/query              {symbols, since, until?, fields, include_prior?} → {as_of, bars}
     GET  /v1/bars/bounds?symbols=    → {bounds}
     GET  /v1/splits?symbols=         → {splits}
+
+Quotes are what Tickbase stores: each with the time it was taken (`as_of`,
+ISO 8601 UTC with a `Z`); a Symbol with none stored yet is `pending`
+(`pending_quote`), any other `no_price`.
 
 Two tables: what Tickbase has *stored* (`given_bars`, `given_split`,
 `given_rate`: tracked and loaded) and the *market* it loads from when
@@ -40,7 +44,7 @@ from __future__ import annotations
 import json
 from collections import defaultdict
 from collections.abc import Iterable
-from datetime import date, timedelta
+from datetime import UTC, date, datetime, timedelta
 
 import httpx
 
@@ -59,9 +63,14 @@ MAX_FACTS_SYMBOLS = 100
 BAR_FIELDS = ("open", "high", "low", "close", "adj_close", "volume")
 
 
+# `given_quote`'s default time: the moment the Quote is given.
+_NOW = object()
+
+
 class TickbaseStub:
     def __init__(self) -> None:
-        self.prices: dict[str, tuple[float, str | None]] = {}
+        self.prices: dict[str, tuple[float, str | None, datetime | None]] = {}
+        self.pending_quotes: set[str] = set()
         self.facts: dict[str, InstrumentFacts] = {}
         self.exchanges: dict[str, str | None] = {}
         self.failing_facts: set[str] = set()
@@ -86,8 +95,17 @@ class TickbaseStub:
 
     # ── given: stored ──
 
-    def given_quote(self, symbol: str, price: float, currency: str | None) -> None:
-        self.prices[symbol.upper()] = (price, currency)
+    def given_quote(
+        self, symbol: str, price: float, currency: str | None, as_of: datetime | None | object = _NOW
+    ) -> None:
+        """A stored Quote, taken at `as_of` (now by default; None leaves the
+        field out of the reply, as a Tickbase without it would)."""
+        taken = datetime.now(UTC).replace(microsecond=0) if as_of is _NOW else as_of
+        self.prices[symbol.upper()] = (price, currency, taken)  # type: ignore[assignment]
+
+    def pending_quote(self, symbol: str) -> None:
+        """No Quote stored yet for `symbol`; its first refresh is queued."""
+        self.pending_quotes.add(symbol.upper())
 
     def given_instrument(self, facts: InstrumentFacts, exchange: str | None = None) -> None:
         self.facts[facts.symbol.upper()] = facts
@@ -201,8 +219,12 @@ class TickbaseStub:
         quotes, errors = {}, {}
         for sym in self._normalize(symbols):
             if sym in self.prices:
-                price, currency = self.prices[sym]
+                price, currency, as_of = self.prices[sym]
                 quotes[sym] = {"price": price, "currency": currency}
+                if as_of is not None:
+                    quotes[sym]["as_of"] = as_of.astimezone(UTC).isoformat().replace("+00:00", "Z")
+            elif sym in self.pending_quotes:
+                errors[sym] = {"error": "pending"}
             else:
                 errors[sym] = {"error": "no_price"}
         return httpx.Response(200, json={"quotes": quotes, "errors": errors})

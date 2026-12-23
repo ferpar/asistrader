@@ -41,6 +41,7 @@ function txn(over: Partial<TradeIrr> & { ticker: string }): TradeIrr {
     xirr: null,
     isWinner: over.isWinner ?? (over.profitNative ?? 10) > 0,
     fxDriftBase: 0,
+    quoteAsOf: null,
   }
 }
 
@@ -48,7 +49,7 @@ function scope(transactions: TradeIrr[]): ScopeBlock {
   return {
     transactions,
     byTicker: [], byTickerWinners: [], byTickerLosers: [],
-    portfolio: null, portfolioWinners: null, portfolioLosers: null,
+    portfolio: null, portfolioWinners: null, portfolioLosers: null, quotesAsOf: null,
   }
 }
 

@@ -209,6 +209,9 @@ class StrategyDraftResponse(BaseModel):
     # daily close and reference_price_live is False.
     reference_price: float | None = None
     reference_price_live: bool = False
+    # When the Quote the reference price is anchored on was taken (UTC); None
+    # when it is anchored on the last daily close, or the time is unknown.
+    reference_price_as_of: datetime | None = None
     speed: float | None = None
     dispersion: float | None = None  # range scale unit (dispersion_momentum)
     engine_label: str | None = None
@@ -593,6 +596,8 @@ class TickerPriceResponse(BaseModel):
     price: float | None = None
     currency: str | None = None
     valid: bool
+    # When the Quote was taken (UTC); None when unpriced or the source didn't say.
+    as_of: datetime | None = None
 
 
 class ExitLevelSchema(BaseModel):
@@ -1018,6 +1023,8 @@ class PriceData(BaseModel):
     price: float | None = None
     currency: str | None = None
     valid: bool
+    # When the Quote was taken (UTC); None when unpriced or the source didn't say.
+    as_of: datetime | None = None
 
 
 class BatchPriceResponse(BaseModel):

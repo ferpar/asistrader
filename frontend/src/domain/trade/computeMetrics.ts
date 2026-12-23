@@ -14,6 +14,7 @@ export function computeMetrics(
     if (currentPrice === null) {
       result[trade.id] = {
         currentPrice: null,
+        quoteAsOf: null,
         distanceToSL: null,
         distanceToTP: null,
         distanceToPE: null,
@@ -36,6 +37,7 @@ export function computeMetrics(
 
     result[trade.id] = {
       currentPrice,
+      quoteAsOf: priceData.asOf,
       distanceToSL,
       distanceToTP,
       distanceToPE,

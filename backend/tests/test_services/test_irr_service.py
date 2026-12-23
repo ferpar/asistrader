@@ -5,7 +5,7 @@ The integration test reproduces the worked example shipped in
 regression fixture.
 """
 
-from datetime import date, timedelta
+from datetime import UTC, date, datetime, timedelta
 
 import pytest
 
@@ -301,6 +301,58 @@ def test_unrealized_scope_marks_at_current_price(
     assert txn.profit_native == pytest.approx(100.0)  # (110-100)*10
     assert txn.return_pct == pytest.approx(0.10)
     assert analysis.realized.portfolio is None  # no closed trades
+
+
+def test_unrealized_scope_says_when_its_quotes_were_taken(
+    db_session, sample_user, fake_quotes
+):
+    """Each open trade carries its Quote's time; the scope and the pipeline
+    carry the oldest one, which their figures are at least as fresh as."""
+    for sym in ("OLD", "NEW"):
+        db_session.add(Ticker(symbol=sym, name=sym, currency="USD"))
+        db_session.add(
+            Trade(
+                ticker=sym,
+                status=TradeStatus.OPEN,
+                amount=1000.0,
+                units=10,
+                entry_price=100.0,
+                date_planned=date(2025, 1, 1),
+                date_ordered=date(2025, 1, 1),
+                user_id=sample_user.id,
+            )
+        )
+    db_session.add(
+        Trade(
+            ticker="NEW",
+            status=TradeStatus.CLOSE,
+            amount=1000.0,
+            units=10,
+            entry_price=100.0,
+            exit_price=105.0,
+            exit_date=date(2025, 2, 1),
+            date_planned=date(2025, 1, 1),
+            date_ordered=date(2025, 1, 1),
+            user_id=sample_user.id,
+        )
+    )
+    db_session.commit()
+    older = datetime(2026, 12, 14, 8, 50, tzinfo=UTC)
+    newer = datetime(2026, 12, 14, 9, 50, tzinfo=UTC)
+    fake_quotes.set_quote("OLD", 110.0, "USD", as_of=older)
+    fake_quotes.set_quote("NEW", 120.0, "USD", as_of=newer)
+
+    analysis = compute_analysis(db_session, sample_user.id)
+
+    assert {t.ticker: t.quote_as_of for t in analysis.unrealized.transactions} == {
+        "OLD": older,
+        "NEW": newer,
+    }
+    assert analysis.unrealized.quotes_as_of == older
+    assert analysis.pipeline.quotes_as_of == older
+    # Closed trades settle at their exit price: no Quote, no time.
+    assert [t.quote_as_of for t in analysis.realized.transactions] == [None]
+    assert analysis.realized.quotes_as_of is None
 
 
 def test_fx_drift_decomposes_base_profit(db_session, sample_user):

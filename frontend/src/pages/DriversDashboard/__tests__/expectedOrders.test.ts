@@ -21,6 +21,7 @@ function txn(over: Partial<TradeIrr>): TradeIrr {
     xirr: null,
     isWinner: true,
     fxDriftBase: 0,
+    quoteAsOf: null,
     ...over,
   }
 }
@@ -56,6 +57,7 @@ const scope: ScopeBlock = {
   portfolio: group({ tradeCount: 4, avgHoldingDays: 12.5 }),
   portfolioWinners: group({ tradeCount: 3, avgHoldingDays: 10 }),
   portfolioLosers: group({ tradeCount: 1, avgHoldingDays: 20 }),
+  quotesAsOf: null,
 }
 
 const OPEN = 8
@@ -90,6 +92,7 @@ describe('computeExpectedOrders', () => {
       ...scope,
       transactions: scope.transactions.filter((t) => t.isWinner),
       portfolioLosers: null,
+      quotesAsOf: null,
     }
     const r = computeExpectedOrders(empty, OPEN, today)
     expect(r.losers.daily).toBe(0)

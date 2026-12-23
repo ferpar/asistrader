@@ -16,6 +16,8 @@ export interface OrderedRow {
   strategyName: string | null
   entryPrice: number
   currentPrice: number | null
+  /** When the Quote `currentPrice` (and `positionPct`) was taken. */
+  quoteAsOf: Date | null
   /** Signed `(currentPrice - entryPrice) / entryPrice`. Null when no live price. */
   positionPct: number | null
   /** Days since the order was placed (date_ordered). Null if missing. */
@@ -88,6 +90,7 @@ export function buildOrderedRows(
         strategyName: t.strategyName,
         entryPrice: t.entryPrice.toNumber(),
         currentPrice: m?.currentPrice?.toNumber() ?? null,
+        quoteAsOf: m?.quoteAsOf ?? null,
         positionPct,
         orderAgeDays: t.dateOrdered ? daysSince(t.dateOrdered, now) : null,
         planAgeDays: daysSince(t.datePlanned, now),

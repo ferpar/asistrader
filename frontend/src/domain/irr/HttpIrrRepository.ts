@@ -16,6 +16,7 @@ import type {
   TradeIrrDto,
 } from './types'
 import { buildHeaders } from '../shared/httpHelpers'
+import { parseQuoteTime } from '../shared/quoteTime'
 
 function mapTrade(dto: TradeIrrDto): TradeIrr {
   return {
@@ -36,6 +37,7 @@ function mapTrade(dto: TradeIrrDto): TradeIrr {
     xirr: dto.xirr,
     isWinner: dto.is_winner,
     fxDriftBase: dto.fx_drift_base,
+    quoteAsOf: parseQuoteTime(dto.quote_as_of),
   }
 }
 
@@ -64,6 +66,7 @@ function mapScope(dto: ScopeBlockDto): ScopeBlock {
     portfolio: dto.portfolio ? mapGroup(dto.portfolio) : null,
     portfolioWinners: dto.portfolio_winners ? mapGroup(dto.portfolio_winners) : null,
     portfolioLosers: dto.portfolio_losers ? mapGroup(dto.portfolio_losers) : null,
+    quotesAsOf: parseQuoteTime(dto.quotes_as_of),
   }
 }
 
@@ -100,6 +103,7 @@ function mapPipeline(dto: PipelineDto): Pipeline {
     slices: dto.slices.map(mapPipelineSlice),
     orderedToOpenCount: dto.ordered_to_open_count,
     orderedToOpenCapital: dto.ordered_to_open_capital,
+    quotesAsOf: parseQuoteTime(dto.quotes_as_of),
   }
 }
 

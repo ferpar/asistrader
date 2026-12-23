@@ -7,19 +7,25 @@ where it is defined.
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
+from datetime import datetime
 from typing import Protocol
 
 
 @dataclass(frozen=True)
 class Quote:
-    """The latest price of a Symbol, in the currency it trades in.
+    """The latest price of a Symbol, in the currency it trades in, and when
+    it was taken (GLOSSARY: Quote).
 
-    `currency` is None when the source couldn't say.
+    `currency` is None when the source couldn't say. `as_of` is the moment
+    the price was taken, timezone-aware in UTC: Tickbase's time for a stored
+    Quote, the fetch time for a live one. It is None only when the source
+    didn't say, which a caller shows as an unknown time, never as "now".
     """
 
     symbol: str
     price: float
     currency: str | None
+    as_of: datetime | None
 
 
 @dataclass(frozen=True)
@@ -46,7 +52,7 @@ class Quotes(Protocol):
     """
 
     def get_quote(self, symbol: str) -> Quote | None:
-        """The live Quote for one symbol, or None if it can't be priced."""
+        """The latest Quote for one symbol, or None if it can't be priced."""
         ...
 
     def get_quotes(self, symbols: Sequence[str]) -> QuoteBatch:

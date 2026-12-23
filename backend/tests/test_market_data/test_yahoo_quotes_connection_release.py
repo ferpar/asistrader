@@ -30,7 +30,7 @@ def test_connection_is_released_before_yfinance_is_called(
     def record_and_return(symbols, currencies):
         # `in_transaction()` is True exactly while a connection is checked out.
         held_during_fetch.append(db_session.in_transaction())
-        return {s: Quote(s, 1.0, "USD") for s in symbols}
+        return {s: Quote(s, 1.0, "USD", None) for s in symbols}
 
     with patch.object(yahoo, "_fetch_chunk", side_effect=record_and_return):
         YahooQuotes(db_session).get_quotes(["AAPL"])
@@ -50,7 +50,7 @@ def test_currencies_still_come_from_the_database(db_session: Session) -> None:
 
     def capture(symbols, currencies):
         seen.update(currencies)
-        return {s: Quote(s, 1.0, currencies.get(s)) for s in symbols}
+        return {s: Quote(s, 1.0, currencies.get(s), None) for s in symbols}
 
     with patch.object(yahoo, "_fetch_chunk", side_effect=capture):
         result = YahooQuotes(db_session).get_quotes(["MTS.MC"])
@@ -66,7 +66,7 @@ def test_works_without_a_session(db_session: Session) -> None:
         yahoo,
         "_fetch_chunk",
         side_effect=lambda symbols, currencies: {
-            s: Quote(s, 2.0, None) for s in symbols
+            s: Quote(s, 2.0, None, None) for s in symbols
         },
     ):
         result = YahooQuotes(None).get_quotes(["NVDA"])

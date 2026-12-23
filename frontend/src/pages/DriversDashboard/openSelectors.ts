@@ -15,6 +15,8 @@ export interface OpenRow {
   strategyName: string | null
   entryPrice: number
   currentPrice: number | null
+  /** When the Quote `currentPrice` (and every live figure here) was taken. */
+  quoteAsOf: Date | null
   stopLoss: number
   takeProfit: number
   /**
@@ -118,6 +120,7 @@ export function buildOpenRows(
         strategyName: t.strategyName,
         entryPrice: t.entryPrice.toNumber(),
         currentPrice: m?.currentPrice?.toNumber() ?? null,
+        quoteAsOf: m?.quoteAsOf ?? null,
         stopLoss: t.stopLoss.toNumber(),
         takeProfit: t.takeProfit.toNumber(),
         positionToTarget,

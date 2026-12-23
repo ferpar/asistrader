@@ -191,6 +191,19 @@ describe('mapPriceData', () => {
     expect(result.price).toBeNull()
     expect(result.currency).toBeNull()
     expect(result.valid).toBe(false)
+    expect(result.asOf).toBeNull()
+  })
+
+  it('maps when the Quote was taken', () => {
+    const dto: PriceData = { price: 155, currency: 'USD', valid: true, as_of: '2026-12-14T09:50:03Z' }
+
+    expect(mapPriceData(dto).asOf?.toISOString()).toBe('2026-12-14T09:50:03.000Z')
+  })
+
+  it('leaves the time unknown when the backend doesn’t send one', () => {
+    const dto: PriceData = { price: 155, currency: 'USD', valid: true }
+
+    expect(mapPriceData(dto).asOf).toBeNull()
   })
 })
 

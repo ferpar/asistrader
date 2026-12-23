@@ -24,6 +24,7 @@ function txn(over: Partial<TradeIrr> & { ticker: string }): TradeIrr {
     xirr: over.xirr ?? null,
     isWinner: over.isWinner ?? profitBase > 0,
     fxDriftBase: over.fxDriftBase ?? 0,
+    quoteAsOf: null,
   }
 }
 

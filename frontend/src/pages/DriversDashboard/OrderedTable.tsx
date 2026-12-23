@@ -6,6 +6,7 @@ import { signClass } from '../../components/portfolio/signClass'
 import { SortableTh } from '../../components/table/SortableTh'
 import { ShowMore } from '../../components/table/ShowMore'
 import { ConvergenceChip } from '../../components/ConvergenceChip'
+import { QuoteValue } from '../../components/QuoteTime'
 import shared from './shared.module.css'
 import styles from './OrderedSection.module.css'
 
@@ -95,6 +96,7 @@ export function OrderedTable({
   const sort = useMultiSort<OrderedKey>([{ key: 'position', dir: 'desc' }])
   const sorted = useSortedRows(rows, sort.terms, value)
   const top = useTopN(sorted, ROW_LIMIT)
+  const now = new Date()
 
   if (rows.length === 0) {
     return <p className={shared.empty}>No ordered trades match this search.</p>
@@ -138,13 +140,17 @@ export function OrderedTable({
               </td>
               <td>{r.strategyName ?? <span className={shared.muted}>—</span>}</td>
               <td className={shared.num}>{formatPrice(r.entryPrice)}</td>
-              <td className={shared.num}>{formatPrice(r.currentPrice)}</td>
+              <td className={shared.num}>
+                <QuoteValue asOf={r.quoteAsOf} now={now}>{formatPrice(r.currentPrice)}</QuoteValue>
+              </td>
               <td
                 className={`${shared.num} ${
                   r.positionPct !== null ? signClass(r.positionPct) : ''
                 }`}
               >
-                {r.positionPct === null ? '—' : fmtPct(r.positionPct)}
+                <QuoteValue asOf={r.quoteAsOf} now={now}>
+                  {r.positionPct === null ? '—' : fmtPct(r.positionPct)}
+                </QuoteValue>
               </td>
               <td className={shared.num}>{formatDays(r.orderAgeDays)}</td>
               <td className={shared.num}>{formatDays(r.planAgeDays)}</td>

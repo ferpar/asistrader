@@ -47,6 +47,7 @@ export function buildPriceData(overrides?: Partial<PriceData>): PriceData {
     price: Decimal.from(155),
     currency: 'USD',
     valid: true,
+    asOf: null,
     ...overrides,
   }
 }

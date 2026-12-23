@@ -6,6 +6,8 @@ import {
   useTradeStore,
 } from '../../container/ContainerContext'
 import { CollapsibleSection } from '../../components/CollapsibleSection'
+import { QuoteAsOf } from '../../components/QuoteTime'
+import { oldestQuoteTime } from '../../domain/shared/quoteTime'
 import { OrderedDistributions } from './OrderedDistributions'
 import { OrderedScatterChart } from './OrderedScatterChart'
 import { OrderedSummaryCard } from './OrderedSummaryCard'
@@ -106,6 +108,7 @@ export const OrderedSection = observer(function OrderedSection({ ccy }: { ccy: s
       count={rows.length}
       headerExtra={
         <>
+          <QuoteAsOf asOf={oldestQuoteTime(rows.map((r) => r.quoteAsOf))} />
           <Toggle options={SIGN_OPTIONS} value={signFilter} onChange={setSignFilter} />
           <input
             type="search"

@@ -1,0 +1,13 @@
+/* When a Quote was taken: a quiet label beside the figures built on it. */
+.asOf {
+  font-size: 0.75rem;
+  font-weight: normal;
+  color: var(--color-text-muted);
+  white-space: nowrap;
+}
+
+/* A stale Quote (over 2 h of UTC-weekday time old): dimmed; its title says when it was taken. */
+.stale {
+  opacity: 0.5;
+  cursor: help;
+}

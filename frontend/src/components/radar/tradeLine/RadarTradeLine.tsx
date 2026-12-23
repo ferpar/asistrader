@@ -13,6 +13,7 @@ import { computeConvergenceScore } from '../../../domain/radar/convergenceScore'
 import { EtaCell } from './EtaCell'
 import { TradeActions } from '../../TradeActions'
 import { ConvergenceChip } from '../../ConvergenceChip'
+import { QuoteAsOf, QuoteValue } from '../../QuoteTime'
 import styles from '../RadarTickerCard.module.css'
 
 const formatPercentShort = (value: number) =>
@@ -81,6 +82,8 @@ export function RadarTradeLine({
     : '-'
 
   const currentPriceNum = metric?.currentPrice?.toNumber() ?? null
+  const quoteAsOf = metric?.quoteAsOf ?? null
+  const now = new Date()
 
   return (
     <div className={styles.tradeRow}>
@@ -108,7 +111,9 @@ export function RadarTradeLine({
               : ''
           }
         >
-          {showPosition && positionNum !== null ? formatPercentShort(positionNum) : '-'}
+          <QuoteValue asOf={quoteAsOf} now={now}>
+            {showPosition && positionNum !== null ? formatPercentShort(positionNum) : '-'}
+          </QuoteValue>
         </span>
       </span>
       <span className={styles.tradeCell}>
@@ -120,15 +125,23 @@ export function RadarTradeLine({
               : ''
           }
         >
-          {showPeDist && peDistNum !== null ? formatPercentShort(peDistNum) : '-'}
+          <QuoteValue asOf={quoteAsOf} now={now}>
+            {showPeDist && peDistNum !== null ? formatPercentShort(peDistNum) : '-'}
+          </QuoteValue>
         </span>
       </span>
       <span className={styles.tradeCell}>
         <span className={styles.tradeCellLabel}>PnL</span>
         <span className={showPnl && pnlNum !== null ? (pnlNum > 0 ? 'positive' : 'negative') : ''}>
-          {pnlText}
+          <QuoteValue asOf={quoteAsOf} now={now}>{pnlText}</QuoteValue>
         </span>
       </span>
+      {quoteAsOf && (
+        <span className={styles.tradeCell}>
+          <span className={styles.tradeCellLabel}>Quote</span>
+          <QuoteAsOf asOf={quoteAsOf} now={now} />
+        </span>
+      )}
       <EtaCell label="ETA→PE" kind="pe" cell={eta.pe} />
       <EtaCell label="ETA→TP" kind="tp" cell={eta.tp} />
       <EtaCell label="ETA→SL" kind="sl" cell={eta.sl} />

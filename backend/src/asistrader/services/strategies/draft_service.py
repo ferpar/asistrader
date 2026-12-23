@@ -195,12 +195,14 @@ def _apply_live_price(payload: dict, quotes: Quotes) -> dict:
     ref = payload.get("reference_price")
     if not presets or not ref or ref <= 0:
         payload["reference_price_live"] = False
+        payload["reference_price_as_of"] = None
         return payload
 
     quote = quotes.get_quote(payload["ticker"])
     live = quote.price if quote is not None else None
-    if not live or live <= 0:
+    if quote is None or not live or live <= 0:
         payload["reference_price_live"] = False
+        payload["reference_price_as_of"] = None
         return payload
 
     scale = live / ref
@@ -214,6 +216,7 @@ def _apply_live_price(payload: dict, quotes: Quotes) -> dict:
     payload["presets"] = rescaled
     payload["reference_price"] = live
     payload["reference_price_live"] = True
+    payload["reference_price_as_of"] = quote.as_of
     return payload
 
 

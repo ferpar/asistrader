@@ -4,7 +4,7 @@ failing (unreachable, slow, rejected, broken answers) maps onto each port's
 error semantics. No network: Tickbase is stubbed (`tickbase_stub`)."""
 
 import logging
-from datetime import date
+from datetime import UTC, date, datetime
 
 import httpx
 import pytest
@@ -208,9 +208,68 @@ def test_a_large_batch_of_quotes_is_split_into_requests_the_service_accepts(
 
 
 def test_a_quote_without_a_currency_keeps_it_unknown(tickbase: TickbaseStub) -> None:
-    tickbase.given_quote("AAA", 10.0, None)
+    taken = datetime(2026, 12, 14, 9, 50, 3, tzinfo=UTC)
+    tickbase.given_quote("AAA", 10.0, None, as_of=taken)
 
-    assert ServiceQuotes(tickbase.client()).get_quote("AAA") == Quote("AAA", 10.0, None)
+    assert ServiceQuotes(tickbase.client()).get_quote("AAA") == Quote("AAA", 10.0, None, taken)
+
+
+def test_a_quote_is_as_of_the_time_tickbase_took_it() -> None:
+    client = _answering(
+        httpx.Response(
+            200,
+            json={
+                "quotes": {
+                    "AAA": {"price": 1.0, "currency": "USD", "as_of": "2026-12-14T09:50:03Z"},
+                    "BBB": {"price": 2.0, "currency": "EUR", "as_of": "2026-12-14T10:50:03+01:00"},
+                    "CCC": {"price": 3.0, "currency": "USD", "as_of": "2026-12-14T09:50:03"},
+                },
+                "errors": {},
+            },
+        )
+    )
+
+    batch = ServiceQuotes(client).get_quotes(["AAA", "BBB", "CCC"])
+
+    taken = datetime(2026, 12, 14, 9, 50, 3, tzinfo=UTC)
+    assert {s: q.as_of for s, q in batch.quotes.items()} == {"AAA": taken, "BBB": taken, "CCC": taken}
+    assert all(q.as_of.tzinfo == UTC for q in batch.quotes.values())
+
+
+def test_a_quote_without_a_readable_time_is_priced_at_an_unknown_time(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    client = _answering(
+        httpx.Response(
+            200,
+            json={
+                "quotes": {
+                    "AAA": {"price": 1.0, "currency": "USD"},
+                    "BBB": {"price": 2.0, "currency": "USD", "as_of": "yesterday"},
+                },
+                "errors": {},
+            },
+        )
+    )
+
+    with caplog.at_level(logging.WARNING):
+        batch = ServiceQuotes(client).get_quotes(["AAA", "BBB"])
+
+    # Never "now": a price whose time is unknown must not pass for a fresh one.
+    assert batch.quotes == {
+        "AAA": Quote("AAA", 1.0, "USD", None),
+        "BBB": Quote("BBB", 2.0, "USD", None),
+    }
+    assert "AAA" in caplog.text and "BBB" in caplog.text
+
+
+def test_a_symbol_whose_first_quote_is_pending_is_unpriced(tickbase: TickbaseStub) -> None:
+    tickbase.pending_quote("NEW")
+
+    batch = ServiceQuotes(tickbase.client()).get_quotes(["SAN.MC", "NEW"])
+
+    assert set(batch.quotes) == {"SAN.MC"}
+    assert batch.unpriced == ("NEW",)
 
 
 # ── failures ──
@@ -315,7 +374,7 @@ def test_a_malformed_quote_leaves_its_symbol_unpriced() -> None:
 
     batch = ServiceQuotes(client).get_quotes(["AAA", "BBB"])
 
-    assert batch.quotes == {"BBB": Quote("BBB", 2.0, "USD")}
+    assert batch.quotes == {"BBB": Quote("BBB", 2.0, "USD", None)}
     assert batch.unpriced == ("AAA",)
 
 

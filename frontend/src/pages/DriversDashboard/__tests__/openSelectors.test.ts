@@ -56,6 +56,14 @@ describe('buildOpenRows', () => {
     const [row] = buildOpenRows([open({ id: 10 })], {}, [], NOW)
     expect(row.positionToTarget).toBeNull()
     expect(row.segment).toBe('flat')
+    expect(row.quoteAsOf).toBeNull()
+  })
+
+  it('carries the time of the Quote its live figures are measured at', () => {
+    const taken = new Date('2026-05-29T14:50:00Z')
+    const metrics: Record<number, LiveMetrics> = { 10: buildLiveMetrics({ quoteAsOf: taken }) }
+    const [row] = buildOpenRows([open({ id: 10 })], metrics, [], NOW)
+    expect(row.quoteAsOf).toEqual(taken)
   })
 
   it('computes holding days from dateActual', () => {

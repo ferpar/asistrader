@@ -47,6 +47,20 @@ describe('computeMetrics', () => {
     expect(result[2].distanceToSL).toBeNull()
   })
 
+  it('carries the time of the Quote the metrics are measured at', () => {
+    const taken = new Date('2026-12-14T09:50:03Z')
+    const trades = [buildTrade({ id: 1, ticker: 'AAPL' }), buildTrade({ id: 2, ticker: 'MSFT' })]
+    const prices = {
+      AAPL: buildPriceData({ price: Decimal.from(110), asOf: taken }),
+      MSFT: buildPriceData({ price: null, valid: false }),
+    }
+
+    const result = computeMetrics(trades, prices)
+
+    expect(result[1].quoteAsOf).toEqual(taken)
+    expect(result[2].quoteAsOf).toBeNull()
+  })
+
   it('handles empty trade list', () => {
     const result = computeMetrics([], { AAPL: buildPriceData({ price: Decimal.from(150) }) })
     expect(result).toEqual({})

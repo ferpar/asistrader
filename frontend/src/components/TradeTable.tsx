@@ -11,6 +11,8 @@ import { ShowMore } from './table/ShowMore'
 import { DockToggle } from './table/DockToggle'
 import { formatPlanAge, formatOpenAge, formatPlanToOpen, formatOpenToClose } from '../utils/trade'
 import { getPositionNum } from '../utils/tradeLive'
+import { oldestQuoteTime } from '../domain/shared/quoteTime'
+import { QuoteAsOf, QuoteValue } from './QuoteTime'
 import { formatPrice } from '../utils/priceFormat'
 import styles from './TradeTable.module.css'
 
@@ -68,6 +70,8 @@ export const TradeTable = observer(function TradeTable({ trades, loading, error 
   }, [trades, metricsStore])
 
   const liveMetrics = metricsStore.metrics$.get()
+  // One clock for the whole render, so every cell agrees on what's stale.
+  const now = new Date()
 
   if (loading) {
     return <div data-testid="loading">Loading trades...</div>
@@ -157,6 +161,9 @@ export const TradeTable = observer(function TradeTable({ trades, loading, error 
     }
   }
 
+  // The columns measured at Quotes are at least as fresh as the oldest one.
+  const quotesAsOf = oldestQuoteTime(trades.map((t) => liveMetrics[t.id]?.quoteAsOf))
+
   return (
     <>
     <DockToggle docked={docked} onChange={setDocked} />
@@ -178,7 +185,10 @@ export const TradeTable = observer(function TradeTable({ trades, loading, error 
           <SortableTh label="Profit" sortKey="profit" sort={sort} />
           <SortableTh label="Profit %" sortKey="profitPct" sort={sort} />
           <SortableTh label="Ratio" sortKey="ratio" sort={sort} />
-          <th className={styles.separator}>Current</th>
+          <th className={styles.separator}>
+            Current
+            {quotesAsOf && <><br /><QuoteAsOf asOf={quotesAsOf} now={now} /></>}
+          </th>
           <th>Unr. PnL</th>
           <th>Position</th>
           <th>PE Dist</th>
@@ -200,6 +210,7 @@ export const TradeTable = observer(function TradeTable({ trades, loading, error 
           const positionNum = getPositionNum(liveMetrics[trade.id])
           const peDistNum = liveMetrics[trade.id]?.distanceToPE?.toNumber() ?? null
           const pnlNum = liveMetrics[trade.id]?.unrealizedPnL?.toNumber() ?? null
+          const quoteAsOf = liveMetrics[trade.id]?.quoteAsOf ?? null
 
           return (
           <React.Fragment key={trade.id}>
@@ -230,23 +241,27 @@ export const TradeTable = observer(function TradeTable({ trades, loading, error 
               {formatPercent(trade.profitPct.toNumber())}
             </td>
             <td>{formatRatio(trade.ratio.toNumber())}</td>
-            <td className={styles.separator}>{formatLiveMetric(trade, liveMetrics[trade.id], 'price')}</td>
+            <td className={styles.separator}>
+              <QuoteValue asOf={quoteAsOf} now={now}>{formatLiveMetric(trade, liveMetrics[trade.id], 'price')}</QuoteValue>
+            </td>
             <td className={
               pnlNum !== null
                 ? (pnlNum > 0 ? 'positive' : 'negative')
                 : ''
             }>
-              {formatLiveMetric(trade, liveMetrics[trade.id], 'pnl')}
+              <QuoteValue asOf={quoteAsOf} now={now}>{formatLiveMetric(trade, liveMetrics[trade.id], 'pnl')}</QuoteValue>
             </td>
             <td className={
               positionNum !== null
                 ? (positionNum >= 0 ? styles.distanceNear : styles.distanceDanger)
                 : ''
             }>
-              {trade.status !== 'open' ? '-' : (positionNum !== null ? formatPercent(positionNum) : '-')}
+              <QuoteValue asOf={quoteAsOf} now={now}>
+                {trade.status !== 'open' ? '-' : (positionNum !== null ? formatPercent(positionNum) : '-')}
+              </QuoteValue>
             </td>
             <td className={getPEDistanceClass(peDistNum)}>
-              {formatLiveMetric(trade, liveMetrics[trade.id], 'peDist')}
+              <QuoteValue asOf={quoteAsOf} now={now}>{formatLiveMetric(trade, liveMetrics[trade.id], 'peDist')}</QuoteValue>
             </td>
             <td className={styles.separator}>{formatDate(trade.datePlanned)}</td>
             <td>{formatDate(trade.dateActual)}</td>

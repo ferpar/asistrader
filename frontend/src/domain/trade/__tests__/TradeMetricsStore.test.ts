@@ -209,7 +209,7 @@ describe('TradeMetricsStore — unrealized aggregation', () => {
     // computes metrics from prices; we shortcut by directly setting prices to
     // induce a pnl computation in computeMetrics.
     b.liveMetricsStore.prices$.set({
-      [open.ticker]: { price: D(110), currency: 'EUR', valid: true },
+      [open.ticker]: { price: D(110), currency: 'EUR', valid: true, asOf: null },
     })
     await flushMicrotasks()
 

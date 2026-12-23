@@ -8,6 +8,8 @@ import {
 } from '../../container/ContainerContext'
 import { Decimal } from '../../domain/shared/Decimal'
 import { CollapsibleSection } from '../../components/CollapsibleSection'
+import { QuoteAsOf } from '../../components/QuoteTime'
+import { oldestQuoteTime } from '../../domain/shared/quoteTime'
 import { OpenScatterChart } from './OpenScatterChart'
 import { OpenSummaryCard } from './OpenSummaryCard'
 import { OpenTable } from './OpenTable'
@@ -136,6 +138,7 @@ export const OpenSection = observer(function OpenSection({ ccy }: { ccy: string 
       count={rows.length}
       headerExtra={
         <>
+          <QuoteAsOf asOf={oldestQuoteTime(rows.map((r) => r.quoteAsOf))} />
           <Toggle options={SIGN_OPTIONS} value={signFilter} onChange={setSignFilter} />
           <input
             type="search"
