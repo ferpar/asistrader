@@ -51,7 +51,7 @@ _Avoid_: Tranche, batch
 A Lot, or the part of one, consumed by a Sell, with its proceeds and Realized Gain.
 
 **Split**:
-A split event of an instrument (e.g. 2-for-1), as reported by the market data. Not a Transaction: it is applied automatically, multiplying the units of every Lot bought before it without changing their cost.
+A split event of an instrument (e.g. 2-for-1), as reported by the market data. Not a Transaction: it is applied automatically, multiplying the units of every Lot bought before it without changing their cost. A Trade whose life crosses it is adjusted once, as a broker does: its units multiplied, its entry price and pending Exit Level prices divided, a fractional unit paid out in cash. The market data reports a spin-off the same way, as a Split whose ratio is not a whole-number one (e.g. 1.057), and it is applied as any other.
 
 **Unrealized Gain**:
 Portfolio Value minus Invested, in absolute terms or relative to Invested.
@@ -159,3 +159,6 @@ _Avoid_: Manual score, TradingView rating
 **Open Health**:
 Whether an open Trade's price is heading toward its take-profit or its stop-loss.
 _Avoid_: Health (alone)
+
+**Split Adjustment**:
+The one-time rewrite of a Trade for a Split its life crosses: what it was before and after, and the cash paid for a fractional unit. Shown on the Trade until dismissed, since the broker's orders may need checking.
