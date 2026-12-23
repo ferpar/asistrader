@@ -8,6 +8,8 @@ const stores = vi.hoisted(() => ({
   auth: null as unknown as Record<string, unknown>,
   router: null as unknown,
   signIn: (() => {}) as () => void,
+  signOut: (() => {}) as () => void,
+  liveMetrics: { startRereading: vi.fn(), stopRereading: vi.fn() },
 }))
 
 vi.mock('../container/ContainerContext', async (importOriginal) => ({
@@ -18,6 +20,7 @@ vi.mock('../container/ContainerContext', async (importOriginal) => ({
   useRadarStore: () => ({ scopeToUser: vi.fn() }),
   useConvictionStore: () => ({ scopeToUser: vi.fn() }),
   useVigorThresholdStore: () => ({ scopeToUser: vi.fn() }),
+  useLiveMetricsStore: () => stores.liveMetrics,
 }))
 
 // The authenticated tree is stubbed down to the shell: these tests are about
@@ -34,6 +37,9 @@ function setUp(path: string, auth: { bootstrapping?: boolean; bootstrapError?: s
   window.history.replaceState({}, '', path)
   const user$ = observable<{ id: number } | null>(null)
   stores.signIn = () => user$.set({ id: 1 })
+  stores.signOut = () => user$.set(null)
+  stores.liveMetrics.startRereading.mockClear()
+  stores.liveMetrics.stopRereading.mockClear()
   stores.auth = {
     bootstrapping$: observable(auth.bootstrapping ?? false),
     bootstrapError$: observable(auth.bootstrapError ?? null),
@@ -100,5 +106,32 @@ describe('App auth redirects', () => {
 
     await waitFor(() => expect(window.location.pathname).toBe('/trades'))
     expect(screen.getByText('Trades page')).toBeInTheDocument()
+  })
+})
+
+describe('App Quote re-reads', () => {
+  it('re-reads Quotes only while signed in', async () => {
+    setUp('/login')
+    render(<App />)
+    expect(stores.liveMetrics.startRereading).not.toHaveBeenCalled()
+
+    act(() => stores.signIn())
+    await waitFor(() => expect(stores.liveMetrics.startRereading).toHaveBeenCalledTimes(1))
+    expect(stores.liveMetrics.stopRereading).not.toHaveBeenCalled()
+
+    act(() => stores.signOut())
+    await waitFor(() => expect(stores.liveMetrics.stopRereading).toHaveBeenCalledTimes(1))
+    expect(stores.liveMetrics.startRereading).toHaveBeenCalledTimes(1)
+  })
+
+  it('stops re-reading when the app unmounts', async () => {
+    setUp('/trades')
+    stores.signIn()
+    const { unmount } = render(<App />)
+    await waitFor(() => expect(stores.liveMetrics.startRereading).toHaveBeenCalledTimes(1))
+
+    unmount()
+
+    expect(stores.liveMetrics.stopRereading).toHaveBeenCalledTimes(1)
   })
 })

@@ -10,6 +10,7 @@ import {
   useConvictionStore,
   useVigorThresholdStore,
   useFundStore,
+  useLiveMetricsStore,
   useRouterStore,
   useRadarStore,
 } from './container/ContainerContext'
@@ -53,6 +54,7 @@ const App = observer(function App() {
   const radarStore = useRadarStore()
   const convictionStore = useConvictionStore()
   const vigorThresholdStore = useVigorThresholdStore()
+  const liveMetricsStore = useLiveMetricsStore()
 
   const bootstrapping = authStore.bootstrapping$.get()
   const bootstrapError = authStore.bootstrapError$.get()
@@ -86,6 +88,15 @@ const App = observer(function App() {
       fundStore.loadSettings().then(() => fundStore.loadEvents())
     }
   }, [isAuthenticated, fundStore])
+
+  // While signed in, re-read the Quotes of active Trades every 15 minutes the
+  // tab is visible (ADR 0010). One schedule for the app, whichever pages show
+  // them; signing out stops it.
+  useEffect(() => {
+    if (!isAuthenticated) return
+    liveMetricsStore.startRereading()
+    return () => liveMetricsStore.stopRereading()
+  }, [isAuthenticated, liveMetricsStore])
 
   // Keep the URL in step with the auth state. Rendering below never depends on
   // this having run — it only corrects the address bar.
