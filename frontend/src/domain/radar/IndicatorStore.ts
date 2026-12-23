@@ -1,7 +1,5 @@
 import { observable } from '@legendapp/state'
 import type { IRadarRepository } from './IRadarRepository'
-import type { IPriceProvider } from '../trade/ITradeRepository'
-import { fetchPricesInChunks } from '../trade/fetchPricesInChunks'
 import type { TickerIndicators } from './types'
 import { buildTickerIndicators } from './indicatorBuild'
 import { startDate, SYNC_THROTTLE_MS } from '../shared/marketDataWindow'
@@ -26,24 +24,23 @@ export function universeKey(symbols: string[]): string {
  * so neither page's lifecycle scopes the other's data. The universe is pushed in
  * via `load()` from a common ancestor (see IndicatorBootstrap), keeping this
  * store free of any dependency on the Radar/Trade stores.
+ *
+ * It reads stored daily bars only: each card's price is the Last Close
+ * (`currentPrice`, the close of the latest finished session). It never asks
+ * for Quotes, so loading the universe costs no call to the prices endpoint
+ * (ADR 0010).
  */
 export class IndicatorStore {
   readonly indicators$ = observable<TickerIndicators[]>([])
-  // Live quotes (symbol → price), overlaid on each card's headline price so it
-  // matches the trade dialog. The indicators themselves stay on daily closes.
-  readonly livePrices$ = observable<Record<string, number>>({})
   readonly loading$ = observable(false)
   readonly error$ = observable<string | null>(null)
   private lastSyncTime = 0
   private lastSymbols: string[] = []
   // The load running now, if any: a second, unforced load of the same symbols
-  // joins it instead of syncing, fetching and quoting them all again.
+  // joins it instead of syncing and fetching them all again.
   private inFlight: { key: string; promise: Promise<void> } | null = null
 
-  constructor(
-    private readonly repo: IRadarRepository,
-    private readonly priceProvider: IPriceProvider,
-  ) {}
+  constructor(private readonly repo: IRadarRepository) {}
 
   /** Load indicators for `symbols` (throttled market-data sync), into
    * `indicators$`. While a load of the same symbols is running, an unforced
@@ -78,35 +75,11 @@ export class IndicatorStore {
       this.indicators$.set(
         symbols.map((s) => buildTickerIndicators(s, result.data[s] ?? [], result.errors[s] ?? null)),
       )
-      // Fire-and-forget: the grid renders on closes immediately and the live
-      // overlay fills in when the (cached) batch quote returns.
-      void this.refreshLivePrices(symbols)
     } catch (err) {
       this.error$.set(err instanceof Error ? err.message : 'Failed to load indicators')
     } finally {
       this.loading$.set(false)
     }
-  }
-
-  /** Fetch live quotes for `symbols` in chunks and overlay each chunk onto
-   * the cards as it arrives. Non-fatal: a card whose chunk fails keeps its
-   * last overlay, or shows the daily close. */
-  async refreshLivePrices(symbols: string[]): Promise<void> {
-    if (symbols.length === 0) {
-      this.livePrices$.set({})
-      return
-    }
-    const wanted = new Set(symbols.map((s) => s.toUpperCase()))
-    this.livePrices$.set(
-      Object.fromEntries(Object.entries(this.livePrices$.peek()).filter(([s]) => wanted.has(s))),
-    )
-    await fetchPricesInChunks(this.priceProvider, symbols, (prices) => {
-      const map: Record<string, number> = {}
-      for (const [sym, data] of Object.entries(prices)) {
-        if (data.valid && data.price != null) map[sym.toUpperCase()] = data.price.toNumber()
-      }
-      this.livePrices$.set({ ...this.livePrices$.peek(), ...map })
-    })
   }
 
   /** Re-run the most recent load (e.g. a manual refresh), forcing a data sync. */

@@ -6,6 +6,7 @@ import { formatPrice } from '../../utils/priceFormat'
 import { RadarTradeLine } from './tradeLine/RadarTradeLine'
 import { RsiSparkline } from './RsiSparkline'
 import { SmaStructureSection } from './SmaStructureSection'
+import { LastClose } from './LastClose'
 import { LinearRegressionSection } from './LinearRegressionSection'
 import { MomentumSection } from './MomentumSection'
 import { divergenceRange, divergenceTitle, getRsiTone } from './rsiHelpers'
@@ -13,8 +14,6 @@ import styles from './RadarTickerCard.module.css'
 
 interface RadarTickerCardProps {
   indicators: TickerIndicators
-  /** Live quote overlaid on the headline price; falls back to the last close. */
-  livePrice?: number | null
   ticker?: Ticker | null
   trades: TradeWithMetrics[]
   liveMetrics: Record<number, LiveMetrics>
@@ -39,7 +38,6 @@ function countByStatus(trades: TradeWithMetrics[]) {
 
 export const RadarTickerCard = observer(function RadarTickerCard({
   indicators,
-  livePrice,
   ticker,
   trades,
   liveMetrics,
@@ -48,9 +46,8 @@ export const RadarTickerCard = observer(function RadarTickerCard({
   onNewTrade,
 }: RadarTickerCardProps) {
   const { symbol, currentPrice, sma, priceChanges, linearRegression, rsi, momentum, datedCloses, error } = indicators
-  // Prefer the live quote for "current price" displays (headline + SMA position),
-  // matching the trade dialog; indicators below stay computed from daily closes.
-  const displayPrice = livePrice ?? currentPrice
+  // The headline price and the SMA position are measured at the Last Close,
+  // like every indicator below (ADR 0010).
   const fmt = (value: number) => formatPrice(value, ticker?.currency, ticker?.priceHint)
   const tickerName = ticker?.name ?? null
   const counts = countByStatus(trades)
@@ -61,8 +58,8 @@ export const RadarTickerCard = observer(function RadarTickerCard({
       <div className={styles.symbolGroup}>
         <span className={styles.symbol}>{symbol}</span>
         {tickerName && <span className={styles.tickerName}>{tickerName}</span>}
-        {!error && displayPrice !== null && (
-          <span className={styles.price}>{fmt(displayPrice)}</span>
+        {!error && currentPrice !== null && (
+          <LastClose close={currentPrice} datedCloses={datedCloses} fmt={fmt} />
         )}
       </div>
       <div className={styles.headerRight}>
@@ -123,7 +120,7 @@ export const RadarTickerCard = observer(function RadarTickerCard({
       {header}
 
       <div className={styles.sections}>
-        <SmaStructureSection sma={sma} price={displayPrice} fmt={fmt} />
+        <SmaStructureSection sma={sma} price={currentPrice} fmt={fmt} />
 
         <div className={styles.section}>
           <div className={styles.sectionLabel}>Avg Daily Change</div>

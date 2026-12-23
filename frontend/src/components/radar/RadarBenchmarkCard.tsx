@@ -2,6 +2,7 @@ import { observer } from '@legendapp/state/react'
 import type { BenchmarkIndicators, Benchmark } from '../../domain/benchmark/types'
 import { RsiSparkline } from './RsiSparkline'
 import { SmaStructureSection } from './SmaStructureSection'
+import { LastClose } from './LastClose'
 import { LinearRegressionSection } from './LinearRegressionSection'
 import { divergenceRange, divergenceTitle, getRsiTone } from './rsiHelpers'
 import styles from './RadarTickerCard.module.css'
@@ -26,7 +27,7 @@ export const RadarBenchmarkCard = observer(function RadarBenchmarkCard({
   benchmark,
   onRemove,
 }: RadarBenchmarkCardProps) {
-  const { symbol, currentPrice, sma, priceChanges, linearRegression, rsi, error } =
+  const { symbol, currentPrice, sma, priceChanges, linearRegression, rsi, datedCloses, error } =
     indicators
   const benchmarkName = benchmark?.name ?? null
 
@@ -36,7 +37,7 @@ export const RadarBenchmarkCard = observer(function RadarBenchmarkCard({
         <span className={styles.symbol}>{symbol}</span>
         {benchmarkName && <span className={styles.tickerName}>{benchmarkName}</span>}
         {!error && currentPrice !== null && (
-          <span className={styles.price}>{fmt(currentPrice)}</span>
+          <LastClose close={currentPrice} datedCloses={datedCloses} fmt={fmt} />
         )}
       </div>
       <div className={styles.headerRight}>

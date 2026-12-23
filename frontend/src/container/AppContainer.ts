@@ -64,7 +64,7 @@ export function createAppContainer(): AppContainer {
   const benchmarkOverlayStore = new BenchmarkOverlayStore(benchmarkRepo)
   const radarRepo = new HttpRadarRepository(baseUrl, getAccessToken)
   const radarPresetRepo = new HttpRadarPresetRepository(baseUrl, getAccessToken)
-  const indicatorStore = new IndicatorStore(radarRepo, priceProvider)
+  const indicatorStore = new IndicatorStore(radarRepo)
   const radarStore = new RadarStore(benchmarkRepo, radarPresetRepo)
   const irrRepo = new HttpIrrRepository(baseUrl, getAccessToken)
   const irrStore = new IrrStore(irrRepo)
