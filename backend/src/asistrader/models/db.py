@@ -519,7 +519,10 @@ class TradeSplitAdjustment(Base):
     open Trade left without a whole unit, paid out) or `canceled` (a plan or
     ordered Trade left without a whole unit). `before`/`after` snapshot the
     Trade (units, remaining units, entry price, amount, Exit Levels).
-    `cash_units` were paid out at `cash_price` (new basis) on `cash_date`.
+    `cash_units` were paid out at `cash_price` (new basis) on `cash_date`,
+    posted as `cash_event` (a Benefit or Loss that reopening the Trade keeps);
+    `cash_units` without a `cash_price` are owed until a close on or after
+    the Split is stored.
     """
 
     __tablename__ = "trade_split_adjustments"
@@ -535,6 +538,7 @@ class TradeSplitAdjustment(Base):
     cash_units = Column(Float, nullable=True)
     cash_price = Column(Float, nullable=True)
     cash_date = Column(Date, nullable=True)
+    cash_event_id = Column(Integer, ForeignKey("fund_events.id", ondelete="SET NULL"), nullable=True)
     applied_at = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
 
     __table_args__ = (

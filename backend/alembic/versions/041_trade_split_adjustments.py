@@ -41,6 +41,12 @@ def upgrade() -> None:
         sa.Column("cash_units", sa.Float(), nullable=True),
         sa.Column("cash_price", sa.Float(), nullable=True),
         sa.Column("cash_date", sa.Date(), nullable=True),
+        sa.Column(
+            "cash_event_id",
+            sa.Integer(),
+            sa.ForeignKey("fund_events.id", ondelete="SET NULL"),
+            nullable=True,
+        ),
         sa.Column("applied_at", sa.DateTime(timezone=True), nullable=True),
         sa.UniqueConstraint("trade_id", "split_date", name="uq_trade_split_adjustments_trade_split"),
     )

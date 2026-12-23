@@ -13,6 +13,7 @@ import pytest
 from sqlalchemy.orm import Session
 
 from asistrader import tasks
+from asistrader.api.trades import dismiss_alert
 from asistrader.models.db import (
     AlertDismissal,
     AlertKind,
@@ -30,8 +31,12 @@ from asistrader.models.db import (
     TradeStatus,
     User,
 )
+from asistrader.models.schemas import AlertDismissRequest
+from asistrader.services import sltp_detection_service
 from asistrader.services import split_adjustment_service as service
+from asistrader.services.fund_service import handle_trade_close
 from asistrader.services.sltp_detection_service import process_all_trades
+from asistrader.services.trade_service import reopen_trade
 
 START = date(2026, 1, 5)
 SPLIT = date(2026, 1, 20)
@@ -45,14 +50,17 @@ def user(db_session: Session) -> User:
     return user
 
 
-def _ticker(db: Session, symbol: str, old_price: float, ratio: float, *, after: float | None = None) -> None:
+def _ticker(
+    db: Session, symbol: str, old_price: float, ratio: float, *, after: float | None = None,
+    until: date = SPLIT + timedelta(days=10),
+) -> None:
     """A ticker trading flat at `old_price` (old basis) until the Split and
     at `after` (new basis, default `old_price / ratio`) from it on, stored
-    split-adjusted as Yahoo restates it, with its Split."""
+    split-adjusted as Yahoo restates it, with its Split. Bars stop at `until`."""
     db.add(Ticker(symbol=symbol, name=symbol, currency="USD", price_hint=2))
     after = old_price / ratio if after is None else after
     day = START - timedelta(days=7)
-    while day <= SPLIT + timedelta(days=10):
+    while day <= until:
         if day.weekday() < 5:
             close = old_price / ratio if day < SPLIT else after
             db.add(
@@ -76,11 +84,12 @@ def _trade(
     sl: float,
     tp: float,
     reserve: bool = True,
+    paper: bool = False,
 ) -> Trade:
     trade = Trade(
         ticker=symbol, status=status, entry_price=entry, units=units, amount=entry * units,
         date_planned=START, date_actual=START if status == TradeStatus.OPEN else None,
-        user_id=1, auto_detect=False,
+        user_id=1, auto_detect=paper,
     )
     db.add(trade)
     db.commit()
@@ -114,9 +123,10 @@ def _events(db: Session, trade: Trade, kind: FundEventType, voided: bool = False
 
 
 def test_detection_reports_no_sl_hit_caused_by_a_split(db_session: Session, user: User) -> None:
-    # Long at 100, SL 90, TP 120; a 2-for-1 split halves every stored bar to 50.
+    # A paper Trade long at 100, SL 90, TP 120; a 2-for-1 split halves every
+    # stored bar to 50.
     _ticker(db_session, "ACME", 100.0, 2.0)
-    trade = _trade(db_session, "ACME", entry=100.0, units=10, sl=90.0, tp=120.0)
+    trade = _trade(db_session, "ACME", entry=100.0, units=10, sl=90.0, tp=120.0, paper=True)
 
     result = process_all_trades(db_session, user_id=1)
 
@@ -129,14 +139,20 @@ def test_detection_reports_no_sl_hit_caused_by_a_split(db_session: Session, user
 def test_without_the_adjustment_the_split_looks_like_an_sl_hit(
     db_session: Session, user: User, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """The bug the adjustment fixes, kept as its witness."""
+    """The bug the adjustment fixes, kept as its witness. A paper Trade like
+    641 (SNDK, 8-for-1) has only raised a false alert so far, not been
+    closed at the new-basis bar: detection writes no Trade while automatic
+    open and close are off (`AUTO_TRADE_ENABLED`)."""
     _ticker(db_session, "ACME", 100.0, 2.0)
-    _trade(db_session, "ACME", entry=100.0, units=10, sl=90.0, tp=120.0)
+    trade = _trade(db_session, "ACME", entry=100.0, units=10, sl=90.0, tp=120.0, paper=True)
     monkeypatch.setattr(service, "apply_split_adjustments", lambda db, trades: [])
 
     result = process_all_trades(db_session, user_id=1)
 
     assert [a.hit_type.value for a in result["sltp_alerts"]] == ["sl"]
+    assert not sltp_detection_service.AUTO_TRADE_ENABLED
+    db_session.refresh(trade)
+    assert (trade.status, trade.units, trade.entry_price) == (TradeStatus.OPEN, 10, 100.0)
 
 
 # ── the adjustment ──
@@ -176,6 +192,59 @@ def test_an_open_trades_fractional_unit_is_paid_out_in_cash(db_session: Session,
     [gain] = _events(db_session, trade, FundEventType.BENEFIT)
     assert gain.amount == pytest.approx(0.342 * (400.0 - 416.89 / 1.057))
     assert gain.event_date == SPLIT
+    assert adjustment.cash_event_id == gain.id
+    [reserve] = _events(db_session, trade, FundEventType.RESERVE)
+    assert reserve.amount == pytest.approx(6 * 416.89 / 1.057)
+
+
+def test_a_short_trades_fractional_unit_is_paid_out_the_other_way(db_session: Session, user: User) -> None:
+    # Short at 416.89 (SL above): the price falling to 400 is a gain.
+    _ticker(db_session, "SPGI", 416.89, 1.057, after=380.0)
+    trade = _trade(db_session, "SPGI", entry=416.89, units=6, sl=444.44, tp=380.0)
+
+    service.apply_split_adjustments(db_session, [trade])
+
+    [gain] = _events(db_session, trade, FundEventType.BENEFIT)
+    assert gain.amount == pytest.approx(0.342 * (416.89 / 1.057 - 380.0))
+
+
+def test_the_cash_is_owed_until_a_close_on_or_after_the_split(db_session: Session, user: User) -> None:
+    # The Split is reported before its day's bar is stored: the Trade is
+    # adjusted now, and the 0.342 units are paid once that close is stored.
+    _ticker(db_session, "SPGI", 416.89, 1.057, after=400.0, until=SPLIT - timedelta(days=1))
+    trade = _trade(db_session, "SPGI", entry=416.89, units=6, sl=400.03, tp=444.44)
+
+    [adjustment] = service.apply_split_adjustments(db_session, [trade])
+
+    assert trade.units == 6 and trade.entry_price == pytest.approx(416.89 / 1.057)
+    assert adjustment.cash_units == pytest.approx(0.342) and adjustment.cash_price is None
+    assert _events(db_session, trade, FundEventType.BENEFIT) == []
+
+    db_session.add(MarketData(
+        ticker="SPGI", date=SPLIT + timedelta(days=1), open=400.0, high=404.0,
+        low=396.0, close=400.0, adj_close=400.0, volume=0,
+    ))
+    db_session.commit()
+    assert service.apply_split_adjustments(db_session, [trade]) == []
+
+    assert (adjustment.cash_price, adjustment.cash_date) == (400.0, SPLIT + timedelta(days=1))
+    [gain] = _events(db_session, trade, FundEventType.BENEFIT)
+    assert gain.amount == pytest.approx(0.342 * (400.0 - 416.89 / 1.057))
+    assert service.apply_split_adjustments(db_session, [trade]) == []
+    assert len(_events(db_session, trade, FundEventType.BENEFIT)) == 1
+
+
+def test_reopening_a_trade_keeps_the_cash_a_split_paid(db_session: Session, user: User) -> None:
+    _ticker(db_session, "SPGI", 416.89, 1.057, after=400.0)
+    trade = _trade(db_session, "SPGI", entry=416.89, units=6, sl=400.03, tp=444.44)
+    [adjustment] = service.apply_split_adjustments(db_session, [trade])
+    trade.status, trade.exit_price, trade.exit_date = TradeStatus.CLOSE, 410.0, SPLIT + timedelta(days=3)
+    db_session.commit()
+    handle_trade_close(db_session, trade)
+
+    reopen_trade(db_session, trade.id)
+
+    assert [e.id for e in _events(db_session, trade, FundEventType.BENEFIT)] == [adjustment.cash_event_id]
 
 
 def test_an_open_trade_left_without_a_whole_unit_closes_paid_out(db_session: Session, user: User) -> None:
@@ -194,6 +263,20 @@ def test_an_open_trade_left_without_a_whole_unit_closes_paid_out(db_session: Ses
     [gain] = _events(db_session, trade, FundEventType.BENEFIT)
     assert gain.amount == pytest.approx((2.2 - 2.0) * 15)
     assert {lv.status for lv in trade.exit_levels} == {ExitLevelStatus.CANCELLED}
+
+
+def test_a_trade_a_split_closed_is_closed_again_when_reopened(db_session: Session, user: User) -> None:
+    _ticker(db_session, "TINY", 2.0, 0.04, after=55.0)
+    trade = _trade(db_session, "TINY", entry=2.0, units=15, sl=1.8, tp=2.4)
+    service.apply_split_adjustments(db_session, [trade])
+
+    reopen_trade(db_session, trade.id)
+    assert trade.status == TradeStatus.OPEN
+    assert db_session.query(TradeSplitAdjustment).count() == 0
+
+    [again] = service.apply_split_adjustments(db_session, [trade])
+    assert again.outcome == "closed" and trade.exit_type == ExitType.SPLIT
+    assert len(_events(db_session, trade, FundEventType.BENEFIT)) == 1
 
 
 def test_a_plan_left_without_a_whole_unit_is_canceled(db_session: Session, user: User) -> None:
@@ -222,6 +305,22 @@ def test_a_hit_level_of_a_layered_trade_is_restated_too(db_session: Session, use
     assert (tp1.price, tp1.units_closed) == (55.0, 8)
 
 
+def test_a_hit_level_keeps_its_pnl_when_its_units_dont_split_evenly(db_session: Session, user: User) -> None:
+    # TP1 closed 3 units at 110 (a 30 gain) before a 3-for-2 split: 4.5
+    # units round to 4, at the price that keeps the 30.
+    _ticker(db_session, "ACME", 100.0, 1.5)
+    trade = _trade(db_session, "ACME", entry=100.0, units=10, sl=90.0, tp=120.0)
+    tp1 = _level(trade, ExitLevelType.TP)
+    tp1.status, tp1.units_closed, tp1.hit_date, tp1.price = ExitLevelStatus.HIT, 3, date(2026, 1, 12), 110.0
+    trade.remaining_units = 7
+    db_session.commit()
+
+    service.apply_split_adjustments(db_session, [trade])
+
+    assert (trade.units, trade.remaining_units, tp1.units_closed) == (14, 10, 4)
+    assert tp1.units_closed * (tp1.price - trade.entry_price) == pytest.approx(30.0)
+
+
 def test_a_trade_already_in_the_new_basis_is_left_as_it_is(db_session: Session, user: User) -> None:
     # Typed in by hand after the split: entry 50 against a 100 session.
     _ticker(db_session, "ACME", 100.0, 2.0)
@@ -231,6 +330,44 @@ def test_a_trade_already_in_the_new_basis_is_left_as_it_is(db_session: Session, 
 
     assert adjustment.outcome == "already_new"
     assert (trade.units, trade.entry_price) == (20, 50.0)
+
+
+def test_a_limit_far_from_its_session_is_still_adjusted(db_session: Session, user: User) -> None:
+    # An ordered limit at 65 against a 99–101 session: nearer 50 than 100,
+    # but in neither range, so it was set in the old basis.
+    _ticker(db_session, "ACME", 100.0, 2.0)
+    trade = _trade(db_session, "ACME", status=TradeStatus.ORDERED, entry=65.0, units=10, sl=60.0, tp=80.0)
+
+    [adjustment] = service.apply_split_adjustments(db_session, [trade])
+
+    assert adjustment.outcome == "adjusted"
+    assert (trade.units, trade.entry_price) == (20, 32.5)
+
+
+def test_splits_in_a_row_are_applied_in_turn(db_session: Session, user: User) -> None:
+    # 2-for-1 then 3-for-1: 120 then 60 then 20 an old unit, stored as 20.
+    second = SPLIT + timedelta(days=5)
+    db_session.add(Ticker(symbol="TWO", name="TWO", currency="USD", price_hint=2))
+    day = START - timedelta(days=7)
+    while day <= second + timedelta(days=5):
+        if day.weekday() < 5:
+            db_session.add(MarketData(
+                ticker="TWO", date=day, open=20.0, high=20.2, low=19.8, close=20.0, adj_close=20.0, volume=0,
+            ))
+        day += timedelta(days=1)
+    db_session.add_all([
+        TickerSplit(ticker="TWO", date=SPLIT, ratio=2.0), TickerSplit(ticker="TWO", date=second, ratio=3.0)
+    ])
+    db_session.commit()
+    trade = _trade(db_session, "TWO", entry=120.0, units=10, sl=108.0, tp=144.0)
+
+    made = service.apply_split_adjustments(db_session, [trade])
+
+    assert [(a.split_date, a.outcome) for a in made] == [(SPLIT, "adjusted"), (second, "adjusted")]
+    assert (trade.units, trade.entry_price) == (60, pytest.approx(20.0))
+    assert (_level(trade, ExitLevelType.SL).price, _level(trade, ExitLevelType.TP).price) == (
+        pytest.approx(18.0), pytest.approx(24.0)
+    )
 
 
 def test_applying_again_changes_nothing(db_session: Session, user: User) -> None:
@@ -284,11 +421,11 @@ def test_detection_returns_a_dismissible_notice(db_session: Session, user: User)
     }
     assert not notice.dismissed
 
-    db_session.add(AlertDismissal(
-        user_id=1, trade_id=trade.id, ticker="ACME", hit_date=SPLIT,
-        alert_kind=AlertKind.SPLIT, level_key="split",
-    ))
-    db_session.commit()
+    dismiss_alert(
+        AlertDismissRequest(trade_id=trade.id, hit_date=SPLIT, alert_kind="split", level_key="split"),
+        current_user=user, db=db_session,
+    )
+    assert db_session.query(AlertDismissal).one().alert_kind == AlertKind.SPLIT
 
     again = process_all_trades(db_session, user_id=1)
     [notice] = again["split_alerts"]

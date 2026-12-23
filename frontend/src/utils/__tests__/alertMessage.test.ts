@@ -202,6 +202,14 @@ describe('split notices (ADR 0009)', () => {
     expect(message).toContain('0.342 units paid out in cash at $400.00.')
   })
 
+  it('says when the cash for a fraction is still owed', () => {
+    const message = buildAlertMessage(split({
+      ticker: 'SPGI', ratio: 1.057, spinOff: true, unitsBefore: 6, unitsAfter: 6, levels: [],
+      cashUnits: 0.342, cashPrice: null,
+    }))
+    expect(message).toContain('0.342 units to be paid out in cash at the first close on or after it.')
+  })
+
   it('tells a Trade left as it was, closed or canceled', () => {
     expect(buildAlertMessage(split({ outcome: 'already_new' }))).toBe(
       'SNDK split 8-for-1 on 2026-11-20: this Trade was already in the new basis, nothing changed.',

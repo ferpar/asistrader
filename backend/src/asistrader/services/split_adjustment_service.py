@@ -6,18 +6,21 @@ would otherwise compare old-basis prices with new-basis bars. For a Split of
 ratio `r` (new units per old unit) after the Trade's start (`date_actual`,
 else `date_planned`), a plan, ordered or open Trade gets:
 
-- units and remaining units × r, rounded down; entry price and every Exit
-  Level's price ÷ r (a hit level's units closed × r too, so a layered
-  Trade's weighted exit stays in one basis); amount and reserve recomputed;
+- units and remaining units × r, rounded down; entry price and every
+  pending Exit Level's price ÷ r; a hit level's units closed × r (rounded,
+  at least 1) at the price that keeps its realized P&L, so a layered
+  Trade's weighted exit stays in one basis; amount and reserve recomputed;
 - for an open Trade, the fractional unit paid out at the first close on or
-  after the Split, its gain or loss posted as a Benefit or Loss;
+  after the Split, its gain or loss posted as a Benefit or Loss (owed until
+  that close is stored, then paid by a later run);
 - an open Trade left without a whole unit closes, paid out in full (exit
-  type `SPLIT`); a plan or ordered one is canceled.
+  type `SPLIT`), once that close is stored; a plan or ordered one is
+  canceled.
 
-A Trade already typed in the new basis (its entry nearer its session's
-price divided by the ratio than the price itself) is recorded and left as
-it is. A spin-off (a ratio that isn't a simple whole-number one) is always
-applied. Closed and canceled Trades are never touched. Every adjustment is a
+A Trade already typed in the new basis (its entry inside its session's
+range divided by the ratio, and outside the range itself) is recorded and
+left as it is. A spin-off (a ratio that isn't p/q or q/p with q ≤ 10) is
+always applied: its ratio is too near 1 to tell the two bases apart. Closed and canceled Trades are never touched. Every adjustment is a
 `TradeSplitAdjustment` row, one per (Trade, Split), so applying again
 changes nothing.
 
@@ -28,7 +31,7 @@ Run before detection (`process_all_trades`) and hourly by the worker
 import logging
 import math
 from collections.abc import Iterable, Sequence
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, datetime, timezone
 from decimal import Decimal
 from enum import Enum
 from fractions import Fraction
@@ -58,9 +61,6 @@ LIVE_STATUSES = (TradeStatus.PLAN, TradeStatus.ORDERED, TradeStatus.OPEN)
 #: A split's ratio, or its inverse, is p/q with q at most this (2-for-1,
 #: 3-for-2, 1-for-25). Anything else is a spin-off Yahoo reports as a Split.
 SPIN_OFF_MAX_DENOMINATOR = 10
-
-#: How far after a Split to look for the first close to pay a fraction at.
-PAYOUT_WINDOW_DAYS = 14
 
 _EPS = 1e-9
 
@@ -97,6 +97,7 @@ def apply_split_adjustments(db: Session, trades: Iterable[Trade]) -> list[TradeS
     Raises `SplitsUnavailableError` (or `BarsUnavailableError`) when the
     market data can't be asked: a Trade is never scanned unadjusted.
     """
+    _pay_owed_cash(db)
     live = [t for t in trades if t.status in LIVE_STATUSES and t.ticker and trade_start(t)]
     if not live:
         return []
@@ -158,39 +159,77 @@ def _adjust(
     held_new = math.floor(held_exact + _EPS)
     fraction = max(held_exact - held_new, 0.0)
     closed_new = {
-        lv.id: round((lv.units_closed or 0) * r) for lv in levels if lv.status == ExitLevelStatus.HIT
+        lv.id: max(1, round(lv.units_closed * r))
+        for lv in levels
+        if lv.status == ExitLevelStatus.HIT and lv.units_closed
     }
     units_new = held_new + sum(closed_new.values()) if trade.remaining_units is not None else held_new
 
     if trade.status == TradeStatus.OPEN:
-        if fraction > _EPS or held_new == 0:
-            record.cash_price, record.cash_date = _payout(db, trade.ticker, split, all_splits)
-            record.cash_units = held_exact if held_new == 0 else fraction
         if held_new == 0:
+            record.cash_units = held_exact
+            record.cash_price, record.cash_date = _payout(db, trade.ticker, split, all_splits)
             if record.cash_price is None:
                 return None
             return _close_paid_out(db, trade, record, r, held_old)
+        if fraction > _EPS:
+            record.cash_units = fraction
+            record.cash_price, record.cash_date = _payout(db, trade.ticker, split, all_splits)
     elif units_new == 0:
         return _cancel(db, trade, record)
 
-    trade.entry_price = trade.entry_price / r
+    entry_old = trade.entry_price
+    trade.entry_price = entry_old / r
     for lv in levels:
-        lv.price = lv.price / r
         if lv.id in closed_new:
+            # The price at which the restated units keep the level's P&L.
+            realized = lv.units_closed * (lv.price - entry_old)
+            lv.price = trade.entry_price + realized / closed_new[lv.id]
             lv.units_closed = closed_new[lv.id]
+        else:
+            lv.price = lv.price / r
     trade.units = units_new
     if trade.remaining_units is not None:
         trade.remaining_units = held_new
     trade.amount = trade.entry_price * trade.units
     _replace_reserve(db, trade)
-    if record.cash_units and record.cash_price is not None:
-        _post_payout(db, trade, record, trade.entry_price)
 
     record.outcome = Outcome.ADJUSTED.value
     record.after = _snapshot(trade)
     db.add(record)
+    if record.cash_price is not None:
+        _post_payout(db, trade, record)
     db.commit()
     return record
+
+
+def _pay_owed_cash(db: Session) -> None:
+    """Pay the fractional units an adjustment owes once a close on or after
+    its Split is stored, whatever the Trade's status since."""
+    owed = (
+        db.query(TradeSplitAdjustment)
+        .filter(
+            TradeSplitAdjustment.outcome == Outcome.ADJUSTED.value,
+            TradeSplitAdjustment.cash_units.isnot(None),
+            TradeSplitAdjustment.cash_price.is_(None),
+        )
+        .all()
+    )
+    if not owed:
+        return
+    splits = market_data.splits(db).get_splits(sorted({a.trade_rel.ticker.upper() for a in owed}))
+    for record in owed:
+        trade = record.trade_rel
+        symbol_splits = splits.get(trade.ticker.upper(), ())
+        split = next((s for s in symbol_splits if s.date == record.split_date), None)
+        if split is None:
+            continue
+        record.cash_price, record.cash_date = _payout(db, trade.ticker, split, symbol_splits)
+        if record.cash_price is None:
+            continue
+        _post_payout(db, trade, record)
+        db.commit()
+        logger.info("Split Adjustment: cash owed to trade #%d paid", trade.id)
 
 
 def _close_paid_out(
@@ -237,6 +276,17 @@ def _cancel(db: Session, trade: Trade, record: TradeSplitAdjustment) -> TradeSpl
     return record
 
 
+def forget_paid_out_close(db: Session, trade: Trade) -> None:
+    """A Trade a Split closed (exit type `SPLIT`) being reopened: drop that
+    adjustment, so the Trade, back in its old basis, is adjusted again."""
+    if trade.exit_type != ExitType.SPLIT:
+        return
+    db.query(TradeSplitAdjustment).filter(
+        TradeSplitAdjustment.trade_id == trade.id,
+        TradeSplitAdjustment.outcome == Outcome.CLOSED.value,
+    ).delete(synchronize_session=False)
+
+
 # ── the basis, the payout ──
 
 
@@ -251,16 +301,17 @@ def _factor_after(all_splits: Sequence[Split], day: date) -> float:
 
 
 def _already_in_new_basis(db: Session, trade: Trade, split: Split, all_splits: Sequence[Split]) -> bool:
-    """Whether the entry price is nearer the Trade's session in the basis
-    after `split` than in the basis before it (typed in by hand)."""
+    """Whether the entry price falls in the Trade's session range divided by
+    the ratio, and not in the range itself (typed in the new basis by hand)."""
     start = trade_start(trade)
     if not trade.entry_price or trade.entry_price <= 0:
         return False
     session = sessions_on(db, [(trade.ticker, start)]).get((trade.ticker.upper(), start))
     if session is None:
         return False
-    prices = [p for p in (session.close, session.low, session.high) if p]
-    if not prices:
+    low = session.low or session.close
+    high = session.high or session.close
+    if not low or not high:
         return False
     # The session is in the basis of `start`; undo the Splits between the
     # start and this one, already applied to the Trade.
@@ -268,19 +319,20 @@ def _already_in_new_basis(db: Session, trade: Trade, split: Split, all_splits: S
     for s in all_splits:
         if start < s.date < split.date:
             between *= float(s.ratio)
-    old = (session.close or sum(prices) / len(prices)) / between
-    new = old / float(split.ratio)
-    return abs(math.log(trade.entry_price / new)) < abs(math.log(trade.entry_price / old))
+    old_low, old_high = low / between, high / between
+    r = float(split.ratio)
+    entry = trade.entry_price
+    in_old = old_low <= entry <= old_high
+    in_new = old_low / r <= entry <= old_high / r
+    return in_new and not in_old
 
 
 def _payout(db: Session, symbol: str, split: Split, all_splits: Sequence[Split]) -> tuple[float | None, date | None]:
-    """The first close on or after the Split (else the last before it), in
-    the basis right after the Split."""
-    bars = market_data.bars(db)
-    after = bars.get_bars([symbol], start=split.date, end=split.date + timedelta(days=PAYOUT_WINDOW_DAYS))
-    found = list(after.get(symbol.upper(), ()))
-    bar = found[0] if found else bars.get_bars_before([symbol], split.date + timedelta(days=1)).get(symbol.upper())
-    if bar is None or bar.close is None:
+    """The first close on or after the Split, in the basis right after it;
+    (None, None) while none is stored."""
+    after = market_data.bars(db).get_bars([symbol], start=split.date)
+    bar = next((b for b in after.get(symbol.upper(), ()) if b.close is not None), None)
+    if bar is None:
         return None, None
     return bar.close * _factor_after(all_splits, split.date), bar.date
 
@@ -331,27 +383,37 @@ def _replace_reserve(db: Session, trade: Trade) -> None:
         )
 
 
-def _post_payout(db: Session, trade: Trade, record: TradeSplitAdjustment, entry_new: float) -> None:
-    """The fractional unit's gain or loss, as `handle_trade_close` posts a
-    Trade's."""
+def _is_short(trade: Trade) -> bool:
+    """A short Trade's stop-loss is above its entry (`is_long_trade`)."""
+    sl = trade.stop_loss
+    return sl is not None and trade.entry_price is not None and sl > trade.entry_price
+
+
+def _post_payout(db: Session, trade: Trade, record: TradeSplitAdjustment) -> None:
+    """The fractional unit's gain or loss, against the entry right after the
+    Split, linked to the record so reopening the Trade keeps it."""
     if trade.user_id is None:
         return
+    entry_new = record.after["entry_price"]
     pnl = (record.cash_price - entry_new) * record.cash_units
-    db.add(
-        FundEvent(
-            user_id=trade.user_id,
-            event_type=FundEventType.BENEFIT if pnl >= 0 else FundEventType.LOSS,
-            amount=abs(pnl),
-            currency=_currency(db, trade),
-            trade_id=trade.id,
-            auto_detect=trade.auto_detect,
-            description=(
-                f"Cash for {record.cash_units:.4g} units of trade #{trade.id} "
-                f"after a Split on {record.split_date.isoformat()}"
-            ),
-            event_date=record.cash_date or record.split_date,
-        )
+    if _is_short(trade):
+        pnl = -pnl
+    event = FundEvent(
+        user_id=trade.user_id,
+        event_type=FundEventType.BENEFIT if pnl >= 0 else FundEventType.LOSS,
+        amount=abs(pnl),
+        currency=_currency(db, trade),
+        trade_id=trade.id,
+        auto_detect=trade.auto_detect,
+        description=(
+            f"Cash for {record.cash_units:.4g} units of trade #{trade.id} "
+            f"after a Split on {record.split_date.isoformat()}"
+        ),
+        event_date=record.cash_date or record.split_date,
     )
+    db.add(event)
+    db.flush()
+    record.cash_event_id = event.id
 
 
 def _snapshot(trade: Trade) -> dict:

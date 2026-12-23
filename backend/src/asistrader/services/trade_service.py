@@ -275,12 +275,15 @@ def reopen_trade(db: Session, trade_id: int) -> Trade:
     - Recomputes remaining_units as units minus sum of HIT levels' units_closed
       (so partial level hits that happened before close stay intact).
     - Restores all CANCELLED exit levels back to PENDING.
-    - Un-voids the reserve, voids the benefit/loss fund events.
+    - Un-voids the reserve, voids the benefit/loss fund events (not the cash
+      a Split Adjustment paid for a fractional unit).
+    - A Trade a Split closed is adjusted for it again on the next run.
 
     Raises TradeUpdateError if the trade is not in CLOSE state.
     """
     from asistrader.services.exit_level_service import restore_cancelled_levels
     from asistrader.services.fund_service import handle_trade_reopen
+    from asistrader.services.split_adjustment_service import forget_paid_out_close
 
     trade = get_trade_by_id(db, trade_id)
     if not trade:
@@ -295,6 +298,7 @@ def reopen_trade(db: Session, trade_id: int) -> Trade:
         for level in trade.exit_levels
         if level.status == ExitLevelStatus.HIT
     )
+    forget_paid_out_close(db, trade)
     trade.remaining_units = max(trade.units - hit_units, 0)
     trade.status = TradeStatus.OPEN
     trade.exit_date = None

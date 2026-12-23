@@ -57,9 +57,12 @@ function buildSplitMessage(a: SplitAlert): string {
     const label = lv.levelType.toUpperCase() + ((counts.get(lv.levelType) ?? 0) > 1 ? String(lv.orderIndex) : '')
     changes.push(`${label} ${price(a, lv.priceBefore.toNumber())} → ${price(a, lv.priceAfter.toNumber())}`)
   }
-  const cash = a.cashUnits && a.cashPrice
-    ? ` ${Number(a.cashUnits.toPrecision(3))} units paid out in cash at ${price(a, a.cashPrice.toNumber())}.`
-    : ''
+  const fraction = a.cashUnits ? Number(a.cashUnits.toPrecision(3)) : null
+  const cash = fraction === null
+    ? ''
+    : a.cashPrice
+      ? ` ${fraction} units paid out in cash at ${price(a, a.cashPrice.toNumber())}.`
+      : ` ${fraction} units to be paid out in cash at the first close on or after it.`
   return `${event}: ${changes.join(', ')}.${cash} ${BROKER_CHECK}`
 }
 
