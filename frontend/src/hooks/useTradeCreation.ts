@@ -27,10 +27,9 @@ export function useTradeCreation(initialTicker?: string) {
   const [loadingTickers, setLoadingTickers] = useState(true)
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  // The price the form starts from: the stored Quote, else the Last Close (#142).
-  const [startingPrice, setStartingPrice] = useState<StartingPrice | null>(null)
-  const currentPrice = startingPrice?.price ?? null
-  const [loadingPrice, setLoadingPrice] = useState(false)
+  // The price the form starts from (the stored Quote, else the Last Close,
+  // #142), with the symbol it was looked up for.
+  const [priceLookup, setPriceLookup] = useState<{ symbol: string; price: StartingPrice | null } | null>(null)
 
   const [formData, setFormData] = useState({
     ticker: '',
@@ -45,6 +44,13 @@ export function useTradeCreation(initialTicker?: string) {
     time_in_effect: '' as TimeInEffect | '',
     gtd_date: '',
   })
+
+  // Only the selected ticker's price counts: a lookup still in flight for
+  // it reads as loading, never as the previous ticker's price.
+  const priceIsCurrent = priceLookup !== null && priceLookup.symbol === formData.ticker
+  const startingPrice = priceIsCurrent ? priceLookup.price : null
+  const currentPrice = startingPrice?.price ?? null
+  const loadingPrice = formData.ticker !== '' && !priceIsCurrent
 
   // Tracks whether the user has manually picked an order type. While false, the
   // order type is auto-derived from direction + entry-vs-current price. Reset on
@@ -100,28 +106,23 @@ export function useTradeCreation(initialTicker?: string) {
     loadData()
   }, [])
 
-  // A ticker switched mid-lookup must not get the previous ticker's price.
+  // Look the price up once per ticker selected (the store is the container's,
+  // stable for the app's life). A lookup the user has moved on from is dropped.
   useEffect(() => {
     const symbol = formData.ticker
-    setStartingPrice(null)
-    if (!symbol) {
-      setLoadingPrice(false)
-      return
-    }
+    if (!symbol) return
     let cancelled = false
-    setLoadingPrice(true)
     tickerStore
       .fetchStartingPrice(symbol)
       .catch(() => null)
       .then((price) => {
-        if (cancelled) return
-        setStartingPrice(price)
-        setLoadingPrice(false)
+        if (!cancelled) setPriceLookup({ symbol, price })
       })
     return () => {
       cancelled = true
     }
-  }, [formData.ticker, tickerStore])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [formData.ticker])
 
   // Live trade direction, derived from entry vs stop loss (long = SL below
   // entry). Available mid-edit, unlike `validation.direction` which is null

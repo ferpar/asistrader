@@ -1,7 +1,7 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest'
 import { renderHook, waitFor } from '@testing-library/react'
-import type { StartingPrice } from '../../domain/ticker/startingPrice'
-import { useTradeCreation } from '../useTradeCreation'
+import type { StartingPrice } from '../src/domain/ticker/startingPrice'
+import { useTradeCreation } from '../src/hooks/useTradeCreation'
 
 // The Trade form starts from the stored Quote, else the Last Close (#142).
 const stores = vi.hoisted(() => {
@@ -28,7 +28,7 @@ const stores = vi.hoisted(() => {
   }
 })
 
-vi.mock('../../container/ContainerContext', () => ({
+vi.mock('../src/container/ContainerContext', () => ({
   useTradeStore: () => stores.tradeStore,
   useStrategyRepo: () => stores.strategyRepo,
   useTickerStore: () => stores.tickerStore,
