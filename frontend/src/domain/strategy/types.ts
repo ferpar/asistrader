@@ -86,10 +86,8 @@ export interface DraftResult {
   fillRate: number
   ticker: string
   lastBarDate: string | null
-  /** Price the preset levels are anchored on; live quote when referencePriceLive. */
+  /** Price the preset levels are anchored on (what it is: `anchor`). */
   referencePrice: number | null
-  /** True when referencePrice is the Quote (matches the trade dialog). */
-  referencePriceLive: boolean
   /** What referencePrice is and when: the stored Quote with its time, else
    *  the Last Close with its date (#142), as the trade dialog starts from.
    *  Null without a reference price. */

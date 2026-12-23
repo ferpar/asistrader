@@ -1,9 +1,9 @@
-import { useState, useEffect, useMemo, useCallback } from 'react'
+import { useState, useEffect, useMemo, useCallback, useRef } from 'react'
 import { TradeCreateRequest, ExitLevelCreateRequest, OrderType, TimeInEffect, TradeDirection } from '../types/trade'
 import type { DraftPreset, DraftResult, Strategy } from '../domain/strategy/types'
 import { buildStrategySnapshot } from '../domain/strategy/draftPresets'
 import type { Ticker } from '../domain/ticker/types'
-import type { StartingPrice } from '../domain/ticker/startingPrice'
+import { lookUpStartingPrice, type StartingPrice } from '../domain/ticker/startingPrice'
 import { useTradeValidation } from './useTradeValidation'
 import { useTradeStore, useStrategyRepo, useTickerStore, useFundStore, useFxStore } from '../container/ContainerContext'
 import { localTodayIso } from '../utils/dateOnly'
@@ -106,21 +106,20 @@ export function useTradeCreation(initialTicker?: string) {
     loadData()
   }, [])
 
-  // Look the price up once per ticker selected (the store is the container's,
-  // stable for the app's life). A lookup the user has moved on from is dropped.
+  // Look the price up per ticker selected, once more after a Last Close for
+  // the Quote it queued (the store is the container's, stable for the app's
+  // life). A lookup the user has moved on from is dropped.
+  // The ticker whose Last Close draft was redrafted on its Quote (below).
+  const redraftedOnQuoteFor = useRef<string | null>(null)
   useEffect(() => {
     const symbol = formData.ticker
+    redraftedOnQuoteFor.current = null
     if (!symbol) return
-    let cancelled = false
-    tickerStore
-      .fetchStartingPrice(symbol)
-      .catch(() => null)
-      .then((price) => {
-        if (!cancelled) setPriceLookup({ symbol, price })
-      })
-    return () => {
-      cancelled = true
-    }
+    return lookUpStartingPrice(
+      (s) => tickerStore.fetchStartingPrice(s),
+      symbol,
+      (price) => setPriceLookup({ symbol, price }),
+    )
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [formData.ticker])
 
@@ -365,6 +364,22 @@ export function useTradeCreation(initialTicker?: string) {
       setAppliedPrices(null)
     }
   }, [isAutomatedStrategy, formData.ticker, plrInput, draftSide, draftOrderType, runDraft])
+
+  // A draft anchored on the Last Close is redrafted, once per ticker, when
+  // the form's price turns into the Quote, so presets and the price the form
+  // checks orders against stay the same (#142).
+  useEffect(() => {
+    if (
+      startingPrice?.kind === 'quote' &&
+      draftResult?.anchor?.kind === 'last_close' &&
+      draftResult.ticker === formData.ticker &&
+      !draftLoading &&
+      redraftedOnQuoteFor.current !== formData.ticker
+    ) {
+      redraftedOnQuoteFor.current = formData.ticker
+      runDraft()
+    }
+  }, [startingPrice, draftResult, draftLoading, formData.ticker, runDraft])
 
   const applyPreset = (p: DraftPreset) => {
     const entry = fmtPrice(p.entry)

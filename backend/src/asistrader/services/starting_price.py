@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass
-from datetime import date, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from typing import Literal
 
 from sqlalchemy.orm import Session
@@ -58,8 +58,9 @@ def last_close(db: Session, symbol: str) -> StartingPrice | None:
     """`symbol`'s Last Close: its newest stored bar's close (stored bars are
     finished sessions only), with that bar's date. None without one."""
     symbol = symbol.upper()
-    # Tomorrow, so today's bar counts once its session is finished and stored.
-    day = date.today() + timedelta(days=1)
+    # The day after today in UTC, whatever the server's zone: no finished
+    # session is dated later, and today's counts once it is stored.
+    day = datetime.now(UTC).date() + timedelta(days=1)
     try:
         bar = market_data.bars(db).get_bars_before([symbol], day).get(symbol)
     except BarsUnavailableError:

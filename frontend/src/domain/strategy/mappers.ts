@@ -1,5 +1,4 @@
-import type { StartingPrice } from '../ticker/startingPrice'
-import { parseQuoteTime } from '../shared/quoteTime'
+import { startingPriceOf, type StartingPrice } from '../ticker/startingPrice'
 import type {
   StrategyDTO,
   StrategyDraftCandidateDTO,
@@ -95,9 +94,12 @@ function mapDraftAnchor(dto: StrategyDraftResponseDTO): StartingPrice | null {
   const price = dto.reference_price
   if (price == null) return null
   const kind = dto.reference_price_kind ?? (dto.reference_price_live ? 'quote' : 'last_close')
-  if (kind === 'quote') return { kind, price, asOf: parseQuoteTime(dto.reference_price_as_of) }
-  const date = dto.reference_price_date ?? dto.last_bar_date
-  return date ? { kind, price, date } : null
+  return startingPriceOf(
+    kind,
+    price,
+    dto.reference_price_as_of,
+    dto.reference_price_date ?? dto.last_bar_date,
+  )
 }
 
 export function mapDraftResult(dto: StrategyDraftResponseDTO): DraftResult {
@@ -109,7 +111,6 @@ export function mapDraftResult(dto: StrategyDraftResponseDTO): DraftResult {
     ticker: dto.ticker,
     lastBarDate: dto.last_bar_date,
     referencePrice: dto.reference_price ?? null,
-    referencePriceLive: dto.reference_price_live ?? false,
     anchor: mapDraftAnchor(dto),
     speed: dto.speed,
     dispersion: dto.dispersion ?? null,

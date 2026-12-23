@@ -15,7 +15,6 @@ function draft(anchor: StartingPrice): DraftResult {
     ticker: 'NEW',
     lastBarDate: '2026-12-22',
     referencePrice: anchor.price,
-    referencePriceLive: anchor.kind === 'quote',
     anchor,
     speed: 0.01,
     engineLabel: null,

@@ -207,7 +207,8 @@ class StrategyDraftResponse(BaseModel):
     # dialog starts from (#142), so a stop-limit's entry stays on the correct
     # side of the market. The stored Quote when the ticker has one
     # (reference_price_kind "quote", reference_price_live True), else its
-    # Last Close ("last_close"). None when there are no presets to anchor.
+    # Last Close ("last_close"); a draft without presets keeps the close
+    # the sweep read, also "last_close". None without a reference price.
     reference_price: float | None = None
     reference_price_live: bool = False
     reference_price_kind: Literal["quote", "last_close"] | None = None

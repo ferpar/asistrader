@@ -1,7 +1,7 @@
 import { useEffect, useId, useState, type FormEvent, type ReactNode } from 'react'
 import { observer } from '@legendapp/state/react'
 import { usePortfolioStore, useTickerStore } from '../../container/ContainerContext'
-import type { StartingPrice } from '../../domain/ticker/startingPrice'
+import { lookUpStartingPrice, type StartingPrice } from '../../domain/ticker/startingPrice'
 import { StartingPriceLabel } from '../../components/StartingPrice'
 import { localTodayIso, parseDateOnly } from '../../utils/dateOnly'
 import { formatPrice } from '../../utils/priceFormat'
@@ -135,16 +135,22 @@ export const TransactionForm = observer(function TransactionForm({
     if (marketKey === null) return
     const [sym, on] = marketKey.split('|')
     let cancelled = false
-    Promise.all([
-      portfolioStore.fetchSession(portfolio.id, sym, on).catch(() => null),
-      on === localTodayIso()
-        ? tickerStore.fetchStartingPrice(sym).catch(() => null)
-        : Promise.resolve(null),
-    ]).then(([session, starting]) => {
-      if (!cancelled) setMarket({ key: marketKey, session, starting })
-    })
+    const session = portfolioStore.fetchSession(portfolio.id, sym, on).catch(() => null)
+    const show = (starting: StartingPrice | null) =>
+      session.then((s) => {
+        if (!cancelled) setMarket({ key: marketKey, session: s, starting })
+      })
+    // Today starts from its Quote, else its Last Close, looked up once more
+    // for the Quote it queued; a past date from its session alone.
+    let stop = () => {}
+    if (on === localTodayIso()) {
+      stop = lookUpStartingPrice((s) => tickerStore.fetchStartingPrice(s), sym, show)
+    } else {
+      show(null)
+    }
     return () => {
       cancelled = true
+      stop()
     }
   }, [marketKey, portfolio.id, portfolioStore, tickerStore])
 
