@@ -3,6 +3,7 @@ import { IPriceProvider } from './ITradeRepository'
 import { TradeStore } from './TradeStore'
 import { computeMetrics } from './computeMetrics'
 import { fetchPricesInChunks } from './fetchPricesInChunks'
+import { scheduleQuoteRereads, type PageVisibility } from './quoteRereads'
 import type { PriceData, LiveMetrics } from './types'
 
 export class LiveMetricsStore {
@@ -21,6 +22,12 @@ export class LiveMetricsStore {
    * turns into a starved server, so concurrent callers share one request.
    */
   private inFlight: { key: string; promise: Promise<void> } | null = null
+
+  /** When the last read settled (ms since the epoch), whoever asked for it. */
+  private lastReadAt: number | null = null
+
+  /** Stops the running re-read schedule; null when none is running. */
+  private stopRereads: (() => void) | null = null
 
   readonly metrics$ = computed<Record<number, LiveMetrics>>(() => {
     const activeTrades = this.tradeStore.activeTrades$.get()
@@ -52,6 +59,26 @@ export class LiveMetricsStore {
     return promise
   }
 
+  /**
+   * Re-read the Quotes of active Trades every 15 minutes while the tab is
+   * visible (`scheduleQuoteRereads`). One schedule for the whole app: calling
+   * this while one runs does nothing. Each re-read is `refreshPrices()`, so it
+   * shares a request already in flight.
+   */
+  startRereading(options: { intervalMs?: number; visibility?: PageVisibility } = {}): void {
+    if (this.stopRereads) return
+    this.stopRereads = scheduleQuoteRereads({
+      reread: () => this.refreshPrices(),
+      lastReadAt: () => this.lastReadAt,
+      ...options,
+    })
+  }
+
+  stopRereading(): void {
+    this.stopRereads?.()
+    this.stopRereads = null
+  }
+
   /** Fetch in chunks (`fetchPricesInChunks`), merging each chunk into
    * `prices$` as it arrives. Prices of symbols no longer requested are
    * dropped up front; the others keep their last value until refreshed. */
@@ -67,6 +94,7 @@ export class LiveMetricsStore {
       })
       this.error$.set(error)
     } finally {
+      this.lastReadAt = Date.now()
       this.loading$.set(false)
     }
   }

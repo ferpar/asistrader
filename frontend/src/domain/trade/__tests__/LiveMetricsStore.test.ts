@@ -1,9 +1,10 @@
-import { describe, it, expect, vi } from 'vitest'
+import { describe, it, expect, vi, afterEach } from 'vitest'
 import { Decimal } from '../../shared/Decimal'
 import { TradeStore } from '../TradeStore'
 import { LiveMetricsStore } from '../LiveMetricsStore'
 import { createStubTradeRepository, createStubPriceProvider } from '../testing/stubs'
 import { buildTrade, buildPriceData } from '../testing/fixtures'
+import { QUOTE_REREAD_INTERVAL_MS, type PageVisibility } from '../quoteRereads'
 import type { PriceData } from '../types'
 
 function setup(overrides?: {
@@ -227,5 +228,90 @@ describe('LiveMetricsStore chunked fetching', () => {
     await metricsStore.refreshPrices()
 
     expect(Object.keys(metricsStore.prices$.get())).toEqual(['AAPL'])
+  })
+})
+
+describe('LiveMetricsStore re-reading', () => {
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  /** A tab whose visibility the test flips. */
+  function fakeVisibility(visible = true) {
+    const listeners = new Set<() => void>()
+    const visibility: PageVisibility = {
+      isVisible: () => visible,
+      onChange: (l) => {
+        listeners.add(l)
+        return () => listeners.delete(l)
+      },
+    }
+    const set = (v: boolean) => {
+      visible = v
+      listeners.forEach((l) => l())
+    }
+    return { visibility, set, listeners }
+  }
+
+  async function loaded() {
+    vi.useFakeTimers()
+    let price = 155
+    const fetchBatchPrices = vi.fn(async () => ({
+      AAPL: buildPriceData({ price: Decimal.from(price), asOf: new Date() }),
+    }))
+    const trades = [buildTrade({ id: 1, status: 'open', ticker: 'AAPL', entryPrice: Decimal.from(150), units: 10 })]
+    const tradeStore = new TradeStore(createStubTradeRepository({ fetchTrades: async () => trades }))
+    const metricsStore = new LiveMetricsStore(tradeStore, createStubPriceProvider({ fetchBatchPrices }))
+    await tradeStore.loadTrades()
+    await metricsStore.refreshPrices() // the page's own read on load
+    return { metricsStore, fetchBatchPrices, setPrice: (p: number) => { price = p } }
+  }
+
+  it('re-reads the Quotes every 15 minutes, updating the figures and the Quote time', async () => {
+    const { metricsStore, fetchBatchPrices, setPrice } = await loaded()
+    const { visibility } = fakeVisibility()
+    const firstAsOf = metricsStore.prices$.get().AAPL.asOf!
+    metricsStore.startRereading({ visibility })
+
+    setPrice(160)
+    await vi.advanceTimersByTimeAsync(QUOTE_REREAD_INTERVAL_MS)
+
+    expect(fetchBatchPrices).toHaveBeenCalledTimes(2)
+    expect(metricsStore.metrics$.get()[1].unrealizedPnL!.toNumber()).toBeCloseTo(100)
+    expect(metricsStore.prices$.get().AAPL.asOf!.getTime() - firstAsOf.getTime()).toBe(QUOTE_REREAD_INTERVAL_MS)
+
+    metricsStore.stopRereading()
+  })
+
+  it('does not re-read while hidden, and catches up at once on becoming visible', async () => {
+    const { metricsStore, fetchBatchPrices } = await loaded()
+    const tab = fakeVisibility()
+    metricsStore.startRereading({ visibility: tab.visibility })
+
+    tab.set(false)
+    await vi.advanceTimersByTimeAsync(2 * QUOTE_REREAD_INTERVAL_MS)
+    expect(fetchBatchPrices).toHaveBeenCalledTimes(1)
+
+    tab.set(true)
+    await vi.advanceTimersByTimeAsync(0)
+    expect(fetchBatchPrices).toHaveBeenCalledTimes(2)
+
+    metricsStore.stopRereading()
+  })
+
+  it('runs one schedule however many times it is started, and stopping ends it', async () => {
+    const { metricsStore, fetchBatchPrices } = await loaded()
+    const tab = fakeVisibility()
+    metricsStore.startRereading({ visibility: tab.visibility })
+    metricsStore.startRereading({ visibility: tab.visibility })
+    expect(tab.listeners.size).toBe(1)
+
+    await vi.advanceTimersByTimeAsync(QUOTE_REREAD_INTERVAL_MS)
+    expect(fetchBatchPrices).toHaveBeenCalledTimes(2)
+
+    metricsStore.stopRereading()
+    expect(tab.listeners.size).toBe(0)
+    await vi.advanceTimersByTimeAsync(2 * QUOTE_REREAD_INTERVAL_MS)
+    expect(fetchBatchPrices).toHaveBeenCalledTimes(2)
   })
 })
