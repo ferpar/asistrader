@@ -25,6 +25,9 @@ export interface TradeIrr {
   isWinner: boolean
   /** Slice of profitBase attributable to FX moves; 0 when currency == base. */
   fxDriftBase: number
+  /** When the Quote an open trade is marked at was taken; null for a closed
+   *  trade or when unknown. */
+  quoteAsOf: Date | null
 }
 
 /** Aggregated IRR for a ticker (all its trades) or the whole portfolio. */
@@ -57,6 +60,9 @@ export interface ScopeBlock {
   portfolioWinners: GroupIrr | null
   /** Portfolio aggregation over losing trades only. */
   portfolioLosers: GroupIrr | null
+  /** When the oldest Quote the scope is marked at was taken (its figures are
+   *  at least that fresh); null for the realized scope or when unknown. */
+  quotesAsOf: Date | null
 }
 
 /** Mixed / winners / losers view governing a scope's summary, by-ticker and
@@ -108,6 +114,8 @@ export interface Pipeline {
   /** Headline ratios; null when open bucket is empty (ratio undefined). */
   orderedToOpenCount: number | null
   orderedToOpenCapital: number | null
+  /** When the oldest Quote open capital is marked at was taken; null when unknown. */
+  quotesAsOf: Date | null
 }
 
 export interface IrrAnalysis {
@@ -138,6 +146,7 @@ export interface TradeIrrDto {
   xirr: number | null
   is_winner: boolean
   fx_drift_base: number
+  quote_as_of?: string | null
 }
 
 export interface GroupIrrDto {
@@ -162,6 +171,7 @@ export interface ScopeBlockDto {
   portfolio: GroupIrrDto | null
   portfolio_winners: GroupIrrDto | null
   portfolio_losers: GroupIrrDto | null
+  quotes_as_of?: string | null
 }
 
 export interface DailyPointDto {
@@ -192,6 +202,7 @@ export interface PipelineDto {
   slices: PipelineSliceDto[]
   ordered_to_open_count: number | null
   ordered_to_open_capital: number | null
+  quotes_as_of?: string | null
 }
 
 export interface IrrAnalysisDto {

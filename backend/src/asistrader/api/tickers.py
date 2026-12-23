@@ -129,6 +129,7 @@ def get_ticker_price(
         price=quote.price,
         currency=quote.currency,
         valid=True,
+        as_of=quote.as_of,
     )
 
 
@@ -141,7 +142,9 @@ def get_batch_prices_endpoint(
     with valid=False rather than being dropped."""
     batch = quotes.get_quotes(request.symbols)
     prices = {
-        symbol: PriceData(price=quote.price, currency=quote.currency, valid=True)
+        symbol: PriceData(
+            price=quote.price, currency=quote.currency, valid=True, as_of=quote.as_of
+        )
         for symbol, quote in batch.quotes.items()
     }
     prices.update({symbol: PriceData(valid=False) for symbol in batch.unpriced})

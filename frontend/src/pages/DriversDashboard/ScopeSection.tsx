@@ -3,6 +3,7 @@ import type { ScopeBlock, TickerView } from '../../domain/irr/types'
 import { computeExpectedOrders } from './expectedOrders'
 import { CollapsibleSection } from '../../components/CollapsibleSection'
 import { PortfolioCard } from '../../components/portfolio/PortfolioCard'
+import { QuoteAsOf } from '../../components/QuoteTime'
 import { Tabs } from './Tabs'
 import { TickerTable } from './TickerTable'
 import { Toggle } from './Toggle'
@@ -123,7 +124,11 @@ export function ScopeSection({
       count={portfolioGroup ? tickerRows.length : undefined}
       headerExtra={
         showTickerViewToggle ? (
-          <Toggle options={tickerViews} value={tickerView} onChange={setTickerView} />
+          <>
+            {/* The unrealized scope is marked at Quotes: say when its oldest was taken. */}
+            <QuoteAsOf asOf={scope.quotesAsOf} />
+            <Toggle options={tickerViews} value={tickerView} onChange={setTickerView} />
+          </>
         ) : undefined
       }
       summary={

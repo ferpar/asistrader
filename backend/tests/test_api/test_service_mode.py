@@ -1,10 +1,12 @@
 """With Quotes and Instruments set to `service`, the trade form's price, live
 P&L prices, ticker and benchmark search and ticker creation are served by
 the market-data service (a stubbed Tickbase here), and an outage fails only
-the features that need it (ADR 0004, 0005)."""
+the features that need it (ADR 0004, 0005). Prices carry the time Tickbase
+took each Quote (ADR 0010)."""
 
 from collections.abc import Iterator
 from dataclasses import replace
+from datetime import UTC, datetime
 
 import pytest
 from fastapi.testclient import TestClient
@@ -28,7 +30,7 @@ def tickbase() -> Iterator[TickbaseStub]:
     )
     stub.given_instrument(InstrumentFacts("SPOT", "Spotify", "USD", STOCK, "US", 2), exchange="NYQ")
     stub.given_instrument(InstrumentFacts("^SPX", "S&P 500", "USD", INDEX, "US", 2), exchange="SNP")
-    stub.given_quote("SPY", 600.5, "USD")
+    stub.given_quote("SPY", 600.5, "USD", as_of=datetime(2026, 12, 14, 9, 50, 3, tzinfo=UTC))
     stub.given_quote("^SPX", 6000.25, "USD")
     client = stub.client()
     previous = wiring.install(
@@ -45,15 +47,18 @@ def tickbase() -> Iterator[TickbaseStub]:
 def test_the_trade_forms_price_comes_from_the_service(client: TestClient, tickbase) -> None:
     response = client.get("/api/tickers/spy/price")
 
-    assert response.json() == {"symbol": "SPY", "price": 600.5, "currency": "USD", "valid": True}
+    assert response.json() == {
+        "symbol": "SPY", "price": 600.5, "currency": "USD", "valid": True,
+        "as_of": "2026-12-14T09:50:03Z",
+    }
 
 
 def test_live_prices_come_from_the_service(client: TestClient, tickbase) -> None:
     response = client.post("/api/tickers/prices", json={"symbols": ["SPY", "NOPE"]})
 
     assert response.json()["prices"] == {
-        "SPY": {"price": 600.5, "currency": "USD", "valid": True},
-        "NOPE": {"price": None, "currency": None, "valid": False},
+        "SPY": {"price": 600.5, "currency": "USD", "valid": True, "as_of": "2026-12-14T09:50:03Z"},
+        "NOPE": {"price": None, "currency": None, "valid": False, "as_of": None},
     }
 
 
@@ -108,7 +113,7 @@ class TestWhileTheServiceIsDown:
     def test_prices_are_unavailable_not_an_error(self, client: TestClient) -> None:
         assert client.get("/api/tickers/SPY/price").json()["valid"] is False
         prices = client.post("/api/tickers/prices", json={"symbols": ["SPY"]}).json()["prices"]
-        assert prices == {"SPY": {"price": None, "currency": None, "valid": False}}
+        assert prices == {"SPY": {"price": None, "currency": None, "valid": False, "as_of": None}}
 
     def test_search_suggests_nothing(self, client: TestClient) -> None:
         response = client.get("/api/tickers/search", params={"q": "sp"})

@@ -5,6 +5,7 @@ import { fmtMoney, fmtPct, fmtXirr } from '../../components/portfolio/format'
 import { signClass } from '../../components/portfolio/signClass'
 import { SortableTh } from '../../components/table/SortableTh'
 import { ShowMore } from '../../components/table/ShowMore'
+import { QuoteValue } from '../../components/QuoteTime'
 import shared from './shared.module.css'
 
 const ROW_LIMIT = 12
@@ -50,6 +51,8 @@ export function TransactionTable({ rows, ccy }: { rows: TradeIrr[]; ccy: string 
   const sort = useMultiSort<TxnKey>([{ key: 'closed', dir: 'desc' }])
   const sorted = useSortedRows(rows, sort.terms, txnValue)
   const top = useTopN(sorted, ROW_LIMIT)
+  // An open trade's figures are marked at a Quote (closed ones: quoteAsOf null).
+  const now = new Date()
   if (rows.length === 0) {
     return <p className={shared.empty}>No transactions in this view.</p>
   }
@@ -83,16 +86,22 @@ export function TransactionTable({ rows, ccy }: { rows: TradeIrr[]; ccy: string 
               <td className={shared.num}>{r.holdingDays}</td>
               <td className={shared.num}>{fmtMoney(r.investmentBase, ccy)}</td>
               <td className={`${shared.num} ${signClass(r.profitBase)}`}>
-                {fmtMoney(r.profitBase, ccy)}
+                <QuoteValue asOf={r.quoteAsOf} now={now}>{fmtMoney(r.profitBase, ccy)}</QuoteValue>
               </td>
               <td className={`${shared.num} ${signClass(r.fxDriftBase)}`}>
-                {r.currency === ccy ? '—' : fmtMoney(r.fxDriftBase, ccy)}
+                <QuoteValue asOf={r.quoteAsOf} now={now}>
+                  {r.currency === ccy ? '—' : fmtMoney(r.fxDriftBase, ccy)}
+                </QuoteValue>
               </td>
               <td className={`${shared.num} ${signClass(r.returnPct)}`}>
-                {fmtPct(r.returnPct)}
+                <QuoteValue asOf={r.quoteAsOf} now={now}>{fmtPct(r.returnPct)}</QuoteValue>
               </td>
-              <td className={`${shared.num} ${signClass(r.tir)}`}>{fmtPct(r.tir)}</td>
-              <td className={shared.num}>{fmtXirr(r.xirr)}</td>
+              <td className={`${shared.num} ${signClass(r.tir)}`}>
+                <QuoteValue asOf={r.quoteAsOf} now={now}>{fmtPct(r.tir)}</QuoteValue>
+              </td>
+              <td className={shared.num}>
+                <QuoteValue asOf={r.quoteAsOf} now={now}>{fmtXirr(r.xirr)}</QuoteValue>
+              </td>
             </tr>
           ))}
         </tbody>

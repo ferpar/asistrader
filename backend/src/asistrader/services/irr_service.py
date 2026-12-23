@@ -18,15 +18,17 @@ exposes the slice of base-currency profit that came from the currency moving,
 so a native-winner that lost money in base reads as: winner + negative drift.
 
 Realized scope  = closed trades.
-Unrealized scope = open trades, marked at the current market price.
+Unrealized scope = open trades, marked at their latest Quote; each says when
+its Quote was taken (``quote_as_of``) and the scope says when its oldest was
+(``quotes_as_of``), so the page can show the time and flag a stale one.
 The Daily section is derived from closed trades only (open trades have no
 close date to bucket by).
 """
 
 from collections import defaultdict
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, datetime
 
 from pydantic import BaseModel
 from sqlalchemy.orm import Session, joinedload
@@ -65,6 +67,9 @@ class TradeIrr(BaseModel):
     # dates: profit_base − profit_native × fx_at_start. Zero when the trade's
     # currency matches the base currency.
     fx_drift_base: float
+    # When the Quote an open trade is marked at was taken (UTC). None for a
+    # closed trade, or when the source didn't say.
+    quote_as_of: datetime | None = None
 
 
 class GroupIrr(BaseModel):
@@ -102,6 +107,10 @@ class ScopeBlock(BaseModel):
     portfolio: GroupIrr | None = None
     portfolio_winners: GroupIrr | None = None
     portfolio_losers: GroupIrr | None = None
+    # When the oldest Quote the scope is marked at was taken (UTC): the
+    # unrealized scope's figures are at least that fresh. None for the
+    # realized scope, or when no Quote's time is known.
+    quotes_as_of: datetime | None = None
 
 
 class DailyPoint(BaseModel):
@@ -156,6 +165,9 @@ class Pipeline(BaseModel):
     # None when the open bucket is empty (ratio undefined).
     ordered_to_open_count: float | None = None
     ordered_to_open_capital: float | None = None
+    # When the oldest Quote open capital is marked at was taken (UTC). None
+    # when no open trade is quoted, or no Quote's time is known.
+    quotes_as_of: datetime | None = None
 
 
 class IrrAnalysis(BaseModel):
@@ -300,6 +312,12 @@ class _Rec:
     xirr: float | None
     is_winner: bool
     fx_drift_base: float
+    quote_as_of: datetime | None = None
+
+
+def _oldest(times: Iterable[datetime | None]) -> datetime | None:
+    """The earliest of the known times, or None when none is known."""
+    return min((t for t in times if t is not None), default=None)
 
 
 def _to_base(
@@ -332,8 +350,10 @@ def _build_rec(
     base: str,
     exit_price: float,
     end: date,
+    quote_as_of: datetime | None = None,
 ) -> _Rec:
-    """Compute a trade's metrics given a settlement price and date."""
+    """Compute a trade's metrics given a settlement price and date (and, for
+    an open trade, when the Quote it is marked at was taken)."""
     ccy = (trade.ticker_rel.currency if trade.ticker_rel else None) or base
     start = trade.date_ordered or trade.date_planned
     inv_native = trade.amount or (trade.entry_price * trade.units)
@@ -372,6 +392,7 @@ def _build_rec(
         xirr=_two_flow_xirr(inv_native, proceeds_native, days),
         is_winner=profit_native > 0,
         fx_drift_base=fx_drift_base,
+        quote_as_of=quote_as_of,
     )
 
 
@@ -395,6 +416,7 @@ def _rec_to_trade_irr(rec: _Rec) -> TradeIrr:
         xirr=rec.xirr,
         is_winner=rec.is_winner,
         fx_drift_base=rec.fx_drift_base,
+        quote_as_of=rec.quote_as_of,
     )
 
 
@@ -458,6 +480,7 @@ def _build_scope(recs: list[_Rec], portfolio_label: str) -> ScopeBlock:
         portfolio=_group(portfolio_label, recs) if recs else None,
         portfolio_winners=_group(portfolio_label, winners) if winners else None,
         portfolio_losers=_group(portfolio_label, losers) if losers else None,
+        quotes_as_of=_oldest(r.quote_as_of for r in recs),
     )
 
 
@@ -545,6 +568,9 @@ def _build_pipeline(
         ordered_to_open_count=(ordered_count / open_count) if open_count else None,
         ordered_to_open_capital=(
             ordered_capital / open_capital if open_capital else None
+        ),
+        quotes_as_of=_oldest(
+            q.as_of for t in open_trades if (q := open_prices.get(t.ticker.upper()))
         ),
     )
 
@@ -670,7 +696,7 @@ def compute_analysis(db: Session, user_id: int) -> IrrAnalysis:
         quote = prices.get(t.ticker.upper())
         if quote is None:
             continue  # no live price — cannot mark this position
-        unrealized_recs.append(_build_rec(rates, t, base, quote.price, today))
+        unrealized_recs.append(_build_rec(rates, t, base, quote.price, today, quote.as_of))
 
     # Enhanced idle pool: every trade that committed capital (ordered/open/
     # closed), with its committed date and exit date so we can reconstruct the

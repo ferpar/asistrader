@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import date, timedelta
+from datetime import UTC, date, datetime, timedelta
 
 from sqlalchemy.orm import Session
 
@@ -95,6 +95,7 @@ def test_draft_reanchors_on_live_price(client, db_session: Session, fake_quotes)
     # First draft with no live quote → levels anchored on the last close.
     base = client.post(f"/api/strategies/{strat.id}/draft", json={"ticker": "UP"}).json()
     assert base["reference_price_live"] is False
+    assert base["reference_price_as_of"] is None
     close = base["reference_price"]
     assert close is not None and len(base["presets"]) >= 1
     p0 = base["presets"][0]
@@ -102,11 +103,12 @@ def test_draft_reanchors_on_live_price(client, db_session: Session, fake_quotes)
     # A live quote 10% above the close. The sweep is served from cache, but the
     # levels must re-anchor proportionally (every price is anchor * factor).
     live = close * 1.10
-    fake_quotes.set_quote("UP", live, "USD")
+    fake_quotes.set_quote("UP", live, "USD", as_of=datetime(2026, 12, 14, 9, 50, 3, tzinfo=UTC))
     out = client.post(f"/api/strategies/{strat.id}/draft", json={"ticker": "UP"}).json()
 
     assert db_session.query(SweepResultCache).filter_by(ticker="UP").count() == 1  # cache reused
     assert out["reference_price_live"] is True
+    assert out["reference_price_as_of"] == "2026-12-14T09:50:03Z"
     assert out["reference_price"] == pytest.approx(live)
     q0 = out["presets"][0]
     assert q0["entry"] == pytest.approx(p0["entry"] * 1.10)

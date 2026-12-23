@@ -1,12 +1,15 @@
-"""Yahoo Quotes adapter: live prices from yfinance.
+"""Yahoo Quotes adapter: live prices from yfinance (local development).
 
-This is the only place AsisTrader asks yfinance for a Quote.
+This is the only place AsisTrader asks yfinance for a Quote. Every Quote is
+stamped with the time it was fetched, and a cached Quote keeps that stamp, so
+the port has one shape in both modes (ADR 0010).
 """
 
 import logging
 import threading
 import time
 from collections.abc import Sequence
+from datetime import UTC, datetime
 
 import pandas as pd
 import yfinance as yf
@@ -77,6 +80,7 @@ def _fetch_chunk(
     except Exception:
         logger.exception("Batch yfinance download failed for %s", symbols)
         return out
+    fetched_at = datetime.now(UTC)
 
     if df is None or df.empty:
         return out
@@ -108,7 +112,7 @@ def _fetch_chunk(
                     currency = yf.Ticker(sym).fast_info.get("currency")
                 except Exception:
                     currency = None
-            out[sym] = Quote(sym, last_price, currency)
+            out[sym] = Quote(sym, last_price, currency, fetched_at)
         except Exception:
             logger.exception("Failed to extract batch price for %s", sym)
 
@@ -135,7 +139,7 @@ class YahooQuotes(Quotes):
             price = fast_info.get("lastPrice") or fast_info.get("regularMarketPrice")
             if price is None:
                 return None
-            return Quote(sym, float(price), fast_info.get("currency", "USD"))
+            return Quote(sym, float(price), fast_info.get("currency", "USD"), datetime.now(UTC))
         except Exception:
             logger.exception("Failed to get current price for %s", sym)
             return None
@@ -148,7 +152,8 @@ class YahooQuotes(Quotes):
         avoid swamping Yahoo's rate limiter at scale, the symbol list is split
         into chunks of `PRICE_CHUNK_SIZE`, processed sequentially. Each quote
         is cached for `PRICE_CACHE_TTL_SECONDS`, so a flurry of /prices calls
-        during navigation only pays the network cost once.
+        during navigation only pays the network cost once; a cached Quote keeps
+        the time it was fetched.
 
         Currency is sourced from the local `tickers` table when bound to a
         session (avoids a per-symbol metadata round-trip). For symbols not in

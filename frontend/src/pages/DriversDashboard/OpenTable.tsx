@@ -6,6 +6,7 @@ import { signClass } from '../../components/portfolio/signClass'
 import { SortableTh } from '../../components/table/SortableTh'
 import { ShowMore } from '../../components/table/ShowMore'
 import { ConvergenceChip } from '../../components/ConvergenceChip'
+import { QuoteValue } from '../../components/QuoteTime'
 import shared from './shared.module.css'
 import styles from './OrderedSection.module.css'
 
@@ -87,6 +88,7 @@ export function OpenTable({
   const top = useTopN(sorted, ROW_LIMIT)
 
   const hasHealthData = rows.some((r) => r.health !== null || r.bullishScore !== null)
+  const now = new Date()
 
   if (rows.length === 0) {
     return <p className={shared.empty}>No open trades match this search.</p>
@@ -125,16 +127,22 @@ export function OpenTable({
               </td>
               <td>{r.strategyName ?? <span className={shared.muted}>—</span>}</td>
               <td className={shared.num}>{formatPrice(r.entryPrice)}</td>
-              <td className={shared.num}>{formatPrice(r.currentPrice)}</td>
+              <td className={shared.num}>
+                <QuoteValue asOf={r.quoteAsOf} now={now}>{formatPrice(r.currentPrice)}</QuoteValue>
+              </td>
               <td
                 className={`${shared.num} ${
                   r.unrealizedPnLPct !== null ? signClass(r.unrealizedPnLPct) : ''
                 }`}
               >
-                {formatPctCell(r.unrealizedPnLPct)}
+                <QuoteValue asOf={r.quoteAsOf} now={now}>{formatPctCell(r.unrealizedPnLPct)}</QuoteValue>
               </td>
-              <td className={shared.num}>{formatPctCell(r.distanceToTP)}</td>
-              <td className={shared.num}>{formatPctCell(r.distanceToSL)}</td>
+              <td className={shared.num}>
+                <QuoteValue asOf={r.quoteAsOf} now={now}>{formatPctCell(r.distanceToTP)}</QuoteValue>
+              </td>
+              <td className={shared.num}>
+                <QuoteValue asOf={r.quoteAsOf} now={now}>{formatPctCell(r.distanceToSL)}</QuoteValue>
+              </td>
               <td className={shared.num}>{formatDays(r.holdingDays)}</td>
               <td className={shared.num}>{fmtMoney(r.committedBase, ccy)}</td>
               {hasHealthData && (
@@ -148,7 +156,9 @@ export function OpenTable({
                   </td>
                   <td className={shared.num}>
                     {r.health ? (
-                      <ConvergenceChip score={r.health} title="Health" intro={HEALTH_INTRO} />
+                      <QuoteValue asOf={r.quoteAsOf} now={now}>
+                        <ConvergenceChip score={r.health} title="Health" intro={HEALTH_INTRO} />
+                      </QuoteValue>
                     ) : (
                       <span className={shared.muted}>—</span>
                     )}

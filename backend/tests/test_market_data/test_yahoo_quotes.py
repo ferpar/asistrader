@@ -5,6 +5,7 @@ correctly extracts close prices from both single and multi-symbol returns.
 Currency is sourced from the local tickers table.
 """
 
+from datetime import UTC, datetime
 from unittest.mock import MagicMock, patch
 
 import pandas as pd
@@ -231,6 +232,26 @@ def test_repeat_call_within_ttl_is_a_full_cache_hit(
     out = YahooQuotes(db_session).get_quotes(["ASML", "NVDA"])
     assert mock_download.call_count == 1  # unchanged
     assert out.quotes["ASML"].price == pytest.approx(850.0)
+
+
+@patch("asistrader.market_data.quotes.yahoo.yf.download")
+def test_a_cached_quote_keeps_the_time_it_was_fetched(
+    mock_download: MagicMock,
+    db_session: Session,
+    two_tickers: None,
+) -> None:
+    mock_download.return_value = _multi_frame({"ASML": 850.0, "NVDA": 130.0})
+    fetched_from = datetime.now(UTC)
+    first = YahooQuotes(db_session).get_quotes(["ASML", "NVDA"])
+    fetched_until = datetime.now(UTC)
+
+    later = YahooQuotes(db_session).get_quotes(["ASML", "NVDA"])
+
+    assert mock_download.call_count == 1
+    for sym in ("ASML", "NVDA"):
+        assert fetched_from <= first.quotes[sym].as_of <= fetched_until
+        # Served from the cache: still the time it was fetched, not re-stamped.
+        assert later.quotes[sym].as_of == first.quotes[sym].as_of
 
 
 @patch("asistrader.market_data.quotes.yahoo.yf.download")

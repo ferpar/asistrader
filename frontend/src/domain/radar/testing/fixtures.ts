@@ -107,6 +107,7 @@ export function buildTickerIndicators(overrides?: Partial<TickerIndicators>): Ti
 export function buildLiveMetrics(overrides?: Partial<LiveMetrics>): LiveMetrics {
   return {
     currentPrice: Decimal.from(155),
+    quoteAsOf: null,
     distanceToSL: Decimal.from(-0.25),
     distanceToTP: Decimal.from(0.25),
     distanceToPE: Decimal.from(0.01),

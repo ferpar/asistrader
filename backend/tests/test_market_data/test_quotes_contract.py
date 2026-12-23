@@ -1,8 +1,9 @@
 """The Quotes contract: what every Quotes adapter must do (ADR 0005).
 
 Each adapter is driven through a harness that knows how to make its source
-"know" a price (`given_quote`) or fail (`given_outage`). The assertions only
-use the port, so they hold for every adapter alike. The Yahoo adapter runs
+"know" a price (`given_quote`) or fail (`given_outage`), and when the source
+says a Quote was taken (`assert_taken`: Tickbase's stored time, Yahoo's fetch
+time). The assertions only use the port, so they hold for every adapter alike. The Yahoo adapter runs
 against a stubbed yfinance and the service adapter against a stubbed Tickbase
 — no network.
 
@@ -12,6 +13,7 @@ To add an adapter, add a harness and list it in `ADAPTERS`.
 from __future__ import annotations
 
 from collections.abc import Callable, Iterator
+from datetime import UTC, datetime, timedelta
 
 import pandas as pd
 import pytest
@@ -26,13 +28,25 @@ from asistrader.models.db import Ticker
 from tests.test_market_data.tickbase_stub import TickbaseStub
 
 
+# When the source took the Quotes it is given (the stored kind: fake, service).
+TAKEN = datetime(2026, 12, 14, 9, 50, 3, tzinfo=UTC)
+
+
+def plain(quote: Quote | None) -> tuple[str, float, str | None] | None:
+    """A Quote without its time, which each harness checks on its own."""
+    return None if quote is None else (quote.symbol, quote.price, quote.currency)
+
+
 class FakeHarness:
     def __init__(self) -> None:
         self._fake = FakeQuotes()
         self.adapter: Quotes = self._fake
 
     def given_quote(self, symbol: str, price: float, currency: str) -> None:
-        self._fake.set_quote(symbol, price, currency)
+        self._fake.set_quote(symbol, price, currency, as_of=TAKEN)
+
+    def assert_taken(self, quote: Quote, asked_from: datetime, asked_until: datetime) -> None:
+        assert quote.as_of == TAKEN
 
     def given_outage(self) -> None:
         self._fake.available = False
@@ -97,6 +111,11 @@ class YahooHarness:
         self._db.add(Ticker(symbol=symbol, currency=currency))
         self._db.commit()
 
+    def assert_taken(self, quote: Quote, asked_from: datetime, asked_until: datetime) -> None:
+        # Live: taken when fetched, during the call.
+        assert quote.as_of is not None
+        assert asked_from <= quote.as_of <= asked_until
+
     def given_outage(self) -> None:
         self._yf.down = True
 
@@ -109,7 +128,10 @@ class ServiceHarness:
         self.adapter: Quotes = ServiceQuotes(self._tickbase.client())
 
     def given_quote(self, symbol: str, price: float, currency: str) -> None:
-        self._tickbase.given_quote(symbol, price, currency)
+        self._tickbase.given_quote(symbol, price, currency, as_of=TAKEN)
+
+    def assert_taken(self, quote: Quote, asked_from: datetime, asked_until: datetime) -> None:
+        assert quote.as_of == TAKEN
 
     def given_outage(self) -> None:
         self._tickbase.down = True
@@ -136,7 +158,8 @@ def test_quotes_a_known_symbol(harness) -> None:
 
     batch = harness.adapter.get_quotes(["AAA"])
 
-    assert batch == QuoteBatch(quotes={"AAA": Quote("AAA", 10.5, "USD")}, unpriced=())
+    assert {s: plain(q) for s, q in batch.quotes.items()} == {"AAA": ("AAA", 10.5, "USD")}
+    assert batch.unpriced == ()
 
 
 def test_carries_each_symbols_currency(harness) -> None:
@@ -145,10 +168,23 @@ def test_carries_each_symbols_currency(harness) -> None:
 
     batch = harness.adapter.get_quotes(["AAA", "BBB"])
 
-    assert batch.quotes == {
-        "AAA": Quote("AAA", 10.0, "USD"),
-        "BBB": Quote("BBB", 20.0, "EUR"),
+    assert {s: plain(q) for s, q in batch.quotes.items()} == {
+        "AAA": ("AAA", 10.0, "USD"),
+        "BBB": ("BBB", 20.0, "EUR"),
     }
+
+
+def test_says_when_each_quote_was_taken_in_utc(harness) -> None:
+    harness.given_quote("AAA", 10.0, "USD")
+    harness.given_quote("BBB", 20.0, "EUR")
+
+    asked_from = datetime.now(UTC)
+    batch = harness.adapter.get_quotes(["AAA", "BBB"])
+    asked_until = datetime.now(UTC)
+
+    for quote in batch.quotes.values():
+        harness.assert_taken(quote, asked_from, asked_until)
+        assert quote.as_of.utcoffset() == timedelta(0)
 
 
 def test_reports_symbols_it_cannot_price(harness) -> None:
@@ -193,7 +229,19 @@ def test_an_outage_is_reported_not_raised(harness) -> None:
 def test_quotes_one_known_symbol(harness) -> None:
     harness.given_quote("AAA", 10.5, "EUR")
 
-    assert harness.adapter.get_quote("AAA") == Quote("AAA", 10.5, "EUR")
+    assert plain(harness.adapter.get_quote("AAA")) == ("AAA", 10.5, "EUR")
+
+
+def test_one_quote_says_when_it_was_taken(harness) -> None:
+    harness.given_quote("AAA", 10.5, "EUR")
+
+    asked_from = datetime.now(UTC)
+    quote = harness.adapter.get_quote("AAA")
+    asked_until = datetime.now(UTC)
+
+    assert quote is not None
+    harness.assert_taken(quote, asked_from, asked_until)
+    assert quote.as_of.utcoffset() == timedelta(0)
 
 
 def test_one_unknown_symbol_is_none(harness) -> None:
@@ -203,7 +251,7 @@ def test_one_unknown_symbol_is_none(harness) -> None:
 def test_one_symbol_is_matched_case_insensitively(harness) -> None:
     harness.given_quote("AAA", 10.0, "USD")
 
-    assert harness.adapter.get_quote("aaa") == Quote("AAA", 10.0, "USD")
+    assert plain(harness.adapter.get_quote("aaa")) == ("AAA", 10.0, "USD")
 
 
 def test_one_symbol_during_an_outage_is_none(harness) -> None:

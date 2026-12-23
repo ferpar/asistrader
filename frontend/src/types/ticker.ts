@@ -54,4 +54,6 @@ export interface TickerPriceResponse {
   price: number | null
   currency: string | null
   valid: boolean
+  /** When the Quote was taken (ISO 8601, UTC). Null/absent when unpriced or unknown. */
+  as_of?: string | null
 }

@@ -2,6 +2,7 @@ import { useEffect } from 'react'
 import { observer } from '@legendapp/state/react'
 import { useIrrStore } from '../../container/ContainerContext'
 import { CollapsibleSection } from '../../components/CollapsibleSection'
+import { QuoteAsOf } from '../../components/QuoteTime'
 import { DailySection } from './DailySection'
 import { OpenSection } from './OpenSection'
 import { OrderedSection } from './OrderedSection'
@@ -43,8 +44,8 @@ export const DriversDashboard = observer(function DriversDashboard() {
               <>
                 <p className={shared.note}>
                   Snapshot of how your active trades sit across plan → ordered → open.
-                  Open capital is marked at the current price; plan/ordered use the
-                  intended investment.
+                  Open capital is marked at the latest Quote; plan/ordered use the
+                  intended investment. <QuoteAsOf asOf={analysis.pipeline.quotesAsOf} />
                 </p>
                 <PipelineCard pipeline={analysis.pipeline} ccy={analysis.baseCurrency} />
               </>

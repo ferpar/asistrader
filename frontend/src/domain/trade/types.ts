@@ -65,10 +65,15 @@ export interface PriceData {
   price: Decimal | null
   currency: string | null
   valid: boolean
+  /** When the Quote was taken; null when unpriced or the source didn't say. */
+  asOf: Date | null
 }
 
 export interface LiveMetrics {
   currentPrice: Decimal | null
+  /** When the Quote `currentPrice` (and every figure here) is measured at was
+   *  taken; null without a price or when its time is unknown. */
+  quoteAsOf: Date | null
   distanceToSL: Decimal | null
   distanceToTP: Decimal | null
   distanceToPE: Decimal | null

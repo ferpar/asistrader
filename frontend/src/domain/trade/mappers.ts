@@ -1,4 +1,5 @@
 import { Decimal } from '../shared/Decimal'
+import { parseQuoteTime } from '../shared/quoteTime'
 import { parseDateOnly } from '../../utils/dateOnly'
 import type {
   TradeDTO,
@@ -89,6 +90,7 @@ export function mapPriceData(dto: PriceDataDTO): PriceData {
     price: dto.price !== null ? Decimal.from(dto.price) : null,
     currency: dto.currency,
     valid: dto.valid,
+    asOf: dto.valid ? parseQuoteTime(dto.as_of) : null,
   }
 }
 
