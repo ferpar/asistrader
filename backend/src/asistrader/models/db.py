@@ -53,6 +53,8 @@ class ExitType(str, PyEnum):
 
     SL = "sl"
     TP = "tp"
+    # Paid out by a Split that left no whole unit (Split Adjustment, ADR 0009).
+    SPLIT = "split"
 
 
 class ExitLevelType(str, PyEnum):
@@ -86,6 +88,7 @@ class AlertKind(str, PyEnum):
     ENTRY = "entry"
     SLTP = "sltp"
     LAYERED = "layered"
+    SPLIT = "split"
 
 
 class Bias(str, PyEnum):
@@ -320,6 +323,9 @@ class Trade(Base):
     strategy_rel = relationship("Strategy", back_populates="trades")
     user_rel = relationship("User", back_populates="trades")
     exit_levels = relationship("ExitLevel", back_populates="trade_rel", cascade="all, delete-orphan")
+    split_adjustments = relationship(
+        "TradeSplitAdjustment", back_populates="trade_rel", cascade="all, delete-orphan"
+    )
     alert_dismissals = relationship(
         "AlertDismissal", back_populates="trade_rel", cascade="all, delete-orphan"
     )
@@ -501,6 +507,45 @@ class ExitLevel(Base):
     )
 
     trade_rel = relationship("Trade", back_populates="exit_levels")
+
+
+class TradeSplitAdjustment(Base):
+    """A Split Adjustment (GLOSSARY.md, ADR 0009): the one-time rewrite of a
+    Trade for a Split its life crosses. One per (Trade, Split), so a Split is
+    never applied twice.
+
+    `outcome`: `adjusted` (units multiplied, prices divided), `already_new`
+    (the Trade was already in the new basis: nothing changed), `closed` (an
+    open Trade left without a whole unit, paid out) or `canceled` (a plan or
+    ordered Trade left without a whole unit). `before`/`after` snapshot the
+    Trade (units, remaining units, entry price, amount, Exit Levels).
+    `cash_units` were paid out at `cash_price` (new basis) on `cash_date`,
+    posted as `cash_event` (a Benefit or Loss that reopening the Trade keeps);
+    `cash_units` without a `cash_price` are owed until a close on or after
+    the Split is stored.
+    """
+
+    __tablename__ = "trade_split_adjustments"
+
+    id = Column(Integer, primary_key=True)
+    trade_id = Column(Integer, ForeignKey("trades.id", ondelete="CASCADE"), nullable=False)
+    split_date = Column(Date, nullable=False)
+    ratio = Column(Numeric(28, 10), nullable=False)
+    spin_off = Column(Boolean, nullable=False, default=False)
+    outcome = Column(String(16), nullable=False)
+    before = Column(JSON, nullable=False)
+    after = Column(JSON, nullable=False)
+    cash_units = Column(Float, nullable=True)
+    cash_price = Column(Float, nullable=True)
+    cash_date = Column(Date, nullable=True)
+    cash_event_id = Column(Integer, ForeignKey("fund_events.id", ondelete="SET NULL"), nullable=True)
+    applied_at = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
+
+    __table_args__ = (
+        UniqueConstraint("trade_id", "split_date", name="uq_trade_split_adjustments_trade_split"),
+    )
+
+    trade_rel = relationship("Trade", back_populates="split_adjustments")
 
 
 class FundEvent(Base):

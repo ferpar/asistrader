@@ -1,5 +1,6 @@
 export type TradeStatus = 'plan' | 'ordered' | 'open' | 'close' | 'canceled'
-export type ExitType = 'sl' | 'tp'
+/** `split`: paid out by a Split that left no whole unit (ADR 0009). */
+export type ExitType = 'sl' | 'tp' | 'split'
 export type CancelReason = 'input_error' | 'market_conditions' | 'ticker_fundamentals' | 'other'
 export type OrderType = 'limit' | 'stop' | 'market'
 export type TimeInEffect = 'day' | 'gtc' | 'gtd'
@@ -216,6 +217,38 @@ export interface LayeredAlert {
   also_would_have_hit: string[]
 }
 
+export interface SplitAlertLevel {
+  level_type: ExitLevelType
+  order_index: number
+  price_before: number
+  price_after: number
+}
+
+/** A Split Adjustment's notice (ADR 0009). `hit_date` is the Split's date. */
+export interface SplitAlert {
+  trade_id: number
+  ticker: string
+  hit_date: string
+  ratio: number
+  spin_off: boolean
+  outcome: SplitOutcome
+  units_before: number | null
+  units_after: number | null
+  entry_before: number | null
+  entry_after: number | null
+  levels: SplitAlertLevel[]
+  cash_units: number | null
+  cash_price: number | null
+  exit_price: number | null
+  currency: string | null
+  price_hint: number | null
+  alert_kind: string
+  level_key: string
+  dismissed: boolean
+}
+
+export type SplitOutcome = 'adjusted' | 'already_new' | 'closed' | 'canceled'
+
 /** Identifies an alert for the dismissal blacklist. */
 export interface AlertDismissRequest {
   trade_id: number
@@ -228,6 +261,8 @@ export interface TradeDetectionResponse {
   entry_alerts: EntryAlert[]
   sltp_alerts: SLTPAlert[]
   layered_alerts: LayeredAlert[]
+  split_alerts?: SplitAlert[]
+  split_adjusted_count?: number
   auto_opened_count: number
   auto_closed_count: number
   partial_close_count: number
@@ -246,6 +281,7 @@ export type PriceDataDTO = PriceData
 export type EntryAlertDTO = EntryAlert
 export type SLTPAlertDTO = SLTPAlert
 export type LayeredAlertDTO = LayeredAlert
+export type SplitAlertDTO = SplitAlert
 export type TradeDetectionResponseDTO = TradeDetectionResponse
 
 // Detection trace DTOs (snake_case wire format from the backend)

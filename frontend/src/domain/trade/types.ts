@@ -1,5 +1,5 @@
 import { Decimal } from '../shared/Decimal'
-import { TradeStatus, ExitType, ExitLevelType, ExitLevelStatus, SLTPHitType, EntryHitType, CancelReason, OrderType, TimeInEffect, HitKind } from '../../types/trade'
+import { TradeStatus, ExitType, ExitLevelType, ExitLevelStatus, SLTPHitType, EntryHitType, CancelReason, OrderType, TimeInEffect, HitKind, SplitOutcome } from '../../types/trade'
 
 export type { HitKind }
 
@@ -143,15 +143,47 @@ export interface LayeredAlert {
   alsoWouldHaveHit: string[]
 }
 
+export interface SplitAlertLevel {
+  levelType: ExitLevelType
+  orderIndex: number
+  priceBefore: Decimal
+  priceAfter: Decimal
+}
+
+/** A Split Adjustment's notice (ADR 0009): what a Split changed in a Trade.
+ *  `hitDate` is the Split's date. */
+export interface SplitAlert {
+  tradeId: number
+  ticker: string
+  hitDate: string
+  ratio: number
+  spinOff: boolean
+  outcome: SplitOutcome
+  unitsBefore: number | null
+  unitsAfter: number | null
+  entryBefore: Decimal | null
+  entryAfter: Decimal | null
+  levels: SplitAlertLevel[]
+  cashUnits: number | null
+  cashPrice: Decimal | null
+  exitPrice: Decimal | null
+  currency: string | null
+  priceHint: number | null
+  alertKind: string
+  levelKey: string
+  dismissed: boolean
+}
+
 export interface DetectionResult {
+  splitAdjustedCount: number
   autoOpenedCount: number
   autoClosedCount: number
   partialCloseCount: number
   conflictCount: number
 }
 
-/** Any of the three alert kinds — all share the dismissal-signature fields. */
-export type AnyAlert = EntryAlert | SLTPAlert | LayeredAlert
+/** Any alert kind — all share the dismissal-signature fields. */
+export type AnyAlert = EntryAlert | SLTPAlert | LayeredAlert | SplitAlert
 
 // --- Detection trace (mirrors backend ScanTrace / BarEval / LevelCheck) ---
 

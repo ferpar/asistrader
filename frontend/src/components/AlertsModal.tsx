@@ -34,7 +34,7 @@ function kindBadgeTitle(kind: string): string {
   }
 }
 
-type SectionId = 'pe' | 'sl' | 'tp' | 'conflict' | 'layered'
+type SectionId = 'pe' | 'sl' | 'tp' | 'conflict' | 'layered' | 'split'
 
 const SECTIONS: { id: SectionId; label: string }[] = [
   { id: 'pe', label: 'PE — Entry hits' },
@@ -42,6 +42,7 @@ const SECTIONS: { id: SectionId; label: string }[] = [
   { id: 'tp', label: 'TP — Take-profit hits' },
   { id: 'conflict', label: 'Conflicts — SL & TP same day' },
   { id: 'layered', label: 'Layered — Partial closes' },
+  { id: 'split', label: 'Splits — Trades adjusted' },
 ]
 
 /**
@@ -91,12 +92,14 @@ export const AlertsModal = observer(function AlertsModal({ onClose, onTakeAction
   const total = showDiscarded ? alerts.dismissedCount : alerts.activeCount
 
   const rowClass = (a: AnyAlert): string => {
+    if (a.alertKind === 'split') return 'alertSplit'
     if (a.alertKind === 'entry') return alerts.getEntryAlertClass(a as EntryAlert)
     if (a.alertKind === 'layered') return alerts.getLayeredAlertClass(a as LayeredAlert)
     return alerts.getSltpAlertClass(a as SLTPAlert)
   }
 
   const rowIcon = (a: AnyAlert): string => {
+    if (a.alertKind === 'split') return '÷'
     if (a.alertKind === 'entry') return alerts.getEntryAlertIcon(a as EntryAlert)
     if (a.alertKind === 'layered') return alerts.getLayeredAlertIcon(a as LayeredAlert)
     return alerts.getSltpAlertIcon(a as SLTPAlert)
@@ -183,7 +186,7 @@ export const AlertsModal = observer(function AlertsModal({ onClose, onTakeAction
                           <span className={styles.icon}>{rowIcon(alert)}</span>
                           <span className={styles.ticker}>{alert.ticker}</span>
                           <span className={styles.date}>{alert.hitDate}</span>
-                          {alert.hitKind !== 'intraday' && (
+                          {'hitKind' in alert && alert.hitKind !== 'intraday' && (
                             <span
                               className={`${styles.kindBadge} ${styles[`kind_${alert.hitKind}`] ?? ''}`}
                               title={kindBadgeTitle(alert.hitKind)}
@@ -206,13 +209,15 @@ export const AlertsModal = observer(function AlertsModal({ onClose, onTakeAction
                               {action.label}
                             </button>
                           )}
-                          <button
-                            className={styles.btnWhy}
-                            title="Show detection trace"
-                            onClick={() => setTraceTarget({ tradeId: alert.tradeId, ticker: alert.ticker })}
-                          >
-                            Why?
-                          </button>
+                          {alert.alertKind !== 'split' && (
+                            <button
+                              className={styles.btnWhy}
+                              title="Show detection trace"
+                              onClick={() => setTraceTarget({ tradeId: alert.tradeId, ticker: alert.ticker })}
+                            >
+                              Why?
+                            </button>
+                          )}
                           {showDiscarded ? (
                             <button
                               className={styles.btnRestore}

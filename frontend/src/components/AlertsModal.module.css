@@ -338,6 +338,13 @@
   color: var(--color-distance-warning-text);
 }
 
+/* A Split Adjustment's notice: informational, the broker's orders to check. */
+.alertSplit {
+  background-color: var(--color-distance-warning-bg);
+  border: 1px solid var(--color-border);
+  color: var(--color-text);
+}
+
 .alertAutoClosed {
   background-color: var(--color-surface);
   border: 1px solid var(--color-border);

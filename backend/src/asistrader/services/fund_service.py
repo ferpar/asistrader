@@ -3,10 +3,11 @@
 import logging
 from datetime import date, datetime, timezone
 
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from asistrader import market_data
-from asistrader.models.db import FundEvent, FundEventType, UserFundSettings
+from asistrader.models.db import FundEvent, FundEventType, TradeSplitAdjustment, UserFundSettings
 from asistrader.services import fx_service
 
 
@@ -656,7 +657,11 @@ def handle_trade_reopen(db: Session, trade) -> None:
         reserve.voided = False
         reserve.voided_at = None
 
-    # Void the non-voided benefit/loss events created on close for this trade.
+    # Void the non-voided benefit/loss events created on close for this trade
+    # (not the cash a Split Adjustment paid for a fractional unit: it stays).
+    split_cash = select(TradeSplitAdjustment.cash_event_id).where(
+        TradeSplitAdjustment.trade_id == trade.id, TradeSplitAdjustment.cash_event_id.isnot(None)
+    )
     pnl_events = (
         db.query(FundEvent)
         .filter(
@@ -664,6 +669,7 @@ def handle_trade_reopen(db: Session, trade) -> None:
             FundEvent.trade_id == trade.id,
             FundEvent.event_type.in_([FundEventType.BENEFIT, FundEventType.LOSS]),
             FundEvent.voided == False,  # noqa: E712
+            FundEvent.id.notin_(split_cash),
         )
         .all()
     )

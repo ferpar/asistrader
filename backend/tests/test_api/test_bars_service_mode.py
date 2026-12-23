@@ -210,15 +210,21 @@ def test_portfolio_values_and_history_follow_the_services_closes_and_splits(
 
 @pytest.mark.usefixtures("same_data_stored")
 def test_sl_tp_detection_scans_the_services_bars(
-    client: TestClient, mode, sample_trade: Trade, tickbase: TickbaseStub
+    client: TestClient, mode, sample_trade: Trade, tickbase: TickbaseStub, db_session: Session
 ) -> None:
+    # Started on ASML's Split day, so no Split Adjustment rewrites it: the
+    # fixture's bars aren't restated for that Split.
+    sample_trade.date_planned = sample_trade.date_actual = SPLIT[1]
+    db_session.commit()
+
     def detect() -> dict:
         return _ok(client.post("/api/trades/detect-hits"))
 
     in_yahoo_mode, in_service_mode = _both_modes(mode, detect)
 
     assert in_service_mode == in_yahoo_mode
-    assert _paths(tickbase) == {"/v1/bars/query"}
+    # Splits too: detection applies Split Adjustments before it scans (ADR 0009).
+    assert _paths(tickbase) == {"/v1/bars/query", "/v1/splits"}
     [alert] = in_service_mode["sltp_alerts"]
     assert (alert["level_key"], alert["hit_date"]) == ("sl", "2025-01-17")
 

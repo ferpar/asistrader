@@ -1,4 +1,4 @@
-import type { AnyAlert, EntryAlert, HitKind, SLTPAlert, LayeredAlert } from '../domain/trade/types'
+import type { AnyAlert, EntryAlert, HitKind, SLTPAlert, LayeredAlert, SplitAlert } from '../domain/trade/types'
 import { formatPrice } from './priceFormat'
 
 /**
@@ -12,7 +12,58 @@ import { formatPrice } from './priceFormat'
 export function buildAlertMessage(alert: AnyAlert): string {
   if (alert.alertKind === 'entry') return buildEntryMessage(alert as EntryAlert)
   if (alert.alertKind === 'layered') return buildLayeredMessage(alert as LayeredAlert)
+  if (alert.alertKind === 'split') return buildSplitMessage(alert as SplitAlert)
   return buildSltpMessage(alert as SLTPAlert)
+}
+
+/** "2-for-1", "3-for-2", "1-for-25": a split's ratio (new units per old). */
+export function describeSplitRatio(ratio: number): string {
+  for (let q = 1; q <= 10; q++) {
+    const p = Math.round(ratio * q)
+    if (p > 0 && Math.abs(p / q / ratio - 1) < 1e-6) return `${p}-for-${q}`
+  }
+  const inverse = 1 / ratio
+  for (let p = 1; p <= 10; p++) {
+    const q = Math.round(inverse * p)
+    if (q > 0 && Math.abs(q / p / inverse - 1) < 1e-6) return `${p}-for-${q}`
+  }
+  return `ratio ${Number(ratio.toPrecision(4))}`
+}
+
+const BROKER_CHECK = "Check your broker's orders: many brokers cancel open orders on a split."
+
+function buildSplitMessage(a: SplitAlert): string {
+  const event = a.spinOff
+    ? `${a.ticker} spin-off on ${a.hitDate} (ratio ${Number(a.ratio.toPrecision(4))})`
+    : `${a.ticker} split ${describeSplitRatio(a.ratio)} on ${a.hitDate}`
+  const units = (n: number | null) => (n === null ? '?' : n.toLocaleString())
+  if (a.outcome === 'already_new') {
+    return `${event}: this Trade was already in the new basis, nothing changed.`
+  }
+  if (a.outcome === 'canceled') {
+    return `${event} left no whole unit: Trade canceled.`
+  }
+  if (a.outcome === 'closed') {
+    const at = a.exitPrice ? ` at ${price(a, a.exitPrice.toNumber())} each` : ''
+    return `${event} left no whole unit: Trade closed, ${units(a.unitsBefore)} units paid out${at}.`
+  }
+  const changes = [`${units(a.unitsBefore)} → ${units(a.unitsAfter)} units`]
+  if (a.entryBefore && a.entryAfter) {
+    changes.push(`entry ${price(a, a.entryBefore.toNumber())} → ${price(a, a.entryAfter.toNumber())}`)
+  }
+  const counts = new Map<string, number>()
+  for (const lv of a.levels) counts.set(lv.levelType, (counts.get(lv.levelType) ?? 0) + 1)
+  for (const lv of a.levels) {
+    const label = lv.levelType.toUpperCase() + ((counts.get(lv.levelType) ?? 0) > 1 ? String(lv.orderIndex) : '')
+    changes.push(`${label} ${price(a, lv.priceBefore.toNumber())} → ${price(a, lv.priceAfter.toNumber())}`)
+  }
+  const fraction = a.cashUnits ? Number(a.cashUnits.toPrecision(3)) : null
+  const cash = fraction === null
+    ? ''
+    : a.cashPrice
+      ? ` ${fraction} units paid out in cash at ${price(a, a.cashPrice.toNumber())}.`
+      : ` ${fraction} units to be paid out in cash at the first close on or after it.`
+  return `${event}: ${changes.join(', ')}.${cash} ${BROKER_CHECK}`
 }
 
 function price(alert: { currency: string | null; priceHint: number | null }, value: number): string {

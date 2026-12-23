@@ -11,7 +11,9 @@ export function createStubTradeRepository(overrides?: Partial<ITradeRepository>)
       entryAlerts: [],
       sltpAlerts: [],
       layeredAlerts: [],
+      splitAlerts: [],
       result: {
+        splitAdjustedCount: 0,
         autoOpenedCount: 0,
         autoClosedCount: 0,
         partialCloseCount: 0,

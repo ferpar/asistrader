@@ -255,6 +255,8 @@ def detect_trade_hits(
         entry_alerts=result["entry_alerts"],
         sltp_alerts=result["sltp_alerts"],
         layered_alerts=result["layered_alerts"],
+        split_alerts=result["split_alerts"],
+        split_adjusted_count=result["split_adjusted_count"],
         auto_opened_count=result["auto_opened_count"],
         auto_closed_count=result["auto_closed_count"],
         partial_close_count=result["partial_close_count"],

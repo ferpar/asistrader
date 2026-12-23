@@ -73,6 +73,8 @@ def test_the_worker_knows_the_periodic_tasks() -> None:
     assert periodic == {
         "asistrader.tasks.retry_stalled_jobs": "*/10 * * * *",
         "asistrader.tasks.prune_finished_jobs": "30 3 * * *",
+        # Every hour, at a quarter to: Split Adjustments of live Trades.
+        "asistrader.tasks.apply_split_adjustments": "45 * * * *",
         # Every hour, at a quarter past.
         "asistrader.tasks.refresh_vigor_history": "15 * * * *",
     }

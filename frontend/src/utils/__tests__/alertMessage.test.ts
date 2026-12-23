@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
-import { buildAlertMessage } from '../alertMessage'
+import { buildAlertMessage, describeSplitRatio } from '../alertMessage'
 import { Decimal } from '../../domain/shared/Decimal'
-import type { EntryAlert, SLTPAlert, LayeredAlert } from '../../domain/trade/types'
+import type { EntryAlert, SLTPAlert, LayeredAlert, SplitAlert } from '../../domain/trade/types'
 
 const entry = (over: Partial<EntryAlert> = {}): EntryAlert => ({
   tradeId: 1,
@@ -156,5 +156,71 @@ describe('buildAlertMessage', () => {
     it('renders GBp pence with the GBp suffix', () => {
       expect(buildAlertMessage(layered())).toContain('95.00 GBp')
     })
+  })
+})
+
+describe('split notices (ADR 0009)', () => {
+  const split = (over: Partial<SplitAlert> = {}): SplitAlert => ({
+    tradeId: 641,
+    ticker: 'SNDK',
+    hitDate: '2026-11-20',
+    ratio: 8,
+    spinOff: false,
+    outcome: 'adjusted',
+    unitsBefore: 1,
+    unitsAfter: 8,
+    entryBefore: Decimal.from(1716.8),
+    entryAfter: Decimal.from(214.6),
+    levels: [
+      { levelType: 'sl', orderIndex: 1, priceBefore: Decimal.from(610.27), priceAfter: Decimal.from(76.28) },
+    ],
+    cashUnits: null,
+    cashPrice: null,
+    exitPrice: null,
+    currency: 'USD',
+    priceHint: 2,
+    alertKind: 'split',
+    levelKey: 'split',
+    dismissed: false,
+    ...over,
+  })
+
+  it('tells what the Split changed and to check the broker', () => {
+    expect(buildAlertMessage(split())).toBe(
+      'SNDK split 8-for-1 on 2026-11-20: 1 → 8 units, entry $1,716.80 → $214.60, SL $610.27 → $76.28. '
+        + "Check your broker's orders: many brokers cancel open orders on a split.",
+    )
+  })
+
+  it('names a spin-off and the cash paid for a fraction', () => {
+    const message = buildAlertMessage(split({
+      ticker: 'SPGI', ratio: 1.057, spinOff: true, unitsBefore: 6, unitsAfter: 6, levels: [],
+      entryBefore: Decimal.from(416.89), entryAfter: Decimal.from(394.41),
+      cashUnits: 0.342, cashPrice: Decimal.from(400),
+    }))
+    expect(message).toContain('SPGI spin-off on 2026-11-20 (ratio 1.057)')
+    expect(message).toContain('0.342 units paid out in cash at $400.00.')
+  })
+
+  it('says when the cash for a fraction is still owed', () => {
+    const message = buildAlertMessage(split({
+      ticker: 'SPGI', ratio: 1.057, spinOff: true, unitsBefore: 6, unitsAfter: 6, levels: [],
+      cashUnits: 0.342, cashPrice: null,
+    }))
+    expect(message).toContain('0.342 units to be paid out in cash at the first close on or after it.')
+  })
+
+  it('tells a Trade left as it was, closed or canceled', () => {
+    expect(buildAlertMessage(split({ outcome: 'already_new' }))).toBe(
+      'SNDK split 8-for-1 on 2026-11-20: this Trade was already in the new basis, nothing changed.',
+    )
+    expect(buildAlertMessage(split({ outcome: 'closed', ratio: 0.04, unitsBefore: 15, exitPrice: Decimal.from(2.2) }))).toBe(
+      'SNDK split 1-for-25 on 2026-11-20 left no whole unit: Trade closed, 15 units paid out at $2.20 each.',
+    )
+    expect(buildAlertMessage(split({ outcome: 'canceled' }))).toContain('left no whole unit: Trade canceled.')
+  })
+
+  it('describes ratios as brokers do', () => {
+    expect([2, 1.5, 0.04, 0.1, 25].map(describeSplitRatio)).toEqual(['2-for-1', '3-for-2', '1-for-25', '1-for-10', '25-for-1'])
   })
 })
