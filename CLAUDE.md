@@ -49,7 +49,7 @@ python scripts/seed_data.py                       # Seed sample data
 - **Domain-driven** structure: each domain (`trade/`, `ticker/`, `strategy/`, `marketData/`) has its own repository interface, HTTP implementation, types, and mappers
 - **Repository pattern**: `ITradeRepository` interface → `HttpTradeRepository` implementation. Mappers convert API DTOs to domain types (handling `snake_case` → `camelCase`)
 - **Stores**: `TradeStore` and `TickerStore` manage state using `@legendapp/state` (observable state)
-- **LiveMetricsStore**: fetches live prices and computes real-time P&L metrics
+- **LiveMetricsStore**: fetches Quotes for the active Trades' tickers only and computes real-time P&L metrics. Nothing quotes the whole universe: Radar shows each instrument's Last Close from the stored bars (ADR 0010)
 - **Container pattern**: `AppContainer` wires up all repositories and stores, provided via React context (`ContainerContext`)
 - **Decimal handling**: `big.js` via `domain/shared/Decimal.ts` for precise financial calculations
 - **Styling**: CSS Modules (`.module.css` files co-located with components)
