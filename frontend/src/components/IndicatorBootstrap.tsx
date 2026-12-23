@@ -13,7 +13,10 @@ import { computeUniverse, universeKey } from '../domain/radar/IndicatorStore'
  *
  * It loads again only when the universe's symbols change: pages reload tickers
  * and trades on mount, and each reload is a new array holding the same symbols,
- * which would otherwise sync, fetch and quote the whole universe once more.
+ * which would otherwise sync and fetch the whole universe once more.
+ *
+ * Nothing here asks for Quotes: Radar shows each instrument's Last Close from
+ * the stored bars (ADR 0010).
  */
 export const IndicatorBootstrap = observer(function IndicatorBootstrap() {
   const tickerStore = useTickerStore()

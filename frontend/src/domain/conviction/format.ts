@@ -1,4 +1,5 @@
 import type { ConvictionEntry, ConvictionValue } from './types'
+import { formatDayMonth } from '../../utils/dateOnly'
 
 /** "+2", "+1", "0", "−1", "−2"; "—" for none. */
 export function fmtConviction(value: ConvictionValue | null): string {
@@ -29,15 +30,6 @@ export function convictionTone(value: ConvictionValue | null): ConvictionTone {
   return value === null ? 'none' : TONES[value]
 }
 
-/** "3 Dec", with the year when it isn't `now`'s. */
-function fmtDay(date: Date, now: Date): string {
-  return date.toLocaleDateString('en-GB', {
-    day: 'numeric',
-    month: 'short',
-    ...(date.getFullYear() !== now.getFullYear() && { year: 'numeric' }),
-  })
-}
-
 const label = (value: ConvictionValue | null) => (value === null ? 'none' : fmtConviction(value))
 
 /**
@@ -49,8 +41,8 @@ export function describeConvictionHistory(history: readonly ConvictionEntry[], n
   return history
     .map((entry, i) =>
       i === 0
-        ? `${label(entry.value)} since ${fmtDay(entry.setAt, now)}`
-        : `was ${label(entry.value)} from ${fmtDay(entry.setAt, now)}`,
+        ? `${label(entry.value)} since ${formatDayMonth(entry.setAt, now)}`
+        : `was ${label(entry.value)} from ${formatDayMonth(entry.setAt, now)}`,
     )
     .join(' · ')
 }

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { parseDateOnly, localTodayIso, toLocalDateIso } from '../dateOnly'
+import { parseDateOnly, localTodayIso, toLocalDateIso, formatDayMonth } from '../dateOnly'
 
 describe('parseDateOnly', () => {
   it('returns a Date that renders as the same day in local time', () => {
@@ -48,5 +48,17 @@ describe('localTodayIso', () => {
       `${String(today.getMonth() + 1).padStart(2, '0')}-` +
       `${String(today.getDate()).padStart(2, '0')}`
     expect(localTodayIso()).toBe(expected)
+  })
+})
+
+describe('formatDayMonth', () => {
+  const now = new Date(2026, 11, 23, 9, 0)
+
+  it("is the day and short month within now's year", () => {
+    expect(formatDayMonth(new Date(2026, 11, 3, 12), now)).toBe('3 Dec')
+  })
+
+  it("adds the year outside now's year", () => {
+    expect(formatDayMonth(new Date(2025, 11, 30, 12), now)).toBe('30 Dec 2025')
   })
 })

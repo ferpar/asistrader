@@ -51,3 +51,12 @@ export function toLocalDateIso(date: Date): string {
   const day = String(date.getDate()).padStart(2, '0')
   return `${year}-${month}-${day}`
 }
+
+/** "3 Dec", with the year when it isn't `now`'s ("30 Dec 2025"). */
+export function formatDayMonth(date: Date, now = new Date()): string {
+  return date.toLocaleDateString('en-GB', {
+    day: 'numeric',
+    month: 'short',
+    ...(date.getFullYear() !== now.getFullYear() && { year: 'numeric' }),
+  })
+}

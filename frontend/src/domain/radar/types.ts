@@ -88,6 +88,7 @@ export interface RsiIndicator {
 export interface TickerIndicators {
   symbol: string
   name: string | null
+  /** The Last Close: the close of the newest stored (finished) session; `lastClose(datedCloses)` gives it with its date. */
   currentPrice: number | null
   sma: SmaStructure
   priceChanges: PriceChanges
