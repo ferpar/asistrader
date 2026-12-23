@@ -150,6 +150,14 @@ _Avoid_: Mercado, country (alone)
 The venue of an instrument's listing, as TradingView names it (the prefix of its TradingView Code, e.g. `BME`, `NASDAQ`).
 _Avoid_: Market (reserved for the country), bolsa
 
+**Quote**:
+An instrument's latest price, possibly taken mid-session, always shown with the time it was taken. Up to about an hour old on a weekday, and stale once more than two hours old on one. What figures about the user's active Trades are measured at, and what a new Trade or Transaction starts from (the Last Close when an instrument has no Quote yet).
+_Avoid_: Live price, current price
+
+**Last Close**:
+The close of an instrument's latest finished session, always shown with its date. What Radar and Portfolios are measured at.
+_Avoid_: Current price, latest quote
+
 **Conviction**:
 A user's own rating of an instrument, from -2 to +2, reached by manual analysis. Each change is dated; the latest counts.
 _Avoid_: Manual score, TradingView rating
