@@ -299,6 +299,26 @@ describe('LiveMetricsStore re-reading', () => {
     metricsStore.stopRereading()
   })
 
+  it('tells its listeners after each scheduled re-read, not after a page read', async () => {
+    const { metricsStore } = await loaded()
+    const tab = fakeVisibility()
+    const listener = vi.fn()
+    const unsubscribe = metricsStore.onReread(listener)
+    metricsStore.startRereading({ visibility: tab.visibility })
+
+    await metricsStore.refreshPrices()
+    expect(listener).not.toHaveBeenCalled()
+
+    await vi.advanceTimersByTimeAsync(QUOTE_REREAD_INTERVAL_MS)
+    expect(listener).toHaveBeenCalledTimes(1)
+
+    unsubscribe()
+    await vi.advanceTimersByTimeAsync(QUOTE_REREAD_INTERVAL_MS)
+    expect(listener).toHaveBeenCalledTimes(1)
+
+    metricsStore.stopRereading()
+  })
+
   it('runs one schedule however many times it is started, and stopping ends it', async () => {
     const { metricsStore, fetchBatchPrices } = await loaded()
     const tab = fakeVisibility()

@@ -1,6 +1,6 @@
 import { useEffect } from 'react'
 import { observer } from '@legendapp/state/react'
-import { useIrrStore } from '../../container/ContainerContext'
+import { useIrrStore, useLiveMetricsStore } from '../../container/ContainerContext'
 import { CollapsibleSection } from '../../components/CollapsibleSection'
 import { QuoteAsOf } from '../../components/QuoteTime'
 import { DailySection } from './DailySection'
@@ -12,10 +12,18 @@ import shared from './shared.module.css'
 
 export const DriversDashboard = observer(function DriversDashboard() {
   const store = useIrrStore()
+  const liveMetricsStore = useLiveMetricsStore()
 
   useEffect(() => {
     store.loadAnalysis()
   }, [store])
+
+  // Pipeline and Unrealized are marked at the Quotes too: read them again
+  // whenever the Quotes of active Trades are re-read (ADR 0010).
+  useEffect(
+    () => liveMetricsStore.onReread(() => void store.loadAnalysis()),
+    [liveMetricsStore, store],
+  )
 
   const analysis = store.analysis$.get()
   const loading = store.loading$.get()

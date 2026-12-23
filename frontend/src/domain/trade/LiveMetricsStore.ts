@@ -3,7 +3,7 @@ import { IPriceProvider } from './ITradeRepository'
 import { TradeStore } from './TradeStore'
 import { computeMetrics } from './computeMetrics'
 import { fetchPricesInChunks } from './fetchPricesInChunks'
-import { scheduleQuoteRereads, type PageVisibility } from './quoteRereads'
+import { scheduleQuoteRereads, type QuoteRereadOptions } from './quoteRereads'
 import type { PriceData, LiveMetrics } from './types'
 
 export class LiveMetricsStore {
@@ -15,11 +15,10 @@ export class LiveMetricsStore {
    * The request currently in flight, keyed by the symbol set it covers.
    *
    * Several components mount at once and each calls `refreshPrices()` from its
-   * own effect (the trades table, the radar view, the drivers sections). Every
-   * one of those is a POST that the backend answers by calling yfinance, and
-   * each occupies a worker thread and a DB connection for the whole round-trip.
-   * Firing four identical ones on a single page load is how a slow upstream
-   * turns into a starved server, so concurrent callers share one request.
+   * own effect (the trades table, the radar view, the drivers sections), and
+   * the re-read schedule calls it too. Every one of those is a POST that
+   * occupies a backend worker thread and a DB connection for the whole
+   * round-trip, so concurrent callers share one request.
    */
   private inFlight: { key: string; promise: Promise<void> } | null = null
 
@@ -28,6 +27,9 @@ export class LiveMetricsStore {
 
   /** Stops the running re-read schedule; null when none is running. */
   private stopRereads: (() => void) | null = null
+
+  /** Called after each scheduled re-read (`onReread`). */
+  private readonly rereadListeners = new Set<() => void>()
 
   readonly metrics$ = computed<Record<number, LiveMetrics>>(() => {
     const activeTrades = this.tradeStore.activeTrades$.get()
@@ -65,10 +67,13 @@ export class LiveMetricsStore {
    * this while one runs does nothing. Each re-read is `refreshPrices()`, so it
    * shares a request already in flight.
    */
-  startRereading(options: { intervalMs?: number; visibility?: PageVisibility } = {}): void {
+  startRereading(options: Pick<QuoteRereadOptions, 'visibility'> = {}): void {
     if (this.stopRereads) return
     this.stopRereads = scheduleQuoteRereads({
-      reread: () => this.refreshPrices(),
+      reread: async () => {
+        await this.refreshPrices()
+        this.rereadListeners.forEach((listener) => listener())
+      },
       lastReadAt: () => this.lastReadAt,
       ...options,
     })
@@ -77,6 +82,18 @@ export class LiveMetricsStore {
   stopRereading(): void {
     this.stopRereads?.()
     this.stopRereads = null
+  }
+
+  /**
+   * Call `listener` after each scheduled re-read, so figures other stores
+   * measure at the Quotes (the Drivers analysis) are read again with them.
+   * Returns an unsubscribe.
+   */
+  onReread(listener: () => void): () => void {
+    this.rereadListeners.add(listener)
+    return () => {
+      this.rereadListeners.delete(listener)
+    }
   }
 
   /** Fetch in chunks (`fetchPricesInChunks`), merging each chunk into

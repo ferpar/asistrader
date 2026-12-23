@@ -3,7 +3,8 @@
  *
  * Quotes are read when a page loads or the Trades change, so a page left open
  * all day would go stale. Tickbase serves stored Quotes, refreshed hourly, so
- * re-reading them costs no Yahoo call: while the tab is visible they are read
+ * re-reading them costs no Yahoo call (Yahoo mode, local development only,
+ * still fetches them live): while the tab is visible they are read
  * again once `QUOTE_REREAD_INTERVAL_MS` has passed since the last read. A
  * hidden tab reads nothing; when it becomes visible and the last read is that
  * old, one read runs straight away.
@@ -36,7 +37,6 @@ export interface QuoteRereadOptions {
    *  ms since the epoch; null if never. A read that happens elsewhere pushes
    *  the next re-read back. */
   lastReadAt: () => number | null
-  intervalMs?: number
   visibility?: PageVisibility
 }
 
@@ -48,13 +48,12 @@ export interface QuoteRereadOptions {
 export function scheduleQuoteRereads({
   reread,
   lastReadAt,
-  intervalMs = QUOTE_REREAD_INTERVAL_MS,
   visibility = documentVisibility,
 }: QuoteRereadOptions): () => void {
   // The latest of: the start, and the end of each re-read made here (which
   // may not move `lastReadAt`, e.g. with no active Trades to quote).
   let baseline = Date.now()
-  const dueAt = () => Math.max(lastReadAt() ?? baseline, baseline) + intervalMs
+  const dueAt = () => Math.max(lastReadAt() ?? baseline, baseline) + QUOTE_REREAD_INTERVAL_MS
   let timer: ReturnType<typeof setTimeout> | null = null
   let reading = false
   let stopped = false
