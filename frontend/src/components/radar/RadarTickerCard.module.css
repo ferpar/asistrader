@@ -41,10 +41,6 @@
   color: var(--color-text-muted);
 }
 
-.priceDate {
-  font-size: 0.75rem;
-}
-
 .favoriteBtn {
   background: none;
   border: none;

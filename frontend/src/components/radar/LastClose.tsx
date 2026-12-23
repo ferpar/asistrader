@@ -1,21 +1,21 @@
 import type { DatedClose } from '../../domain/radar/types'
-import { formatLastCloseLabel, lastCloseDate } from '../../domain/radar/lastClose'
-import styles from './RadarTickerCard.module.css'
+import { formatLastCloseLabel, lastClose } from '../../domain/radar/lastClose'
+import styles from './LastClose.module.css'
 
 interface LastCloseProps {
-  /** The Last Close itself (the indicators' `currentPrice`). */
-  close: number
   datedCloses: readonly DatedClose[]
   fmt: (value: number) => string
+  /** The host's price styling (size, placement). */
+  className?: string
 }
 
-/** A Radar card's headline price: the Last Close, labelled with its date. */
-export function LastClose({ close, datedCloses, fmt }: LastCloseProps) {
-  const date = lastCloseDate(datedCloses)
+/** An instrument's headline price on Radar: the Last Close, labelled with its date. */
+export function LastClose({ datedCloses, fmt, className }: LastCloseProps) {
+  const last = lastClose(datedCloses)
+  if (!last) return null
   return (
-    <span className={styles.price} title="Last Close: the close of the latest finished session">
-      {fmt(close)}
-      {date && <span className={styles.priceDate}> {formatLastCloseLabel(date)}</span>}
+    <span className={className} title="Last Close: the close of the latest finished session">
+      {fmt(last.close)} <span className={styles.date}>{formatLastCloseLabel(last.date)}</span>
     </span>
   )
 }

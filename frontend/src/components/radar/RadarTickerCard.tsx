@@ -58,9 +58,7 @@ export const RadarTickerCard = observer(function RadarTickerCard({
       <div className={styles.symbolGroup}>
         <span className={styles.symbol}>{symbol}</span>
         {tickerName && <span className={styles.tickerName}>{tickerName}</span>}
-        {!error && currentPrice !== null && (
-          <LastClose close={currentPrice} datedCloses={datedCloses} fmt={fmt} />
-        )}
+        {!error && <LastClose datedCloses={datedCloses} fmt={fmt} className={styles.price} />}
       </div>
       <div className={styles.headerRight}>
         <div className={styles.tradeCounts} title="plan / ordered / open / closed">

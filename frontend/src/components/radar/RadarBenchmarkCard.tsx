@@ -36,9 +36,7 @@ export const RadarBenchmarkCard = observer(function RadarBenchmarkCard({
       <div className={styles.symbolGroup}>
         <span className={styles.symbol}>{symbol}</span>
         {benchmarkName && <span className={styles.tickerName}>{benchmarkName}</span>}
-        {!error && currentPrice !== null && (
-          <LastClose close={currentPrice} datedCloses={datedCloses} fmt={fmt} />
-        )}
+        {!error && <LastClose datedCloses={datedCloses} fmt={fmt} className={styles.price} />}
       </div>
       <div className={styles.headerRight}>
         <button className={styles.removeBtn} onClick={() => onRemove(symbol)}>&times;</button>
