@@ -9,7 +9,7 @@ vi.mock('../src/container/ContainerContext', () => ({
   useTickerStore: () => ({
     loadTickers: async () => {},
     tickers$: { get: () => [{ symbol: 'AAA', currency: 'USD', priceHint: 2 }] },
-    fetchTickerPrice: async () => ({ valid: true, price: CURRENT_PRICE, currency: 'USD' }),
+    fetchStartingPrice: async () => ({ kind: 'quote', price: CURRENT_PRICE, asOf: null }),
   }),
   useFundStore: () => ({
     balance$: { get: () => null },

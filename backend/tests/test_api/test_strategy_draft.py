@@ -80,12 +80,36 @@ def test_draft_anchored_on_last_close_when_no_live_quote(client, db_session: Ses
     strat = create_strategy(db_session, name="HED", automated=True, params=AUTO_PARAMS)
 
     data = client.post(f"/api/strategies/{strat.id}/draft", json={"ticker": "UP"}).json()
-    # Offline default (see conftest): falls back to the last stored close.
+    # An unpriced ticker (no Quote, the conftest default) is anchored on its
+    # Last Close, labelled with its session's date (#142).
     assert data["reference_price_live"] is False
-    last_close = db_session.query(MarketData).filter_by(ticker="UP").order_by(
+    assert data["reference_price_kind"] == "last_close"
+    assert data["reference_price_as_of"] is None
+    last = db_session.query(MarketData).filter_by(ticker="UP").order_by(
         MarketData.date.desc()
-    ).first().close
-    assert data["reference_price"] == pytest.approx(last_close)
+    ).first()
+    assert data["reference_price"] == pytest.approx(last.close)
+    assert data["reference_price_date"] == last.date.isoformat()
+
+
+def test_cached_draft_reanchors_on_a_newer_last_close(client, db_session: Session) -> None:
+    """A Last Close that moved since the sweep was cached (here: its last
+    session restated) re-anchors the cached levels, as a Quote does."""
+    _add_ticker_with_bars(db_session, "UP", 90)
+    strat = create_strategy(db_session, name="HED", automated=True, params=AUTO_PARAMS)
+    base = client.post(f"/api/strategies/{strat.id}/draft", json={"ticker": "UP"}).json()
+
+    last = db_session.query(MarketData).filter_by(ticker="UP").order_by(
+        MarketData.date.desc()
+    ).first()
+    last.close = base["reference_price"] * 1.05
+    db_session.commit()
+    out = client.post(f"/api/strategies/{strat.id}/draft", json={"ticker": "UP"}).json()
+
+    assert db_session.query(SweepResultCache).filter_by(ticker="UP").count() == 1  # cache reused
+    assert out["reference_price_kind"] == "last_close"
+    assert out["reference_price"] == pytest.approx(last.close)
+    assert out["presets"][0]["entry"] == pytest.approx(base["presets"][0]["entry"] * 1.05)
 
 
 def test_draft_reanchors_on_live_price(client, db_session: Session, fake_quotes) -> None:
@@ -108,7 +132,9 @@ def test_draft_reanchors_on_live_price(client, db_session: Session, fake_quotes)
 
     assert db_session.query(SweepResultCache).filter_by(ticker="UP").count() == 1  # cache reused
     assert out["reference_price_live"] is True
+    assert out["reference_price_kind"] == "quote"
     assert out["reference_price_as_of"] == "2026-12-14T09:50:03Z"
+    assert out["reference_price_date"] is None
     assert out["reference_price"] == pytest.approx(live)
     q0 = out["presets"][0]
     assert q0["entry"] == pytest.approx(p0["entry"] * 1.10)

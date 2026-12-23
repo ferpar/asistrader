@@ -1,7 +1,8 @@
 import { observable } from '@legendapp/state'
 import type { ITickerRepository } from './ITickerRepository'
 import type { Ticker } from './types'
-import type { TickerCreateRequest, TickerSuggestion, TickerPriceResponse } from '../../types/ticker'
+import type { TickerCreateRequest, TickerSuggestion } from '../../types/ticker'
+import type { StartingPrice } from './startingPrice'
 
 export class TickerStore {
   tickers$ = observable<Ticker[]>([])
@@ -39,7 +40,9 @@ export class TickerStore {
     return ticker
   }
 
-  async fetchTickerPrice(symbol: string): Promise<TickerPriceResponse> {
-    return this.repo.fetchTickerPrice(symbol)
+  /** The price a new Trade or Transaction starts from: the stored Quote,
+   *  else the Last Close; null when there's neither. */
+  async fetchStartingPrice(symbol: string): Promise<StartingPrice | null> {
+    return this.repo.fetchStartingPrice(symbol)
   }
 }

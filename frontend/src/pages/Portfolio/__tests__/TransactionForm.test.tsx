@@ -10,14 +10,14 @@ const market = vi.hoisted(() => {
   const state = {
     tickers: [] as { symbol: string; currency: string; priceHint: number }[],
     fetchSession: vi.fn(),
-    fetchTickerPrice: vi.fn(),
+    fetchStartingPrice: vi.fn(),
   }
   return {
     state,
     tickerStore: {
       tickers$: { get: () => state.tickers },
       loadTickers: vi.fn(),
-      fetchTickerPrice: (symbol: string) => state.fetchTickerPrice(symbol),
+      fetchStartingPrice: (symbol: string) => state.fetchStartingPrice(symbol),
     },
     portfolioStore: {
       fetchSession: (id: number, ticker: string, on: string) => state.fetchSession(id, ticker, on),
@@ -138,7 +138,9 @@ describe('TransactionForm checks a Buy or Sell against the market (#134)', () =>
   beforeEach(() => {
     market.state.tickers = [{ symbol: 'AMD', currency: 'USD', priceHint: 2 }]
     market.state.fetchSession.mockReset().mockResolvedValue({ session: FRIDAY, fxRate: 0.85 })
-    market.state.fetchTickerPrice.mockReset().mockResolvedValue({ symbol: 'AMD', price: 504.94, currency: 'USD', valid: true })
+    market.state.fetchStartingPrice
+      .mockReset()
+      .mockResolvedValue({ kind: 'quote', price: 504.94, asOf: new Date(Date.now() - 10 * 60_000) })
   })
 
   function enterBuy(date: string, price?: string) {
@@ -164,11 +166,27 @@ describe('TransactionForm checks a Buy or Sell against the market (#134)', () =>
     expect(priceInput().value).toBe('236.73')
   })
 
-  it("suggests today's Quote for today", async () => {
+  it("suggests today's Quote for today, with the time it was taken", async () => {
     enterBuy(localTodayIso())
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Current: $504.94' }))
+    fireEvent.click(await screen.findByRole('button', { name: /^Quote: \$504\.94 as of \S/ }))
+    expect(market.state.fetchStartingPrice).toHaveBeenCalledWith('AMD')
     expect(priceInput().value).toBe('504.94')
+  })
+
+  it('suggests the Last Close, with its date, for a ticker with no Quote yet (#142)', async () => {
+    market.state.fetchStartingPrice.mockResolvedValue({ kind: 'last_close', price: 236.73, date: '2026-01-30' })
+    enterBuy(localTodayIso())
+
+    fireEvent.click(await screen.findByRole('button', { name: /^No Quote yet: \$236\.73 close 30 Jan/ }))
+    expect(priceInput().value).toBe('236.73')
+  })
+
+  it('asks for no Quote on a past date', async () => {
+    enterBuy('2026-01-31')
+
+    await screen.findByRole('button', { name: /Close 2026-01-30/ })
+    expect(market.state.fetchStartingPrice).not.toHaveBeenCalled()
   })
 
   it("warns when the price is outside the session's range, still saving", async () => {

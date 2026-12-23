@@ -1,3 +1,4 @@
+import { startingPriceOf, type StartingPrice } from '../ticker/startingPrice'
 import type {
   StrategyDTO,
   StrategyDraftCandidateDTO,
@@ -86,6 +87,21 @@ export function mapEngine(dto: StrategyEngineDTO): StrategyEngine {
   }
 }
 
+/** The price a draft's levels are anchored on, and what it is. A response
+ *  without `reference_price_kind` (an older backend) says only whether it is
+ *  live: a Quote, else the close the sweep read, dated by its last bar. */
+function mapDraftAnchor(dto: StrategyDraftResponseDTO): StartingPrice | null {
+  const price = dto.reference_price
+  if (price == null) return null
+  const kind = dto.reference_price_kind ?? (dto.reference_price_live ? 'quote' : 'last_close')
+  return startingPriceOf(
+    kind,
+    price,
+    dto.reference_price_as_of,
+    dto.reference_price_date ?? dto.last_bar_date,
+  )
+}
+
 export function mapDraftResult(dto: StrategyDraftResponseDTO): DraftResult {
   return {
     confident: dto.confident,
@@ -95,7 +111,7 @@ export function mapDraftResult(dto: StrategyDraftResponseDTO): DraftResult {
     ticker: dto.ticker,
     lastBarDate: dto.last_bar_date,
     referencePrice: dto.reference_price ?? null,
-    referencePriceLive: dto.reference_price_live ?? false,
+    anchor: mapDraftAnchor(dto),
     speed: dto.speed,
     dispersion: dto.dispersion ?? null,
     engineLabel: dto.engine_label,

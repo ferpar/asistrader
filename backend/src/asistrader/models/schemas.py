@@ -203,15 +203,21 @@ class StrategyDraftResponse(BaseModel):
     fill_rate: float
     ticker: str
     last_bar_date: date | None = None
-    # The price the preset entry/SL/TP are anchored on. When a live quote is
-    # available it matches the trade dialog's current price (so a stop-limit's
-    # entry stays on the correct side of the market); otherwise it's the last
-    # daily close and reference_price_live is False.
+    # The price the preset entry/SL/TP are anchored on: the price the trade
+    # dialog starts from (#142), so a stop-limit's entry stays on the correct
+    # side of the market. The stored Quote when the ticker has one
+    # (reference_price_kind "quote", reference_price_live True), else its
+    # Last Close ("last_close"); a draft without presets keeps the close
+    # the sweep read, also "last_close". None without a reference price.
     reference_price: float | None = None
     reference_price_live: bool = False
+    reference_price_kind: Literal["quote", "last_close"] | None = None
     # When the Quote the reference price is anchored on was taken (UTC); None
-    # when it is anchored on the last daily close, or the time is unknown.
+    # when it is anchored on the Last Close, or the time is unknown.
     reference_price_as_of: datetime | None = None
+    # The session date of the Last Close the reference price is anchored on;
+    # None when it is anchored on a Quote.
+    reference_price_date: date | None = None
     speed: float | None = None
     dispersion: float | None = None  # range scale unit (dispersion_momentum)
     engine_label: str | None = None
@@ -590,14 +596,21 @@ class TickerCreateResponse(BaseModel):
 
 
 class TickerPriceResponse(BaseModel):
-    """Response schema for ticker current price."""
+    """The price a new Trade or Transaction starts from (#142): the ticker's
+    stored Quote, else its Last Close. `valid` is False, and `kind` None,
+    when it has neither."""
 
     symbol: str
     price: float | None = None
     currency: str | None = None
     valid: bool
-    # When the Quote was taken (UTC); None when unpriced or the source didn't say.
+    # "quote" or "last_close": which one `price` is.
+    kind: Literal["quote", "last_close"] | None = None
+    # When the Quote was taken (UTC); None for a Last Close, when unpriced, or
+    # when the source didn't say.
     as_of: datetime | None = None
+    # The Last Close's session date; None for a Quote or when unpriced.
+    close_date: date | None = None
 
 
 class ExitLevelSchema(BaseModel):

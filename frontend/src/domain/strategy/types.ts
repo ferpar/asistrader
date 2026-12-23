@@ -1,3 +1,5 @@
+import type { StartingPrice } from '../ticker/startingPrice'
+
 export interface Strategy {
   id: number
   name: string
@@ -84,10 +86,12 @@ export interface DraftResult {
   fillRate: number
   ticker: string
   lastBarDate: string | null
-  /** Price the preset levels are anchored on; live quote when referencePriceLive. */
+  /** Price the preset levels are anchored on (what it is: `anchor`). */
   referencePrice: number | null
-  /** True when referencePrice is the live quote (matches the trade dialog). */
-  referencePriceLive: boolean
+  /** What referencePrice is and when: the stored Quote with its time, else
+   *  the Last Close with its date (#142), as the trade dialog starts from.
+   *  Null without a reference price. */
+  anchor: StartingPrice | null
   speed: number | null
   dispersion?: number | null
   engineLabel: string | null

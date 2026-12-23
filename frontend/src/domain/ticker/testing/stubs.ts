@@ -1,6 +1,7 @@
 import type { ITickerRepository } from '../ITickerRepository'
 import type { Ticker } from '../types'
-import type { TickerCreateRequest, TickerSuggestion, TickerPriceResponse } from '../../../types/ticker'
+import type { TickerCreateRequest, TickerSuggestion } from '../../../types/ticker'
+import type { StartingPrice } from '../startingPrice'
 import { Decimal } from '../../shared/Decimal'
 
 export function createStubTickerRepository(overrides?: Partial<ITickerRepository>): ITickerRepository {
@@ -45,11 +46,10 @@ export function createStubTickerRepository(overrides?: Partial<ITickerRepository
       isin: null,
       description: null,
     }),
-    fetchTickerPrice: async (symbol: string): Promise<TickerPriceResponse> => ({
-      symbol,
+    fetchStartingPrice: async (): Promise<StartingPrice | null> => ({
+      kind: 'quote',
       price: 100,
-      currency: 'USD',
-      valid: true,
+      asOf: null,
     }),
     ...overrides,
   }

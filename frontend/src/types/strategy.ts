@@ -96,6 +96,12 @@ export interface StrategyDraftResponseDTO {
   last_bar_date: string | null
   reference_price?: number | null
   reference_price_live?: boolean
+  /** Which price the levels are anchored on: the stored Quote, else the Last Close. */
+  reference_price_kind?: 'quote' | 'last_close' | null
+  /** When that Quote was taken (ISO 8601, UTC); null for a Last Close or unknown. */
+  reference_price_as_of?: string | null
+  /** That Last Close's session date (YYYY-MM-DD); null for a Quote. */
+  reference_price_date?: string | null
   speed: number | null
   dispersion?: number | null
   engine_label: string | null

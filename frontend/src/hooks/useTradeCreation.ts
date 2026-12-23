@@ -1,8 +1,9 @@
-import { useState, useEffect, useMemo, useCallback } from 'react'
+import { useState, useEffect, useMemo, useCallback, useRef } from 'react'
 import { TradeCreateRequest, ExitLevelCreateRequest, OrderType, TimeInEffect, TradeDirection } from '../types/trade'
 import type { DraftPreset, DraftResult, Strategy } from '../domain/strategy/types'
 import { buildStrategySnapshot } from '../domain/strategy/draftPresets'
 import type { Ticker } from '../domain/ticker/types'
+import { lookUpStartingPrice, type StartingPrice } from '../domain/ticker/startingPrice'
 import { useTradeValidation } from './useTradeValidation'
 import { useTradeStore, useStrategyRepo, useTickerStore, useFundStore, useFxStore } from '../container/ContainerContext'
 import { localTodayIso } from '../utils/dateOnly'
@@ -26,8 +27,9 @@ export function useTradeCreation(initialTicker?: string) {
   const [loadingTickers, setLoadingTickers] = useState(true)
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const [currentPrice, setCurrentPrice] = useState<number | null>(null)
-  const [loadingPrice, setLoadingPrice] = useState(false)
+  // The price the form starts from (the stored Quote, else the Last Close,
+  // #142), with the symbol it was looked up for.
+  const [priceLookup, setPriceLookup] = useState<{ symbol: string; price: StartingPrice | null } | null>(null)
 
   const [formData, setFormData] = useState({
     ticker: '',
@@ -42,6 +44,13 @@ export function useTradeCreation(initialTicker?: string) {
     time_in_effect: '' as TimeInEffect | '',
     gtd_date: '',
   })
+
+  // Only the selected ticker's price counts: a lookup still in flight for
+  // it reads as loading, never as the previous ticker's price.
+  const priceIsCurrent = priceLookup !== null && priceLookup.symbol === formData.ticker
+  const startingPrice = priceIsCurrent ? priceLookup.price : null
+  const currentPrice = startingPrice?.price ?? null
+  const loadingPrice = formData.ticker !== '' && !priceIsCurrent
 
   // Tracks whether the user has manually picked an order type. While false, the
   // order type is auto-derived from direction + entry-vs-current price. Reset on
@@ -97,25 +106,22 @@ export function useTradeCreation(initialTicker?: string) {
     loadData()
   }, [])
 
-  const loadCurrentPrice = useCallback(async (symbol: string) => {
-    if (!symbol) {
-      setCurrentPrice(null)
-      return
-    }
-    setLoadingPrice(true)
-    try {
-      const response = await tickerStore.fetchTickerPrice(symbol)
-      setCurrentPrice(response.valid ? response.price : null)
-    } catch {
-      setCurrentPrice(null)
-    } finally {
-      setLoadingPrice(false)
-    }
-  }, [tickerStore])
-
+  // Look the price up per ticker selected, once more after a Last Close for
+  // the Quote it queued (the store is the container's, stable for the app's
+  // life). A lookup the user has moved on from is dropped.
+  // The ticker whose Last Close draft was redrafted on its Quote (below).
+  const redraftedOnQuoteFor = useRef<string | null>(null)
   useEffect(() => {
-    loadCurrentPrice(formData.ticker)
-  }, [formData.ticker, loadCurrentPrice])
+    const symbol = formData.ticker
+    redraftedOnQuoteFor.current = null
+    if (!symbol) return
+    return lookUpStartingPrice(
+      (s) => tickerStore.fetchStartingPrice(s),
+      symbol,
+      (price) => setPriceLookup({ symbol, price }),
+    )
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [formData.ticker])
 
   // Live trade direction, derived from entry vs stop loss (long = SL below
   // entry). Available mid-edit, unlike `validation.direction` which is null
@@ -359,6 +365,22 @@ export function useTradeCreation(initialTicker?: string) {
     }
   }, [isAutomatedStrategy, formData.ticker, plrInput, draftSide, draftOrderType, runDraft])
 
+  // A draft anchored on the Last Close is redrafted, once per ticker, when
+  // the form's price turns into the Quote, so presets and the price the form
+  // checks orders against stay the same (#142).
+  useEffect(() => {
+    if (
+      startingPrice?.kind === 'quote' &&
+      draftResult?.anchor?.kind === 'last_close' &&
+      draftResult.ticker === formData.ticker &&
+      !draftLoading &&
+      redraftedOnQuoteFor.current !== formData.ticker
+    ) {
+      redraftedOnQuoteFor.current = formData.ticker
+      runDraft()
+    }
+  }, [startingPrice, draftResult, draftLoading, formData.ticker, runDraft])
+
   const applyPreset = (p: DraftPreset) => {
     const entry = fmtPrice(p.entry)
     const sl = fmtPrice(p.stopLoss)
@@ -388,8 +410,9 @@ export function useTradeCreation(initialTicker?: string) {
     if (direction === null || currentPrice === null || entry <= 0) return null
     if (formData.order_type !== 'limit' && formData.order_type !== 'stop') return null
     if (!wouldAutoSettle(direction, formData.order_type, entry, currentPrice)) return null
-    return `A ${formData.order_type} order at ${entry} would fill immediately — the current price (${currentPrice}) is already on its fill side.`
-  }, [direction, currentPrice, formData.entry_price, formData.order_type])
+    const priceName = startingPrice?.kind === 'last_close' ? 'Last Close' : 'Quote'
+    return `A ${formData.order_type} order at ${entry} would fill immediately — the ${priceName} (${currentPrice}) is already on its fill side.`
+  }, [direction, currentPrice, startingPrice, formData.entry_price, formData.order_type])
 
   // Non-blocking concerns surfaced as confirm() prompts before submit. Shared
   // by both the guided and advanced forms so the gating stays identical.
@@ -536,6 +559,7 @@ export function useTradeCreation(initialTicker?: string) {
     submitting,
     error,
     currentPrice,
+    startingPrice,
     loadingPrice,
     preview,
     suggestedUnits,

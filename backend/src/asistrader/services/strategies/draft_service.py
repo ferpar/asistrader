@@ -18,8 +18,9 @@ import numpy as np
 from sqlalchemy.orm import Session
 
 from asistrader import market_data
-from asistrader.market_data import Bar, Quotes
+from asistrader.market_data import Bar
 from asistrader.models.db import Strategy, SweepResultCache
+from asistrader.services.starting_price import LAST_CLOSE, QUOTE, starting_price
 
 from .candidate_sweep import (
     DAYS_PER_LOOKBACK_YEAR,
@@ -161,7 +162,7 @@ def draft_trade(db: Session, strategy: Strategy, overrides: dict) -> dict:
     )
     if cached is not None:
         # Merge meta so older cache rows (pre-meta) still carry the description.
-        return _apply_live_price({**meta, **cached.payload}, market_data.quotes(db))
+        return _anchor_on_starting_price(db, {**meta, **cached.payload})
 
     payload = {**meta, **compute()}
 
@@ -174,38 +175,41 @@ def draft_trade(db: Session, strategy: Strategy, overrides: dict) -> dict:
         )
     )
     db.commit()
-    return _apply_live_price(payload, market_data.quotes(db))
+    return _anchor_on_starting_price(db, payload)
 
 
-def _apply_live_price(payload: dict, quotes: Quotes) -> dict:
-    """Re-anchor preset entry/SL/TP on the live quote before returning.
+def _anchor_on_starting_price(db: Session, payload: dict) -> dict:
+    """Re-anchor preset entry/SL/TP on the price the trade dialog starts from
+    (#142): the stored Quote, else the Last Close.
 
-    The sweep is cached against the last *daily close*, but the trade dialog
-    shows the live Quote — anchoring the draft on the stale close
-    pushes the levels off the current market (e.g. a long stop-limit's entry
-    can land below price and degrade to a plain limit). The price geometry is
-    purely multiplicative in the anchor (every level is ``price * factor``), so
-    re-anchoring is an exact proportional rescale of the cached close-based
-    levels — no need to recompute the sweep.
+    The sweep is cached against the close of the last bar it read, but the
+    trade dialog starts from the Quote; anchoring the draft on that close
+    pushes the levels off the market (e.g. a long stop-limit's entry can land
+    below price and degrade to a plain limit). The price geometry is purely
+    multiplicative in the anchor (every level is ``price * factor``), so
+    re-anchoring is an exact proportional rescale of the cached levels — no
+    need to recompute the sweep.
 
-    Falls back to the cached close-based levels (and flags them non-live) when
-    no valid quote is available, so drafts never break when markets are closed.
+    A ticker with no Quote yet is anchored on its Last Close, with that
+    session's date. When neither can be read, the cached levels stay, on the
+    close the sweep read (the Last Close as of the sweep), so a draft never
+    breaks for want of a price.
     """
+    payload = {**payload, "reference_price_live": False, "reference_price_as_of": None}
     presets = payload.get("presets") or []
     ref = payload.get("reference_price")
-    if not presets or not ref or ref <= 0:
-        payload["reference_price_live"] = False
-        payload["reference_price_as_of"] = None
+    if not ref or ref <= 0:
+        payload["reference_price_kind"] = None
+        payload["reference_price_date"] = None
         return payload
 
-    quote = quotes.get_quote(payload["ticker"])
-    live = quote.price if quote is not None else None
-    if quote is None or not live or live <= 0:
-        payload["reference_price_live"] = False
-        payload["reference_price_as_of"] = None
+    start = starting_price(db, payload["ticker"]) if presets else None
+    if start is None:
+        payload["reference_price_kind"] = LAST_CLOSE
+        payload["reference_price_date"] = payload.get("last_bar_date")
         return payload
 
-    scale = live / ref
+    scale = start.price / ref
     rescaled = []
     for preset in presets:
         out = dict(preset)  # don't mutate the cached payload's nested dicts
@@ -214,9 +218,11 @@ def _apply_live_price(payload: dict, quotes: Quotes) -> dict:
                 out[key] = out[key] * scale
         rescaled.append(out)
     payload["presets"] = rescaled
-    payload["reference_price"] = live
-    payload["reference_price_live"] = True
-    payload["reference_price_as_of"] = quote.as_of
+    payload["reference_price"] = start.price
+    payload["reference_price_kind"] = start.kind
+    payload["reference_price_live"] = start.kind == QUOTE
+    payload["reference_price_as_of"] = start.as_of
+    payload["reference_price_date"] = start.close_date
     return payload
 
 
