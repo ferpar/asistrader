@@ -22,3 +22,7 @@ AsisTrader used to pull prices, Splits, FX rates and instrument facts from Yahoo
 - Only tracking reaches Yahoo for stored data. A read of an untracked instrument (bars, Splits, FX) reports it as untracked instead of fetching, so reads stay fast and a mistyped symbol never triggers a download. Quotes and search are the exception: they are live for any symbol.
 - An instrument's Symbol is its identity across the service and every app. A symbol rename (e.g. FB → META) is handled as a rare manual operation rather than by introducing internal ids that every app would have to translate.
 - Today's price exists only as a Quote, never as a stored bar. This also removes the old risk of storing an unfinished intraday bar that nothing ever corrected.
+
+## Amendment (2026-12, ADR 0010): Quotes are stored
+
+Quotes are no longer live for any symbol: Tickbase stores each tracked Symbol's latest Quote, refreshes them hourly on weekdays, and serves only what it stored. Today's price is still never a stored bar.
