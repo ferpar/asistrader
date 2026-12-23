@@ -161,7 +161,7 @@ export const TradeTable = observer(function TradeTable({ trades, loading, error 
     }
   }
 
-  // The live columns are at least as fresh as the oldest Quote they use.
+  // The columns measured at Quotes are at least as fresh as the oldest one.
   const quotesAsOf = oldestQuoteTime(trades.map((t) => liveMetrics[t.id]?.quoteAsOf))
 
   return (

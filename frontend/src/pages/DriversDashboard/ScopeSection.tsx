@@ -123,11 +123,14 @@ export function ScopeSection({
       defaultExpanded={defaultExpanded}
       count={portfolioGroup ? tickerRows.length : undefined}
       headerExtra={
-        showTickerViewToggle ? (
+        showTickerViewToggle || scope.quotesAsOf ? (
           <>
-            {/* The unrealized scope is marked at Quotes: say when its oldest was taken. */}
+            {/* The unrealized scope is marked at Quotes: say when its oldest was
+                taken (the realized scope's quotesAsOf is null: nothing shown). */}
             <QuoteAsOf asOf={scope.quotesAsOf} />
-            <Toggle options={tickerViews} value={tickerView} onChange={setTickerView} />
+            {showTickerViewToggle && (
+              <Toggle options={tickerViews} value={tickerView} onChange={setTickerView} />
+            )}
           </>
         ) : undefined
       }

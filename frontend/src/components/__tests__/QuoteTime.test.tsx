@@ -54,6 +54,18 @@ describe('QuoteValue', () => {
     expect(screen.getByText('$110.00').dataset.stale).toBeUndefined()
   })
 
+  it('can dim without a title, leaving the tooltip to the figure itself', () => {
+    render(
+      <QuoteValue asOf={new Date(2026, 11, 18, 23, 50)} now={MON_0900} titled={false}>
+        chip
+      </QuoteValue>,
+    )
+
+    const figure = screen.getByText('chip')
+    expect(figure.dataset.stale).toBe('true')
+    expect(figure.title).toBe('')
+  })
+
   it('renders the figure as is when its Quote’s time is unknown', () => {
     const { container } = render(<QuoteValue asOf={null}>$110.00</QuoteValue>)
 

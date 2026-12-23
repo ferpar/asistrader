@@ -695,7 +695,7 @@ def compute_analysis(db: Session, user_id: int) -> IrrAnalysis:
     for t in open_trades:
         quote = prices.get(t.ticker.upper())
         if quote is None:
-            continue  # no live price — cannot mark this position
+            continue  # no Quote — cannot mark this position
         unrealized_recs.append(_build_rec(rates, t, base, quote.price, today, quote.as_of))
 
     # Enhanced idle pool: every trade that committed capital (ordered/open/

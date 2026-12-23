@@ -26,14 +26,17 @@ export function QuoteAsOf({ asOf, now = new Date() }: { asOf: Date | null; now?:
 }
 
 /** A figure measured at a Quote: titled with when the Quote was taken, dimmed
- *  when it's stale. Rendered as is when the time is unknown. */
+ *  when it's stale. Rendered as is when the time is unknown. `titled={false}`
+ *  only dims, for a figure that shows its own tooltip or popover. */
 export function QuoteValue({
   asOf,
   now = new Date(),
+  titled = true,
   children,
 }: {
   asOf: Date | null
   now?: Date
+  titled?: boolean
   children: ReactNode
 }) {
   if (!asOf) return <>{children}</>
@@ -41,7 +44,7 @@ export function QuoteValue({
   return (
     <span
       className={stale ? styles.stale : undefined}
-      title={describeQuoteTime(asOf, now)}
+      title={titled ? describeQuoteTime(asOf, now) : undefined}
       data-stale={stale || undefined}
     >
       {children}

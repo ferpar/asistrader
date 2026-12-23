@@ -156,7 +156,7 @@ export function OpenTable({
                   </td>
                   <td className={shared.num}>
                     {r.health ? (
-                      <QuoteValue asOf={r.quoteAsOf} now={now}>
+                      <QuoteValue asOf={r.quoteAsOf} now={now} titled={false}>
                         <ConvergenceChip score={r.health} title="Health" intro={HEALTH_INTRO} />
                       </QuoteValue>
                     ) : (
