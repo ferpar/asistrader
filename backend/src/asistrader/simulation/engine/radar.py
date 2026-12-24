@@ -16,7 +16,8 @@ Nothing after the day is read: bars, rates and the card window all end on it
 (a Split's date and ratio are read, never its prices).
 
 Each card comes with its window's first close (`first_close`, in the same
-currency and basis), which a Blind Simulation rebases its prices to.
+currency and basis), which a Blind Simulation rebases its prices to, and its
+window's sessions (`dates`).
 """
 
 from collections.abc import Iterable, Mapping
@@ -32,10 +33,13 @@ from asistrader.simulation.engine.universe import eligible_universe
 
 @dataclass(frozen=True)
 class SimulationCard:
-    """A card and its window's first close (None without closes)."""
+    """A card, its window's first close (None without closes) and the
+    window's sessions (`dates`, aligned with `card.rsi.series`), which a
+    Blind Simulation realigns its series on."""
 
     card: RadarCard
     first_close: float | None
+    dates: tuple[date, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -109,8 +113,8 @@ def simulation_radar(
     def card(symbol: str, from_ccy: str, benchmark: bool) -> SimulationCard:
         series = in_currency(as_traded(closes[symbol], events[symbol], day), from_ccy, currency, table)
         drawn = radar_card(symbol, series, day, benchmark=benchmark)
-        kept = [c for d, c in zip(series.dates, series.close) if start <= d <= day]
-        return SimulationCard(drawn, kept[0] if kept else None)
+        kept = [(d, c) for d, c in zip(series.dates, series.close) if start <= d <= day]
+        return SimulationCard(drawn, kept[0][1] if kept else None, tuple(d for d, _ in kept))
 
     return SimulationRadar(
         day=day,

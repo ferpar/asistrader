@@ -1145,7 +1145,12 @@ class Simulation(Base):
         Enum(SimulationMode, name="simulationmode", values_callable=lambda x: [e.value for e in x]),
         nullable=False,
     )
-    status = Column(String(16), nullable=False, default=SimulationStatus.ACTIVE.value, server_default="active")
+    status = Column(
+        Enum(SimulationStatus, name="simulationstatus", values_callable=lambda x: [e.value for e in x]),
+        nullable=False,
+        default=SimulationStatus.ACTIVE,
+        server_default=SimulationStatus.ACTIVE.value,
+    )
     horizon_months = Column(Integer, nullable=False)
     benchmark = Column(String, nullable=False)
     currency = Column(String(3), nullable=False)

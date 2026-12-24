@@ -53,6 +53,9 @@ def weekdays(start: date, end: date) -> list[date]:
 
 DAYS = weekdays(date(2015, 1, 1), TODAY)
 
+#: Days EURO's Market is closed and ACME's isn't: a Blind card mustn't show them.
+EURO_HOLIDAYS = {date(2018, 12, 26), date(2019, 4, 22), date(2019, 5, 1)}
+
 #: Closes after DAY are far above anything before it, so one leaking shows.
 LATER = 1_000_000.0
 
@@ -79,7 +82,14 @@ def eur_usd(i: int, d: date) -> float:
 def market() -> Iterator[tuple[FakeBars, FakeFx, FakeSplits]]:
     bars, fx, splits = FakeBars(), FakeFx(), FakeSplits()
     for symbol in ("ACME", "EURO", "NOCCY", "^GSPC", "^STOXX"):
-        bars.add_bars(symbol, [Bar(d, None, None, None, price(symbol, i, d), price(symbol, i, d), 1.0) for i, d in enumerate(DAYS)])
+        bars.add_bars(
+            symbol,
+            [
+                Bar(d, None, None, None, price(symbol, i, d), price(symbol, i, d), 1.0)
+                for i, d in enumerate(DAYS)
+                if not (symbol == "EURO" and d in EURO_HOLIDAYS)
+            ],
+        )
     late = [d for d in DAYS if d >= date(2019, 1, 1)]
     bars.add_bars("LATE", [Bar(d, None, None, None, price("LATE", i, d), None, 1.0) for i, d in enumerate(late)])
     for i, d in enumerate(DAYS):
@@ -186,7 +196,7 @@ def test_starting_fills_in_the_defaults_and_queues_the_radar(
     assert created["currency"] == "EUR"
     assert created["capital"] == 10_000
     assert created["fee"] == 0.001
-    assert created["day"] == 0
+    assert created["sessions_elapsed"] == 0
     assert created["start_date"] is None and created["simulation_date"] is None
     assert created["radar"] == "pending"
     assert created["player"] == {"api_key_id": None, "name": None}
@@ -214,6 +224,16 @@ def test_the_currency_defaults_to_the_users_portfolio_currency(
     db_session.commit()
 
     assert start(client, auth_headers)["currency"] == "USD"
+
+
+def test_an_unsupported_portfolio_currency_defaults_to_eur(
+    client: TestClient, auth_headers: dict[str, str], db_session: Session, sample_user: User
+) -> None:
+    # Pence: a sub-unit, not a currency a Simulation can be in.
+    db_session.add(Portfolio(user_id=sample_user.id, name="London", currency="GBp"))
+    db_session.commit()
+
+    assert start(client, auth_headers)["currency"] == "EUR"
 
 
 def test_a_named_simulation_may_choose_its_start_date(client: TestClient, auth_headers: dict[str, str]) -> None:
@@ -379,12 +399,16 @@ def test_a_blind_radar_shows_no_names_dates_or_price_levels(
     assert {"USD", "US", "DE", "NASDAQ", "XETR", "^GSPC", "S&P 500"}.isdisjoint(strings(view))
 
     assert sorted(c["id"] for c in shown["instruments"]) == ["Instrument 1", "Instrument 2"]
-    assert shown["date"] is None and shown["day"] == 0
+    assert shown["date"] is None and shown["sessions_elapsed"] == 0
     for card in [*shown["instruments"], shown["benchmark"]]:
         assert (card["symbol"], card["name"], card["market"], card["exchange"]) == (None, None, None, None)
-        assert card["last_close"]["date"] is None and card["last_close"]["day"] == 0
+        assert card["last_close"]["date"] is None and card["last_close"]["session_offset"] == 0
         pivots = card["rsi"]["pivots"]["highs"] + card["rsi"]["pivots"]["lows"]
-        assert pivots and all(p["date"] is None and p["day"] < 0 for p in pivots)
+        assert pivots and all(p["date"] is None and p["session_offset"] < 0 for p in pivots)
+        assert all(p["session_offset"] == p["index"] - 252 for p in pivots)
+        # Every card's series on the same 253 sessions: no holiday or listing age shows.
+        assert len(card["rsi"]["series"]) == 253
+        assert None not in card["rsi"]["series"]
     assert shown["benchmark"]["id"] == "Benchmark A"
 
     # Rebased: the window's first close is 100.
@@ -480,3 +504,48 @@ def test_another_users_simulations_are_not_found(
 
 def test_simulations_need_a_login(client: TestClient) -> None:
     assert client.get("/api/simulations").status_code in (401, 403)
+
+
+def test_nothing_after_the_simulation_date_reaches_a_blind_simulation(
+    client: TestClient, auth_headers: dict[str, str], run_jobs, market, db_session: Session
+) -> None:
+    created = start(client, auth_headers, mode="blind", currency="EUR")
+    simulation = db_session.get(Simulation, created["id"])
+    simulation.start_date = simulation.simulation_date = DAY
+    db_session.commit()
+    tasks.queue_simulation_radar(DAY, "EUR")
+    run_jobs()
+    shown = radar(client, auth_headers, created["id"])
+    assert shown["status"] == "ready"
+    # Later closes and rates are huge: none reached a figure.
+    assert max(abs(n) for n in numbers(shown)) < 10_000
+
+    # And changing everything after the day changes nothing served.
+    bars, fx, _ = market
+    for symbol in ("ACME", "EURO", "^GSPC"):
+        bars.add_bars(symbol, [Bar(d, None, None, None, 3.0, 3.0, 1.0) for d in DAYS if d > DAY])
+    for d in DAYS:
+        if d > DAY:
+            fx.set_rate("EUR", d, 0.01)
+    db_session.query(SimulationRadar).delete()
+    db_session.commit()
+    tasks.queue_simulation_radar(DAY, "EUR")
+    run_jobs()
+    assert radar(client, auth_headers, created["id"]) == shown
+
+
+def test_the_simulation_date_counts_benchmark_sessions_not_calendar_days(
+    client: TestClient, auth_headers: dict[str, str], db_session: Session
+) -> None:
+    created = start(client, auth_headers, mode="blind")
+    simulation = db_session.get(Simulation, created["id"])
+    simulation.start_date = DAY  # a Monday
+    simulation.simulation_date = DAY + timedelta(days=14)  # two weeks later
+    db_session.commit()
+
+    view = client.get(f"/api/simulations/{created['id']}", headers=auth_headers).json()
+
+    assert view["sessions_elapsed"] == 10
+    assert radar(client, auth_headers, created["id"])["sessions_elapsed"] == 10
+    listed = client.get("/api/simulations", headers=auth_headers).json()["simulations"]
+    assert listed[0]["sessions_elapsed"] == 10

@@ -21,15 +21,14 @@ from asistrader.models.schemas import (
     SimulationSchema,
     SimulationStartRequest,
 )
-from asistrader.simulation import presentation, radar_store, service
+from asistrader.simulation import service
 from asistrader.simulation.service import SimulationError, SimulationNotFoundError, SimulationSettings
 
 router = APIRouter(prefix="/api/simulations", tags=["simulations"])
 
 
 def _view(db: Session, simulation: Simulation) -> SimulationSchema:
-    ready = radar_store.is_stored(db, simulation.simulation_date, simulation.currency)
-    return presentation.simulation_view(simulation, ready)
+    return service.simulation_views(db, [simulation])[0]
 
 
 def _simulation(db: Session, player: Player, simulation_id: int) -> Simulation:
@@ -63,7 +62,7 @@ def list_simulations(
 ) -> SimulationListResponse:
     """The Player's Simulations, newest first."""
     return SimulationListResponse(
-        simulations=[_view(db, s) for s in service.list_simulations(db, player)]
+        simulations=service.simulation_views(db, service.list_simulations(db, player))
     )
 
 
@@ -71,8 +70,8 @@ def list_simulations(
 def get_simulation(
     simulation_id: int, db: Session = Depends(get_db), player: Player = Depends(get_player)
 ) -> SimulationSchema:
-    """A Simulation's settings, status and Simulation Date (a count of days
-    when Blind)."""
+    """A Simulation's settings, status and Simulation Date (Benchmark
+    sessions since the start; the date too when Named)."""
     return _view(db, _simulation(db, player, simulation_id))
 
 
@@ -84,7 +83,7 @@ def get_simulation_radar(
     it (reading a pending one queues it again, in case its job was lost),
     then its cards. Never computed here."""
     simulation = _simulation(db, player, simulation_id)
-    radar = radar_store.stored(db, simulation.simulation_date, simulation.currency)
-    if radar is None:
+    response = service.radar_response(db, simulation)
+    if response.status == "pending":
         tasks.queue_simulation_radar(simulation.simulation_date, simulation.currency)
-    return presentation.radar_view(db, simulation, radar)
+    return response

@@ -1,25 +1,32 @@
-"""What a Simulation shows its Player (ADR 0011).
+"""What a Simulation shows its Player (ADR 0011): a pure mapping.
 
 Stored Radars (`radar_store`) are the engine's cards, in the Simulation's
 currency and as traded on their day. This turns them into what a Player
-sees, by mode:
+sees, by mode, from what `simulation.service` reads for it (the
+instruments' facts, a Blind Simulation's aliases and price scales, the
+sessions elapsed). It reads and writes nothing itself.
 
-  * **Named**: the Symbols, with names, Markets and Exchanges from the
-    instruments' facts (the `tickers`/`benchmarks` copy), and real dates.
-  * **Blind**: every instrument under a stable alias ("Instrument 17",
-    numbered in a shuffled order so aliases don't follow the Symbols), the
+  * **Named**: the Symbols, with names, Markets and Exchanges, and real
+    dates.
+  * **Blind**: every instrument under its alias ("Instrument 17"), the
     Benchmark as "Benchmark A"; no symbol, name, currency, Market or
-    Exchange; no calendar date (a card counts `day`s back from its last
-    close, in sessions, so no holiday calendar shows); and prices rebased to
-    100: every absolute field (closes, SMAs, slopes, average changes, pivot
-    prices) scaled by 100 / base, where base is the instrument's first close
-    in the window of the first Radar it was shown on (the start date's, for
-    the instruments eligible then), fixed for the Simulation
-    (`SimulationInstrument`). Ratios, percentages, RSI and the Momentum
-    Score are unchanged by rebasing.
+    Exchange; no calendar date; prices rebased to 100 (every absolute field
+    — closes, SMAs, slopes, average changes, pivot prices — times the
+    instrument's scale; ratios, percentages, RSI and the Momentum Score are
+    unchanged by rebasing). And every card's session-indexed data on one
+    grid: the Benchmark's last `BLIND_SESSIONS` sessions. Its RSI series is
+    read on those sessions (carrying its last value over a session it didn't
+    trade) and its pivots are placed on them, so neither a series' length
+    nor its gaps show a Market's holidays or a listing's age. The card's
+    figures are still computed on its whole window.
 
-A base is in its day's Split basis. On a later Simulation Date, the Splits
-between its day and then are applied to it, so a Split never shows as a jump.
+Two counts of sessions, never calendar days (which would show weekdays and
+holidays):
+
+  * a Simulation's `sessions_elapsed`: the Benchmark's sessions since the
+    start date, up to the Simulation Date (0 at the start);
+  * a card's `session_offset`: sessions back from the card's last close
+    (0), negative before it.
 
 Nothing after the Simulation Date reaches these: the stored cards end on it,
 and dates on a Named card are on or before it.
@@ -27,16 +34,12 @@ and dates on a Named card are on or before it.
 
 from __future__ import annotations
 
-import random
-from collections.abc import Callable, Mapping
+from bisect import bisect_right
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
 from datetime import date
 
-from sqlalchemy import select
-from sqlalchemy.exc import IntegrityError
-from sqlalchemy.orm import Session
-
-from asistrader import market_data
-from asistrader.models.db import Benchmark, Simulation, SimulationInstrument, SimulationMode, Ticker
+from asistrader.models.db import Simulation, SimulationMode
 from asistrader.models.schemas import (
     SimulationCardSchema,
     SimulationDivergenceSchema,
@@ -55,15 +58,39 @@ from asistrader.models.schemas import (
     SimulationSmaProportionSchema,
     SimulationSmaSchema,
 )
+from asistrader.simulation.calendar import horizon_date
 from asistrader.simulation.engine.cards import RadarCard
 from asistrader.simulation.engine.indicators import DivergenceLine, LinearRegression, RsiPivot
 from asistrader.simulation.engine.radar import SimulationCard, SimulationRadar
-from asistrader.simulation.service import horizon_date
 
 INSTRUMENT = "instrument"
 BENCHMARK = "benchmark"
 BENCHMARK_ALIAS = "Benchmark A"
 REBASED_TO = 100.0
+#: The sessions every Blind card's series spans: the Momentum Score's year.
+BLIND_SESSIONS = 253
+
+#: A card's key: (`INSTRUMENT` or `BENCHMARK`, upper-cased Symbol).
+Key = tuple[str, str]
+
+
+@dataclass(frozen=True)
+class Facts:
+    """What a Named Simulation shows of an instrument besides its Symbol."""
+
+    name: str | None = None
+    market: str | None = None
+    exchange: str | None = None
+
+
+@dataclass(frozen=True)
+class Disguise:
+    """How a Blind Simulation shows an instrument: its alias number (None
+    for the Benchmark) and the factor its prices are multiplied by (100 /
+    its base, in the shown day's Split basis; None without a base)."""
+
+    alias: int | None
+    scale: float | None
 
 
 def is_blind(simulation: Simulation) -> bool:
@@ -74,12 +101,7 @@ def instrument_alias(number: int) -> str:
     return f"Instrument {number}"
 
 
-def elapsed_days(simulation: Simulation) -> int:
-    """The Simulation Date as calendar days since the start."""
-    return (simulation.simulation_date - simulation.start_date).days
-
-
-def simulation_view(simulation: Simulation, radar_ready: bool) -> SimulationSchema:
+def simulation_view(simulation: Simulation, radar_ready: bool, sessions_elapsed: int) -> SimulationSchema:
     blind = is_blind(simulation)
     key = simulation.api_key_rel
     return SimulationSchema(
@@ -94,10 +116,10 @@ def simulation_view(simulation: Simulation, radar_ready: bool) -> SimulationSche
         currency=simulation.currency,
         capital=float(simulation.capital),
         fee=float(simulation.fee),
-        day=elapsed_days(simulation),
+        sessions_elapsed=sessions_elapsed,
         start_date=None if blind else simulation.start_date,
         simulation_date=None if blind else simulation.simulation_date,
-        horizon_date=None if blind else horizon_date(simulation),
+        horizon_date=None if blind else horizon_date(simulation.start_date, simulation.horizon_months),
         radar="ready" if radar_ready else "pending",
     )
 
@@ -105,22 +127,41 @@ def simulation_view(simulation: Simulation, radar_ready: bool) -> SimulationSche
 # --- Cards -------------------------------------------------------------------
 
 
-class _Look:
-    """How one card is shown: its identity, the price scale, and whether
-    dates are shown."""
+@dataclass(frozen=True)
+class _Grid:
+    """The sessions a Blind card's series is served on: the last
+    `BLIND_SESSIONS` of `sessions` (the Benchmark's window)."""
 
-    def __init__(
-        self,
-        id: str,
-        scale: float | None,
-        dated: bool,
-        symbol: str | None = None,
-        name: str | None = None,
-        market: str | None = None,
-        exchange: str | None = None,
-    ) -> None:
-        self.id, self.scale, self.dated = id, scale, dated
-        self.symbol, self.name, self.market, self.exchange = symbol, name, market, exchange
+    sessions: tuple[date, ...]
+
+    @property
+    def served(self) -> tuple[date, ...]:
+        return self.sessions[-BLIND_SESSIONS:]
+
+    def index(self, day: date) -> int:
+        """`day`'s position in the served series: its last session on or
+        before it, negative before the series starts."""
+        return bisect_right(self.sessions, day) - 1 - (len(self.sessions) - len(self.served))
+
+    def series(self, values: Sequence[float | None], dates: Sequence[date]) -> list[float | None]:
+        """`values` (on `dates`) read on each served session, carrying the
+        last one; None before the first."""
+        out: list[float | None] = []
+        for session in self.served:
+            i = bisect_right(dates, session) - 1
+            out.append(values[i] if i >= 0 else None)
+        return out
+
+
+@dataclass(frozen=True)
+class _Look:
+    """How one card is shown."""
+
+    id: str
+    scale: float | None
+    grid: _Grid | None  # Blind: dates hidden, series on the grid
+    symbol: str | None = None
+    facts: Facts = Facts()
 
     def price(self, value: float | None) -> float | None:
         if value is None or self.scale is None:
@@ -134,17 +175,24 @@ def _regression(lr: LinearRegression, look: _Look) -> SimulationRegressionSchema
     )
 
 
-def present_card(card: RadarCard, look: _Look) -> SimulationCardSchema:
-    """`card` as `look` shows it."""
-    last_index = len(card.rsi.series) - 1
+def present_card(entry: SimulationCard, look: _Look) -> SimulationCardSchema:
+    """`entry`'s card as `look` shows it."""
+    card: RadarCard = entry.card
+    grid = look.grid
+    if grid is None:
+        series = list(card.rsi.series)
+    else:
+        series = grid.series(card.rsi.series, entry.dates)
+    last = len(series) - 1
 
     def pivot(p: RsiPivot) -> SimulationPivotSchema:
+        index = grid.index(p.date) if grid is not None and p.date is not None else p.index
         return SimulationPivotSchema(
-            index=p.index,
+            index=index,
             rsi=p.rsi,
             price=look.price(p.price),
-            date=p.date if look.dated else None,
-            day=p.index - last_index,
+            date=None if grid is not None else p.date,
+            session_offset=index - last,
         )
 
     def divergence(line: DivergenceLine | None) -> SimulationDivergenceSchema | None:
@@ -162,15 +210,15 @@ def present_card(card: RadarCard, look: _Look) -> SimulationCardSchema:
     return SimulationCardSchema(
         id=look.id,
         symbol=look.symbol,
-        name=look.name,
-        market=look.market,
-        exchange=look.exchange,
+        name=look.facts.name,
+        market=look.facts.market,
+        exchange=look.facts.exchange,
         last_close=None
         if card.last_close is None
         else SimulationLastCloseSchema(
             close=look.price(card.last_close.close),
-            date=card.last_close.date if look.dated else None,
-            day=0,
+            date=None if grid is not None else card.last_close.date,
+            session_offset=0,
         ),
         sma=SimulationSmaSchema(
             sma5=look.price(sma.sma5),
@@ -194,7 +242,7 @@ def present_card(card: RadarCard, look: _Look) -> SimulationCardSchema:
             lr20=_regression(lr.lr20, look), lr50=_regression(lr.lr50, look), lr200=_regression(lr.lr200, look)
         ),
         rsi=SimulationRsiSchema(
-            series=list(rsi.series),
+            series=series,
             latest=rsi.latest,
             pivots=SimulationRsiPivotsSchema(
                 highs=[pivot(p) for p in rsi.pivots.highs], lows=[pivot(p) for p in rsi.pivots.lows]
@@ -210,154 +258,64 @@ def present_card(card: RadarCard, look: _Look) -> SimulationCardSchema:
     )
 
 
-# --- Named -------------------------------------------------------------------
+def shown_cards(simulation: Simulation, radar: SimulationRadar) -> dict[Key, SimulationCard]:
+    """The cards a Simulation shows of `radar`: its instruments' and its
+    Benchmark's (when the Radar has it)."""
+    shown: dict[Key, SimulationCard] = {(INSTRUMENT, s): e for s, e in radar.instruments.items()}
+    if simulation.benchmark in radar.benchmarks:
+        shown[(BENCHMARK, simulation.benchmark)] = radar.benchmarks[simulation.benchmark]
+    return shown
 
 
-def _exchange(tradingview_code: str | None) -> str | None:
-    if not tradingview_code or ":" not in tradingview_code:
-        return None
-    return tradingview_code.split(":", 1)[0]
-
-
-def _named(
-    db: Session, simulation: Simulation, radar: SimulationRadar
-) -> tuple[list[SimulationCardSchema], SimulationCardSchema | None]:
-    facts: dict[tuple[str, str], tuple[str | None, str | None, str | None]] = {}
-    if radar.instruments:
-        for symbol, name, country, code in db.execute(
-            select(Ticker.symbol, Ticker.name, Ticker.listing_country, Ticker.tradingview_code).where(
-                Ticker.symbol.in_(list(radar.instruments))
-            )
-        ):
-            facts[(INSTRUMENT, symbol.upper())] = (name, country, _exchange(code))
-    for symbol, name, country, code in db.execute(
-        select(Benchmark.symbol, Benchmark.name, Benchmark.listing_country, Benchmark.tradingview_code).where(
-            Benchmark.symbol == simulation.benchmark
-        )
-    ):
-        facts[(BENCHMARK, symbol.upper())] = (name, country, _exchange(code))
-
-    def look(kind: str, symbol: str) -> _Look:
-        name, market, exchange = facts.get((kind, symbol), (None, None, None))
-        return _Look(symbol, 1.0, True, symbol=symbol, name=name, market=market, exchange=exchange)
-
-    instruments = [
-        present_card(radar.instruments[s].card, look(INSTRUMENT, s)) for s in sorted(radar.instruments)
-    ]
+def _blind_grid(simulation: Simulation, radar: SimulationRadar) -> _Grid:
     entry = radar.benchmarks.get(simulation.benchmark)
-    benchmark = None if entry is None else present_card(entry.card, look(BENCHMARK, simulation.benchmark))
-    return instruments, benchmark
-
-
-# --- Blind -------------------------------------------------------------------
-
-
-def _disguises(
-    db: Session, simulation: Simulation, radar: SimulationRadar, rng: random.Random
-) -> dict[tuple[str, str], SimulationInstrument]:
-    """The Simulation's alias and base of every card on `radar`, assigning
-    the missing ones (new aliases in a shuffled order, after the existing
-    ones). Two reads racing to assign them: the loser reads the winner's."""
-    for _ in range(3):
-        rows = {
-            (r.kind, r.symbol): r
-            for r in db.scalars(
-                select(SimulationInstrument).where(SimulationInstrument.simulation_id == simulation.id)
-            )
-        }
-        shown: dict[tuple[str, str], SimulationCard] = {(INSTRUMENT, s): e for s, e in radar.instruments.items()}
-        if simulation.benchmark in radar.benchmarks:
-            shown[(BENCHMARK, simulation.benchmark)] = radar.benchmarks[simulation.benchmark]
-        missing = [k for k in shown if k not in rows]
-        if not missing:
-            return rows
-        rng.shuffle(missing)
-        next_alias = 1 + max((r.alias for r in rows.values() if r.alias is not None), default=0)
-        for kind, symbol in missing:
-            alias = None
-            if kind == INSTRUMENT:
-                alias, next_alias = next_alias, next_alias + 1
-            db.add(
-                SimulationInstrument(
-                    simulation_id=simulation.id,
-                    kind=kind,
-                    symbol=symbol,
-                    alias=alias,
-                    base=shown[(kind, symbol)].first_close,
-                    base_day=radar.day,
-                )
-            )
-        try:
-            db.commit()
-        except IntegrityError:
-            db.rollback()
-    raise RuntimeError(f"Couldn't assign Simulation {simulation.id}'s aliases")
-
-
-def _split_factors(
-    db: Session, rows: Mapping[tuple[str, str], SimulationInstrument], day: date
-) -> Callable[[SimulationInstrument], float]:
-    """For a base set on an earlier day: the product of its instrument's
-    Split ratios after that day, up to `day` (its basis then)."""
-    earlier = sorted({r.symbol for r in rows.values() if r.base_day < day})
-    events = market_data.splits(db).get_splits(earlier) if earlier else {}
-
-    def factor(row: SimulationInstrument) -> float:
-        f = 1.0
-        for split in events.get(row.symbol.upper(), ()):
-            if row.base_day < split.date <= day:
-                f *= float(split.ratio)
-        return f
-
-    return factor
-
-
-def _blind(
-    db: Session, simulation: Simulation, radar: SimulationRadar, rng: random.Random
-) -> tuple[list[SimulationCardSchema], SimulationCardSchema | None]:
-    rows = _disguises(db, simulation, radar, rng)
-    split_factor = _split_factors(db, rows, radar.day)
-
-    def scale(row: SimulationInstrument) -> float | None:
-        if not row.base:
-            return None
-        return REBASED_TO * split_factor(row) / row.base
-
-    by_alias = sorted(radar.instruments, key=lambda s: rows[(INSTRUMENT, s)].alias)
-    instruments = []
-    for symbol in by_alias:
-        row = rows[(INSTRUMENT, symbol)]
-        instruments.append(
-            present_card(radar.instruments[symbol].card, _Look(instrument_alias(row.alias), scale(row), False))
-        )
-    benchmark: SimulationCardSchema | None = None
-    entry = radar.benchmarks.get(simulation.benchmark)
-    if entry is not None:
-        row = rows[(BENCHMARK, simulation.benchmark)]
-        benchmark = present_card(entry.card, _Look(BENCHMARK_ALIAS, scale(row), False))
-    return instruments, benchmark
+    if entry is not None and entry.dates:
+        return _Grid(entry.dates)
+    # No Benchmark card: every instrument's sessions.
+    return _Grid(tuple(sorted({d for e in radar.instruments.values() for d in e.dates})))
 
 
 def radar_view(
-    db: Session,
     simulation: Simulation,
     radar: SimulationRadar | None,
-    rng: random.Random | None = None,
+    sessions_elapsed: int,
+    *,
+    facts: Mapping[Key, Facts] | None = None,
+    disguises: Mapping[Key, Disguise] | None = None,
 ) -> SimulationRadarResponse:
     """The Simulation Date's Radar as the Simulation's Player sees it, or
-    `pending` without one."""
+    `pending` without one. A Named Simulation's takes its instruments'
+    `facts`; a Blind one's needs every shown card's `disguises`."""
     blind = is_blind(simulation)
     instruments: list[SimulationCardSchema] = []
     benchmark: SimulationCardSchema | None = None
     if radar is not None:
+        shown = shown_cards(simulation, radar)
         if blind:
-            instruments, benchmark = _blind(db, simulation, radar, rng or random.SystemRandom())
+            grid = _blind_grid(simulation, radar)
+            disguised = disguises or {}
+
+            def look(key: Key) -> _Look:
+                d = disguised[key]
+                name = instrument_alias(d.alias) if key[0] == INSTRUMENT else BENCHMARK_ALIAS
+                return _Look(name, d.scale, grid)
+
+            order = sorted(radar.instruments, key=lambda s: disguised[(INSTRUMENT, s)].alias)
         else:
-            instruments, benchmark = _named(db, simulation, radar)
+            known = facts or {}
+
+            def look(key: Key) -> _Look:
+                return _Look(key[1], 1.0, None, symbol=key[1], facts=known.get(key, Facts()))
+
+            order = sorted(radar.instruments)
+        instruments = [present_card(shown[(INSTRUMENT, s)], look((INSTRUMENT, s))) for s in order]
+        key = (BENCHMARK, simulation.benchmark)
+        if key in shown:
+            benchmark = present_card(shown[key], look(key))
     return SimulationRadarResponse(
         simulation_id=simulation.id,
         status="pending" if radar is None else "ready",
-        day=elapsed_days(simulation),
+        sessions_elapsed=sessions_elapsed,
         date=None if blind else simulation.simulation_date,
         instruments=instruments,
         benchmark=benchmark,

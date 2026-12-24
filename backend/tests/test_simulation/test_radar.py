@@ -76,6 +76,8 @@ def test_series_are_converted_to_the_radar_s_currency_day_by_day(market) -> None
     window = [d for d in DAYS if DAY - timedelta(days=400) <= d <= DAY]
     j = DAYS.index(window[0])
     assert entry.first_close == pytest.approx(series(50, 0.05)[window[0]] * (1.1 + 0.001 * j))
+    assert entry.dates == tuple(window)
+    assert len(entry.dates) == len(entry.card.rsi.series)
 
 
 def test_later_splits_are_undone_so_levels_are_what_traded_that_day(market) -> None:

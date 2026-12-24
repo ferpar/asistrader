@@ -20,6 +20,7 @@ branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 
 simulation_mode = sa.Enum("blind", "named", name="simulationmode")
+simulation_status = sa.Enum("active", name="simulationstatus")
 
 
 def upgrade() -> None:
@@ -29,7 +30,7 @@ def upgrade() -> None:
         sa.Column("user_id", sa.Integer(), sa.ForeignKey("users.id", ondelete="CASCADE"), nullable=False),
         sa.Column("api_key_id", sa.Integer(), sa.ForeignKey("api_keys.id"), nullable=True),
         sa.Column("mode", simulation_mode, nullable=False),
-        sa.Column("status", sa.String(16), nullable=False, server_default="active"),
+        sa.Column("status", simulation_status, nullable=False, server_default="active"),
         sa.Column("horizon_months", sa.Integer(), nullable=False),
         sa.Column("benchmark", sa.String(), nullable=False),
         sa.Column("currency", sa.String(3), nullable=False),
@@ -74,4 +75,5 @@ def downgrade() -> None:
     op.drop_index("ix_simulations_api_key_id", table_name="simulations")
     op.drop_index("ix_simulations_user_id", table_name="simulations")
     op.drop_table("simulations")
+    simulation_status.drop(op.get_bind(), checkfirst=True)
     simulation_mode.drop(op.get_bind(), checkfirst=True)

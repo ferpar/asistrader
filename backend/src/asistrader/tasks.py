@@ -205,8 +205,9 @@ def run_simulation_radar(day: date, currency: str) -> bool:
 async def compute_simulation_radar(day: str, currency: str) -> bool:
     """Compute and store the Radar of `day` (ISO) in `currency`, shared by
     every Simulation on that date and currency; nothing when it is stored
-    already. Queued by `queue_simulation_radar`. Retried while market data
-    is unavailable."""
+    already. Queued by `queue_simulation_radar`. Retried on any failure
+    (`DEFAULT_RETRY`), market data being unavailable the usual one; once
+    the retries are spent, reading the pending Radar queues it again."""
     return await asyncio.to_thread(run_simulation_radar, date.fromisoformat(day), currency)
 
 

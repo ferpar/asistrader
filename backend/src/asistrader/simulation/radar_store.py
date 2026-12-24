@@ -67,9 +67,20 @@ def is_stored(db: Session, day: date, currency: str) -> bool:
     )
 
 
+def stored_pairs(db: Session, pairs: set[tuple[date, str]]) -> set[tuple[date, str]]:
+    """Which of the (day, currency) `pairs` have a stored Radar."""
+    if not pairs:
+        return set()
+    days = {d for d, _ in pairs}
+    rows = db.execute(
+        select(StoredRadar.day, StoredRadar.currency).where(StoredRadar.day.in_(days))
+    )
+    return {(d, c) for d, c in rows if (d, c) in pairs}
+
+
 def store(db: Session, radar: SimulationRadar) -> None:
-    """Store `radar`, unless one for its day and currency is already stored
-    (computed meanwhile: the same cards)."""
+    """Store `radar`, unless one for its day and currency was stored
+    meanwhile (the same cards). Any other integrity error is raised."""
     db.add(
         StoredRadar(
             day=radar.day,
@@ -82,6 +93,8 @@ def store(db: Session, radar: SimulationRadar) -> None:
         db.commit()
     except IntegrityError:
         db.rollback()
+        if not is_stored(db, radar.day, radar.currency):
+            raise
 
 
 def compute_and_store(db: Session, day: date, currency: str) -> bool:

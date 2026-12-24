@@ -9,7 +9,7 @@ from pydantic import BaseModel, EmailStr, Field, StringConstraints, model_valida
 
 from asistrader.market_data.instruments import STOCK, InstrumentMatch
 from asistrader.models.basket_style import STYLES, BasketStyle
-from asistrader.models.db import ApiKeyScope, SimulationMode
+from asistrader.models.db import ApiKeyScope, SimulationMode, SimulationStatus
 
 
 class TradeStatus(str, Enum):
@@ -1928,7 +1928,7 @@ class VigorHistoryResponse(BaseModel):
 #
 # What a Simulation shows a Player. Nothing after its Simulation Date ever
 # reaches these. A Blind Simulation's leave out every name, currency, Market,
-# Exchange and calendar date (`date` fields are null, `day` counts instead)
+# Exchange and calendar date (`date` fields are null, session counts instead)
 # and rebase prices to 100 (`simulation.presentation`).
 
 
@@ -1957,21 +1957,22 @@ class SimulationPlayerSchema(BaseModel):
 class SimulationSchema(BaseModel):
     """A Simulation's settings and where it stands.
 
-    `day` is the Simulation Date as calendar days since the start (0 at the
-    start). A Blind Simulation hides its dates (`start_date`,
-    `simulation_date`, `horizon_date` null) and its Benchmark's name.
-    `radar` is whether the Simulation Date's Radar is stored yet."""
+    `sessions_elapsed` is the Simulation Date as the Benchmark's sessions
+    since the start date (0 at the start), never calendar days. A Blind
+    Simulation hides its dates (`start_date`, `simulation_date`,
+    `horizon_date` null) and its Benchmark's name. `radar` is whether the
+    Simulation Date's Radar is stored yet."""
 
     id: int
     mode: SimulationMode
-    status: str
+    status: SimulationStatus
     player: SimulationPlayerSchema
     horizon_months: int
     benchmark: str
     currency: str
     capital: float
     fee: float
-    day: int
+    sessions_elapsed: int
     start_date: date | None
     simulation_date: date | None
     horizon_date: date | None
@@ -1984,12 +1985,12 @@ class SimulationListResponse(BaseModel):
 
 class SimulationLastCloseSchema(BaseModel):
     """The last close in the card's window, in the Simulation's currency
-    (rebased when Blind). `day` is 0: days on a card count sessions back
-    from it."""
+    (rebased when Blind). Its `session_offset` is 0: a card counts its
+    sessions back from it."""
 
     close: float | None
     date: date | None
-    day: int
+    session_offset: int
 
 
 class SimulationSmaSchema(BaseModel):
@@ -2028,14 +2029,15 @@ class SimulationRegressionsSchema(BaseModel):
 
 
 class SimulationPivotSchema(BaseModel):
-    """An RSI pivot: `index` into the RSI series, `day` sessions before the
-    last close (negative), `date` only when Named."""
+    """An RSI pivot: `index` into the served RSI series (negative when
+    before its start), `session_offset` sessions back from the last close
+    (negative), `date` only when Named."""
 
     index: int
     rsi: float
     price: float | None
     date: date | None
-    day: int
+    session_offset: int
 
 
 class SimulationDivergenceSchema(BaseModel):
@@ -2057,6 +2059,9 @@ class SimulationDivergencesSchema(BaseModel):
 
 
 class SimulationRsiSchema(BaseModel):
+    """RSI(14). Named: on the card's own sessions. Blind: on the Benchmark's
+    last 253 sessions, the same length on every card."""
+
     series: list[float | None]
     latest: float | None
     pivots: SimulationRsiPivotsSchema
@@ -2097,11 +2102,12 @@ class SimulationRadarResponse(BaseModel):
     """The Radar of a Simulation's Simulation Date: `pending` (no cards)
     until the worker stores it, then `ready` with the eligible universe's
     cards (by alias when Blind, by Symbol when Named) and the Benchmark's.
-    `day` and `date` are the Simulation's (`date` null when Blind)."""
+    `sessions_elapsed` and `date` are the Simulation's (`date` null when
+    Blind)."""
 
     simulation_id: int
     status: Literal["pending", "ready"]
-    day: int
+    sessions_elapsed: int
     date: date | None
     instruments: list[SimulationCardSchema]
     benchmark: SimulationCardSchema | None
