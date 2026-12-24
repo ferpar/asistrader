@@ -23,6 +23,7 @@ from collections.abc import Iterator
 from dataclasses import replace
 from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
+from types import SimpleNamespace
 
 import pytest
 from fastapi.testclient import TestClient
@@ -48,11 +49,13 @@ from asistrader.models.db import (
     Ticker,
     User,
 )
+from asistrader.queue import DEFAULT_RETRY
 from asistrader.queue import app as queue_app
 from asistrader.services.vigor.score import Vigor
 from asistrader.services.vigor.service import SeriesVigor
 from asistrader.simulation import reveal, service
-from asistrader.simulation.service import choose_start_date
+from asistrader.simulation.engine.reveal import METHOD_VERSION
+from asistrader.simulation.service import choose_start_date, overlaps
 
 ISO_DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
 TODAY = date.today()
@@ -270,14 +273,19 @@ def test_reaching_the_horizon_queues_the_reveal_which_stores_the_scores(
     assert len(player["index"]) == len(body["sessions"])
 
     scores = baselines(body)
-    assert scores["benchmark"]["instruments"] == ["^GSPC"]
+    assert (scores["benchmark"]["members"], scores["benchmark"]["measure"]) == (["^GSPC"], "price_return")
     assert scores["benchmark"]["score"]["total_return"] == pytest.approx(BENCHMARK_RETURN)
-    assert scores["equal_weight_universe"]["instruments"] == ["ACME", "EURO", "WIDGET"]
+    assert scores["equal_weight_universe"]["members"] == scores["equal_weight_universe"]["filled"] == ["ACME", "EURO", "WIDGET"]
     assert scores["equal_weight_universe"]["score"]["total_return"] == pytest.approx(UNIVERSE_RETURN)
     # The Player bought 2 instruments: the top 2 by Vigor on the start date.
-    assert scores["top_vigor"]["applicable"] and scores["top_vigor"]["instruments"] == ["WIDGET", "ACME"]
+    assert scores["top_vigor"]["applicable"] and scores["top_vigor"]["members"] == ["WIDGET", "ACME"]
     assert scores["top_vigor"]["score"]["total_return"] == pytest.approx(TOP_TWO_RETURN)
     assert vigor == [(("ACME", "EURO", "WIDGET"), DAY)]
+    assert (body["instruments_bought"], body["method_version"]) == (2, METHOD_VERSION)
+    assert scores["equal_weight_universe"]["measure"] == scores["top_vigor"]["measure"] == "total_return"
+    assert any(s.startswith("Benchmark: price return") for s in body["statements"])
+    row = db_session.get(SimulationReveal, created["id"])
+    assert (row.method_version, row.instruments_bought, row.failure) == (METHOD_VERSION, 2, None)
     for b in scores.values():
         assert b["excess_return"] == pytest.approx(player["total_return"] - b["score"]["total_return"])
         assert b["score"]["index"][0] == 100 and len(b["score"]["index"]) == len(body["sessions"])
@@ -297,7 +305,16 @@ def test_a_player_who_bought_nothing_has_no_top_vigor_baseline(
 
     assert body["player"]["total_return"] == 0 and set(body["player"]["index"]) == {100}
     top = baselines(body)["top_vigor"]
-    assert top == {"kind": "top_vigor", "applicable": False, "instruments": [], "score": None, "excess_return": None}
+    assert top == {
+        "kind": "top_vigor",
+        "measure": "total_return",
+        "applicable": False,
+        "members": [],
+        "filled": [],
+        "score": None,
+        "excess_return": None,
+    }
+    assert body["instruments_bought"] == 0
     assert baselines(body)["benchmark"]["excess_return"] == pytest.approx(-BENCHMARK_RETURN)
     assert vigor == []
 
@@ -453,34 +470,34 @@ def test_the_daily_run_queues_a_reveal_whose_job_was_lost(
     assert reveal_jobs(queue_connector) == [{"simulation_id": created["id"]}]
 
 
-def test_random_start_dates_skip_the_excluded_ones(market: FakeBars) -> None:
+def test_a_window_overlapping_a_revealed_one_is_never_a_random_start(market: FakeBars) -> None:
     candidates = ["ACME", "EURO", "WIDGET"]
-    today = date(2017, 9, 1)
-    sessions = [d for d in DAYS if date(2016, 1, 1) <= d <= date(2017, 6, 1)]
-    keep = sessions[100]
+    revealed = [(date(2016, 6, 1), date(2016, 9, 1))]
+    # 3-month windows starting from 2016-03-01 to 2016-09-01 overlap it.
+    assert overlaps(date(2016, 3, 1), 3, revealed) and overlaps(date(2016, 9, 1), 3, revealed)
+    assert not overlaps(date(2016, 2, 29), 3, revealed) and not overlaps(date(2016, 9, 2), 3, revealed)
+    assert overlaps(date(2016, 2, 1), 12, revealed)
 
-    for seed in range(5):
-        chosen = choose_start_date(
-            market, "^GSPC", candidates, 3, today, random.Random(seed), excluded=set(sessions) - {keep}
-        )
-        assert chosen == keep
+    for seed in range(30):
+        chosen = choose_start_date(market, "^GSPC", candidates, 3, date(2017, 3, 30), random.Random(seed), revealed=revealed)
+        assert not date(2016, 3, 1) <= chosen <= date(2016, 9, 1)
 
 
-def test_dates_revealed_to_a_player_are_never_a_new_random_start(
+def test_windows_revealed_to_a_player_are_never_a_new_random_start(
     db_session: Session, sample_user: User, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     key = ApiKey(user_id=sample_user.id, name="Claude", key_hash="h", scope=ApiKeyScope.SIMULATION)
     db_session.add(key)
     db_session.commit()
 
-    def simulation(day: date, status: SimulationStatus, api_key_id: int | None = None) -> None:
+    def simulation(day: date, status: SimulationStatus, api_key_id: int | None = None, horizon: int = 3) -> None:
         db_session.add(
             Simulation(
                 user_id=sample_user.id,
                 api_key_id=api_key_id,
                 mode=SimulationMode.BLIND,
                 status=status,
-                horizon_months=3,
+                horizon_months=horizon,
                 benchmark="^GSPC",
                 currency="EUR",
                 capital=10_000,
@@ -490,23 +507,98 @@ def test_dates_revealed_to_a_player_are_never_a_new_random_start(
             )
         )
 
-    simulation(date(2018, 1, 2), SimulationStatus.REVEALED)
+    simulation(date(2018, 1, 2), SimulationStatus.REVEALED, horizon=6)
     simulation(date(2018, 2, 1), SimulationStatus.REVEALED, key.id)
     simulation(date(2018, 3, 1), SimulationStatus.REVEALING)
-    simulation(date(2018, 4, 2), SimulationStatus.ACTIVE)
+    simulation(date(2018, 4, 2), SimulationStatus.REVEAL_FAILED)
+    simulation(date(2018, 5, 1), SimulationStatus.ACTIVE)
     db_session.commit()
     user, agent = Player(user=sample_user), Player(user=sample_user, api_key=key)
 
     # The user can read their agents' Reveals; an agent only its own.
-    assert reveal.revealed_start_dates(db_session, user) == {date(2018, 1, 2), date(2018, 2, 1)}
-    assert reveal.revealed_start_dates(db_session, agent) == {date(2018, 2, 1)}
+    assert sorted(reveal.revealed_windows(db_session, user)) == [
+        (date(2018, 1, 2), date(2018, 7, 2)),
+        (date(2018, 2, 1), date(2018, 5, 1)),
+    ]
+    assert reveal.revealed_windows(db_session, agent) == [(date(2018, 2, 1), date(2018, 5, 1))]
 
     asked: list = []
 
-    def choose(*args, excluded=(), **kwargs):
-        asked.append(set(excluded))
+    def choose(*args, revealed=(), **kwargs):
+        asked.append(list(revealed))
         return DAY
 
     monkeypatch.setattr(service, "choose_start_date", choose)
     service.start_simulation(db_session, agent, service.SimulationSettings(mode=SimulationMode.BLIND, horizon_months=3))
-    assert asked == [{date(2018, 2, 1)}]
+    assert asked == [[(date(2018, 2, 1), date(2018, 5, 1))]]
+
+
+# --- No eternal `revealing` ----------------------------------------------------
+
+
+def test_the_players_fills_carry_its_reveal_through_missing_bars(
+    client: TestClient, auth_headers: dict[str, str], run_jobs, market: FakeBars
+) -> None:
+    created = start(client, auth_headers)
+    run_jobs()
+    buy(client, auth_headers, created, "ACME", 1000)
+    to_horizon(client, auth_headers, created)
+    # ACME's bars after the start date are gone (a restatement, a delisting).
+    for d in AHEAD:
+        market._bars["ACME"].pop(d)
+    run_jobs()
+
+    body = get_reveal(client, auth_headers, created).json()
+
+    # Valued at its fill price (48 EUR) from then on, never at 0.
+    assert body["status"] == "ready"
+    assert body["player"]["total_return"] == pytest.approx((10_000 - 960.96 + 20 * 48) / 10_000 - 1)
+
+
+def test_a_reveal_that_fails_its_last_attempt_fails_for_good(
+    client: TestClient,
+    auth_headers: dict[str, str],
+    db_session: Session,
+    queue_connector: InMemoryConnector,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    created = start(client, auth_headers)
+    to_horizon(client, auth_headers, created)
+
+    def broken(db, simulation):
+        raise RuntimeError("Tickbase restated ACME on 2019-06-04")
+
+    monkeypatch.setattr(reveal, "compute", broken)
+    # Earlier attempts raise, so the job retries.
+    with pytest.raises(RuntimeError):
+        asyncio.run(tasks.compute_simulation_reveal(SimpleNamespace(job=SimpleNamespace(attempts=0)), simulation_id=created["id"]))
+    db_session.expire_all()
+    assert db_session.get(Simulation, created["id"]).status is SimulationStatus.REVEALING
+
+    last = SimpleNamespace(job=SimpleNamespace(attempts=DEFAULT_RETRY.max_attempts))
+    assert asyncio.run(tasks.compute_simulation_reveal(last, simulation_id=created["id"])) is False
+
+    db_session.expire_all()
+    assert db_session.get(Simulation, created["id"]).status is SimulationStatus.REVEAL_FAILED
+    row = db_session.get(SimulationReveal, created["id"])
+    assert (row.scores, row.failure) == (None, "RuntimeError: Tickbase restated ACME on 2019-06-04")
+    body = get_reveal(client, auth_headers, created).json()
+    assert (body["status"], body["failure"], body["player"]) == ("failed", row.failure, None)
+    assert client.get(url(created), headers=auth_headers).json()["status"] == "reveal_failed"
+    # Never queued again: not by reading it, not by the daily run.
+    queue_connector.jobs.clear()
+    get_reveal(client, auth_headers, created)
+    tasks.run_stale_simulations(TODAY)
+    assert reveal_jobs(queue_connector) == []
+
+
+def test_a_blind_reveals_failure_is_told_generically(
+    client: TestClient, auth_headers: dict[str, str], db_session: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    created = start_blind(client, auth_headers, db_session)
+    to_horizon(client, auth_headers, created)
+
+    reveal.mark_failed(db_session, created["id"], "No bars for ACME after 2019-06-04")
+
+    body = get_reveal(client, auth_headers, created)
+    assert body.json()["status"] == "failed" and "ACME" not in body.text and ISO_DATE.search(body.text) is None

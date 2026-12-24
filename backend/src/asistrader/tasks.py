@@ -16,6 +16,7 @@ import time
 from collections.abc import Callable, Iterable
 from datetime import date
 
+from procrastinate import JobContext
 from procrastinate.exceptions import AlreadyEnqueued
 from sqlalchemy.orm import Session
 
@@ -239,25 +240,36 @@ def queue_simulation_radar(day: date, currency: str) -> bool:
 STALE_SIMULATIONS_CRON = "0 4 * * *"
 
 
-def run_simulation_reveal(simulation_id: int) -> bool:
-    """`reveal.compute_and_store` in a session of its own."""
+def run_simulation_reveal(simulation_id: int, last_attempt: bool = False) -> bool:
+    """`reveal.compute_and_store` in a session of its own. On the last
+    attempt a failure is final: `reveal.mark_failed` records it (the
+    Simulation becomes `reveal_failed`) instead of raising."""
     from asistrader.simulation import reveal
 
     db = session_factory()
     try:
-        return reveal.compute_and_store(db, simulation_id)
+        try:
+            return reveal.compute_and_store(db, simulation_id)
+        except Exception as e:
+            db.rollback()
+            if not last_attempt:
+                raise
+            logger.exception("The Reveal of Simulation %s failed on its last attempt", simulation_id)
+            reveal.mark_failed(db, simulation_id, f"{type(e).__name__}: {e}")
+            return False
     finally:
         db.close()
 
 
-@app.task(queue=SIMULATION_QUEUE, retry=DEFAULT_RETRY)
-async def compute_simulation_reveal(simulation_id: int) -> bool:
+@app.task(queue=SIMULATION_QUEUE, retry=DEFAULT_RETRY, pass_context=True)
+async def compute_simulation_reveal(context: JobContext, simulation_id: int) -> bool:
     """Compute and store a `revealing` Simulation's Reveal and make it
     `revealed`; nothing for one that isn't `revealing`. Queued by
     `queue_simulation_reveal`. Retried on any failure (`DEFAULT_RETRY`);
-    once the retries are spent, reading the pending Reveal, or the daily
-    `reveal_stale_simulations`, queues it again."""
-    return await asyncio.to_thread(run_simulation_reveal, simulation_id)
+    when its last attempt fails too, the Simulation becomes
+    `reveal_failed`, with the reason, and is never queued again."""
+    last = context.job.attempts >= (DEFAULT_RETRY.max_attempts or 0)
+    return await asyncio.to_thread(run_simulation_reveal, simulation_id, last)
 
 
 def simulation_reveal_lock(simulation_id: int) -> str:

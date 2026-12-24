@@ -29,7 +29,8 @@ holidays):
     (0), negative before it.
 
 Nothing after the Simulation Date reaches these: the stored cards end on it,
-and dates on a Named card are on or before it.
+and dates on a Named card are on or before it. Only a revealed Simulation's
+Reveal (`reveal_view`, #155) discloses what a Blind one hid.
 """
 
 from __future__ import annotations
@@ -38,9 +39,10 @@ from bisect import bisect_right
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date
+from decimal import Decimal
 
 from asistrader.market_data.splits import Split
-from asistrader.models.db import Simulation, SimulationMode
+from asistrader.models.db import Simulation, SimulationMode, SimulationOrder
 from asistrader.models.schemas import (
     SimulationCardSchema,
     SimulationDivergenceSchema,
@@ -53,6 +55,12 @@ from asistrader.models.schemas import (
     SimulationRadarResponse,
     SimulationRegressionSchema,
     SimulationRegressionsSchema,
+    SimulationRevealBaselineSchema,
+    SimulationRevealInstrumentSchema,
+    SimulationRevealOrderSchema,
+    SimulationRevealResponse,
+    SimulationRevealScoreSchema,
+    SimulationRevealSessionSchema,
     SimulationRsiPivotsSchema,
     SimulationRsiSchema,
     SimulationSchema,
@@ -63,7 +71,10 @@ from asistrader.simulation.calendar import horizon_date
 from asistrader.simulation.split_basis import rebasis
 from asistrader.simulation.engine.cards import RadarCard
 from asistrader.simulation.engine.indicators import DivergenceLine, LinearRegression, RsiPivot
+from asistrader.simulation.engine.baselines import Score
 from asistrader.simulation.engine.radar import SimulationCard, SimulationRadar
+from asistrader.simulation.engine.reveal import RevealScores
+from asistrader.simulation.simulated_portfolio import transaction_fx, transaction_money
 
 INSTRUMENT = "instrument"
 BENCHMARK = "benchmark"
@@ -330,4 +341,141 @@ def radar_view(
         date=None if blind else simulation.simulation_date,
         instruments=instruments,
         benchmark=benchmark,
+    )
+
+
+# --- The Reveal (#155) -------------------------------------------------------
+
+#: How a Reveal is scored, as it says.
+REVEAL_STATEMENTS = (
+    "Scored on total return: adjusted closes, dividends reinvested, in the Simulation's currency, "
+    "from each fill's price (the open of the session it filled at). Cash earns nothing.",
+    "Benchmark: price return (a Benchmark is a price index, without dividends); "
+    "the Player and the other baselines: total return.",
+    "The universe is today's survivors: instruments that have stopped trading since aren't in it, "
+    "for the Player or for the baselines.",
+    "Every baseline is bought at each instrument's next session's open after the start date, with the "
+    "same fee and capital, in fractional units, and held to the Horizon. A Named Simulation buys whole "
+    "units, and what they leave stays Cash.",
+)
+#: Why a Blind Simulation's Reveal failed, as it says it (the stored reason
+#: may name instruments or dates).
+BLIND_REVEAL_FAILURE = "The Reveal couldn't be computed"
+
+
+@dataclass(frozen=True)
+class RevealDisclosure:
+    """What a revealed Simulation discloses besides its scores, as
+    `simulation.reveal` reads it: a Blind Simulation's alias number per
+    Symbol, the names of those and of the traded instruments, the
+    Benchmark's name, and the orders (with their Transactions)."""
+
+    aliases: Mapping[str, int]
+    names: Mapping[str, str | None]
+    benchmark_name: str | None
+    orders: Sequence[SimulationOrder]
+
+
+def reveal_view(
+    simulation: Simulation,
+    scores: RevealScores | None,
+    failure: str | None = None,
+    disclosure: RevealDisclosure | None = None,
+) -> SimulationRevealResponse:
+    """A Simulation's Reveal as its Player reads it: `pending` without
+    `scores` (nothing disclosed), `failed` with a `failure`, else the scores
+    and the `disclosure`."""
+    blind = is_blind(simulation)
+    settings = dict(
+        simulation_id=simulation.id,
+        mode=simulation.mode,
+        scored_on="total_return",
+        statements=list(REVEAL_STATEMENTS),
+        currency=simulation.currency,
+        capital=float(simulation.capital),
+        fee=float(simulation.fee),
+    )
+    if scores is None or disclosure is None:
+        return SimulationRevealResponse(
+            **settings,
+            status="failed" if failure is not None else "pending",
+            failure=(BLIND_REVEAL_FAILURE if blind else failure) if failure is not None else None,
+            method_version=None,
+            instruments_bought=None,
+            start_date=None,
+            end_date=None,
+            benchmark=None,
+            sessions=[],
+            player=None,
+            baselines=[],
+            instruments=[],
+            orders=[],
+        )
+
+    def session_of(day: date) -> int:
+        return bisect_right(scores.dates, day) - 1
+
+    def instrument(symbol: str) -> SimulationRevealInstrumentSchema:
+        symbol = symbol.upper()
+        alias = disclosure.aliases.get(symbol)
+        return SimulationRevealInstrumentSchema(
+            alias=instrument_alias(alias) if alias is not None else None,
+            symbol=symbol,
+            name=disclosure.names.get(symbol),
+        )
+
+    def order_view(order: SimulationOrder) -> SimulationRevealOrderSchema:
+        fill = order.transaction
+        fx = transaction_fx(fill) if fill is not None else None
+        return SimulationRevealOrderSchema(
+            id=order.id,
+            side=order.side.value,
+            status=order.status.value,
+            instrument=instrument(order.symbol),
+            placed_session=session_of(order.placed_on),
+            placed_date=order.placed_on,
+            filled_date=fill.date if fill is not None else None,
+            amount=None if order.amount is None else float(order.amount),
+            units=None if fill is None else float(fill.units),
+            price=None if fill is None else float(Decimal(fill.price) * fx),
+            fees=None if fill is None else float(Decimal(fill.fees or 0) * fx),
+            total=None if fill is None else float(transaction_money(fill)),
+            rationale=order.rationale,
+            note=order.note,
+        )
+
+    def score_view(score: Score | None) -> SimulationRevealScoreSchema | None:
+        if score is None:
+            return None
+        return SimulationRevealScoreSchema(total_return=score.total_return, index=list(score.index))
+
+    traded = {o.symbol.upper() for o in disclosure.orders}
+    shown = sorted({*disclosure.aliases, *traded}, key=lambda s: (disclosure.aliases.get(s, 0), s))
+    return SimulationRevealResponse(
+        **settings,
+        status="ready",
+        failure=None,
+        method_version=scores.method_version,
+        instruments_bought=scores.instruments_bought,
+        start_date=scores.dates[0],
+        end_date=scores.dates[-1],
+        benchmark=SimulationRevealInstrumentSchema(
+            alias=BENCHMARK_ALIAS if blind else None, symbol=simulation.benchmark, name=disclosure.benchmark_name
+        ),
+        sessions=[SimulationRevealSessionSchema(session=i, date=d) for i, d in enumerate(scores.dates)],
+        player=score_view(scores.player),
+        baselines=[
+            SimulationRevealBaselineSchema(
+                kind=b.kind,
+                measure=b.measure,
+                applicable=b.score is not None,
+                members=list(b.members),
+                filled=list(b.filled),
+                score=score_view(b.score),
+                excess_return=b.excess_return,
+            )
+            for b in scores.baselines
+        ],
+        instruments=[instrument(s) for s in shown],
+        orders=[order_view(o) for o in disclosure.orders],
     )

@@ -10,8 +10,9 @@ each on its own queues:
 The first (compose's `worker`) runs the Vigor history, Split Adjustments and
 queue maintenance; the second (`simulation-worker`) only the Simulations'
 jobs (a past date's Radar, a Reveal, the daily ride of stale Simulations).
-The dedicated Simulation worker is a deliberate decision (ADR 0011): a Player's step never waits behind the hourly Vigor
-recompute, accepting that a Radar job can run alongside one on the 2 GB host
+The dedicated Simulation worker is a deliberate decision (ADR 0011): a
+Player's step never waits behind the hourly Vigor recompute, accepting that
+a Radar job can run alongside one on the 2 GB host
 (one more container with the backend's footprint, and both jobs' memory at
 once). Both workers defer the periodic tasks; procrastinate records each
 periodic defer once, so they never run twice.

@@ -25,7 +25,7 @@ from sqlalchemy.orm import Session
 from asistrader import market_data
 from asistrader.models.db import Simulation, SimulationStatus
 from asistrader.simulation import presentation
-from asistrader.simulation.calendar import horizon_date
+from asistrader.simulation.calendar import benchmark_sessions, horizon_date
 from asistrader.simulation.orders import ChoiceError, ensure_active, fill_pending, locked
 
 #: The fewest Benchmark sessions an advance moves (a week), unless fewer are
@@ -44,9 +44,7 @@ def sessions_to_horizon(db: Session, simulation: Simulation) -> tuple[date, ...]
     start = simulation.simulation_date + timedelta(days=1)
     if start > end:
         return ()
-    return market_data.bars(db).get_closes([simulation.benchmark], start=start, end=end)[
-        simulation.benchmark.upper()
-    ].dates
+    return benchmark_sessions(market_data.bars(db), simulation.benchmark, start, end)
 
 
 def advance(db: Session, simulation: Simulation, sessions: int) -> Simulation:

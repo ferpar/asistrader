@@ -49,8 +49,15 @@ from asistrader.models.schemas import (
 from asistrader.services.portfolio_computation_service import compute_summary, transactions_of
 from asistrader.services.portfolio_history_service import compute_history
 from asistrader.simulation import presentation
+from asistrader.simulation.calendar import benchmark_sessions
 from asistrader.simulation.presentation import INSTRUMENT
-from asistrader.simulation.simulated_portfolio import cash, pending_orders, reserved, transaction_money
+from asistrader.simulation.simulated_portfolio import (
+    cash,
+    pending_orders,
+    reserved,
+    transaction_fx,
+    transaction_money,
+)
 from asistrader.simulation.split_basis import split_factor
 
 
@@ -106,9 +113,9 @@ class _View:
 
 def _view(db: Session, simulation: Simulation, symbols: Iterable[str]) -> _View:
     symbols = sorted(set(symbols))
-    sessions = market_data.bars(db).get_closes(
-        [simulation.benchmark], start=simulation.start_date, end=simulation.simulation_date
-    )[simulation.benchmark.upper()].dates
+    sessions = benchmark_sessions(
+        market_data.bars(db), simulation.benchmark, simulation.start_date, simulation.simulation_date
+    )
     splits = market_data.splits(db).get_splits(symbols) if symbols else {}
     rows: dict[str, SimulationInstrument] = {}
     names: dict[str, str | None] = {}
@@ -139,7 +146,7 @@ class _Fill:
 
 
 def _fill(view: _View, tx: PortfolioTransaction) -> _Fill:
-    fx = Decimal(tx.fx_rate) if tx.fx_rate is not None else Decimal(1)
+    fx = transaction_fx(tx)
     return _Fill(
         units=view.units(tx.ticker, float(tx.units), tx.date),
         price=view.price(tx.ticker, float(Decimal(tx.price) * fx), tx.date),

@@ -153,7 +153,7 @@ _Avoid_: As-of date, current date
 The day a Simulation ends and its result is revealed.
 
 **Reveal**:
-The result of a finished Simulation or Backtest: its Simulated Portfolio's return against the Benchmark, the equal-weight universe and the top instruments by Vigor, chosen and filled under the same rules. In a Blind Simulation it also discloses the instruments and the dates.
+The result of a finished Simulation or Backtest: its Simulated Portfolio's return against the Benchmark, the equal-weight universe and the top instruments by Vigor, each bought at the same moments, with the same fee and capital. In a Blind Simulation it also discloses the instruments and the dates.
 
 **Simulated Portfolio**:
 The Portfolio a Simulation or Backtest builds, from Transactions dated in the past. Measured like any Portfolio, but kept apart from the user's real Holdings, and with no Implicit Funding: it buys only with the Cash it has.
@@ -179,7 +179,7 @@ _Avoid_: Calling a Transaction an order
 A Player's stated reason for a Buy or Sell in a Simulation, shown beside it in the Reveal. Required of agents.
 
 **Training Record**:
-The history of a Player's Reveals, showing how often and by how much its choices beat each baseline.
+The history of a Player's Reveals, showing how often and by how much its choices beat each baseline. A Simulation whose Reveal couldn't be computed is listed, but not counted.
 
 ## Instruments
 

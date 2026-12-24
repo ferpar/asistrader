@@ -1,11 +1,13 @@
 """Simulations: the Reveal (#155)
 
-Adds the `revealed` Simulation status (its Reveal is stored) and
-`simulation_reveals`: each revealed Simulation's scores against the
-baselines, as JSON.
+Adds the `revealed` and `reveal_failed` Simulation statuses (its Reveal is
+stored, or couldn't be computed) and `simulation_reveals`: each Reveal's
+scores against the baselines as JSON, with the scoring method's version and
+the Player's distinct instruments bought, or why it failed.
 
-Downgrade drops the Reveals and sets `revealed` Simulations back to
-`revealing`; the enum value stays (Postgres can't drop one).
+Downgrade drops the Reveals and sets `revealed` and `reveal_failed`
+Simulations back to `revealing`; the enum values stay (Postgres can't drop
+one).
 
 Revision ID: 046
 Revises: 045
@@ -24,8 +26,9 @@ depends_on: Union[str, Sequence[str], None] = None
 
 def upgrade() -> None:
     if op.get_bind().dialect.name == "postgresql":
-        # Not used in this transaction, so Postgres 12+ allows it inside one.
+        # Not used in this transaction, so Postgres 12+ allows them inside one.
         op.execute("ALTER TYPE simulationstatus ADD VALUE IF NOT EXISTS 'revealed'")
+        op.execute("ALTER TYPE simulationstatus ADD VALUE IF NOT EXISTS 'reveal_failed'")
 
     op.create_table(
         "simulation_reveals",
@@ -35,11 +38,14 @@ def upgrade() -> None:
             sa.ForeignKey("simulations.id", ondelete="CASCADE"),
             primary_key=True,
         ),
-        sa.Column("scores", sa.JSON(), nullable=False),
+        sa.Column("method_version", sa.Integer(), nullable=False),
+        sa.Column("instruments_bought", sa.Integer(), nullable=True),
+        sa.Column("scores", sa.JSON(), nullable=True),
+        sa.Column("failure", sa.Text(), nullable=True),
         sa.Column("computed_at", sa.DateTime(timezone=True), nullable=False),
     )
 
 
 def downgrade() -> None:
     op.drop_table("simulation_reveals")
-    op.execute("UPDATE simulations SET status = 'revealing' WHERE status = 'revealed'")
+    op.execute("UPDATE simulations SET status = 'revealing' WHERE status IN ('revealed', 'reveal_failed')")
