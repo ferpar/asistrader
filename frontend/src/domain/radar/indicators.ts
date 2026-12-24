@@ -325,6 +325,7 @@ export function detectDivergenceLine(
   if (isHigh ? rsiSlope >= 0 : rsiSlope <= 0) return null
 
   // Price must confirm: higher high for bearish, lower low for bullish.
+  if (pf.price === null || from.price === null) return null
   const priceMove = pf.price - from.price
   if (isHigh ? priceMove <= 0 : priceMove >= 0) return null
   if (from.price === 0) return null

@@ -17,7 +17,8 @@ const numberOrNull = (text: string): number | null => {
  * Start a Simulation: Blind or Named, its Horizon, and optionally its
  * Benchmark, currency, capital and fee (blank takes the server's defaults).
  * A Named one may choose its start date; a Blind one's is chosen for it and
- * hidden, and so is its Benchmark, which is the default one.
+ * hidden. Either may choose its Benchmark (only an agent is held to the
+ * default); a Blind one shows it under an alias while it is played.
  */
 export const StartSimulationForm = observer(function StartSimulationForm({
   onStarted,
@@ -49,7 +50,7 @@ export const StartSimulationForm = observer(function StartSimulationForm({
     const settings: SimulationSettings = {
       mode,
       horizonMonths: horizon,
-      benchmark: named ? benchmark || null : null,
+      benchmark: benchmark || null,
       currency: currency.trim().toUpperCase() || null,
       capital: numberOrNull(capital),
       fee: fee === null ? null : fee / 100,
@@ -83,19 +84,17 @@ export const StartSimulationForm = observer(function StartSimulationForm({
             ))}
           </select>
         </label>
-        {named && (
-          <label className={play.field}>
-            Benchmark
-            <select value={benchmark} onChange={(e) => setBenchmark(e.target.value)}>
-              <option value="">Default (S&amp;P 500)</option>
-              {benchmarks.map((b) => (
-                <option key={b.symbol} value={b.symbol}>
-                  {b.name ? `${b.name} (${b.symbol})` : b.symbol}
-                </option>
-              ))}
-            </select>
-          </label>
-        )}
+        <label className={play.field}>
+          Benchmark
+          <select value={benchmark} onChange={(e) => setBenchmark(e.target.value)}>
+            <option value="">Default (S&amp;P 500)</option>
+            {benchmarks.map((b) => (
+              <option key={b.symbol} value={b.symbol}>
+                {b.name ? `${b.name} (${b.symbol})` : b.symbol}
+              </option>
+            ))}
+          </select>
+        </label>
         {named && (
           <label className={play.field}>
             Start date
@@ -141,7 +140,7 @@ export const StartSimulationForm = observer(function StartSimulationForm({
       <p className={styles.muted}>
         {named
           ? 'Named: real instruments, prices and dates. Leave the start date blank for a random one.'
-          : 'Blind: instruments go by aliases, prices are rebased to 100, and the start date and the Benchmark are hidden.'}
+          : 'Blind: instruments go by aliases (the Benchmark too), prices are rebased to 100, and the start date is hidden.'}
       </p>
       {store.startError$.get() && <p className={styles.error}>{store.startError$.get()}</p>}
       <div className={play.controls}>

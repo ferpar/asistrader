@@ -19,8 +19,6 @@ import { applyGroupedView, mergeWithDefault, withoutTrades } from '../filterSort
 import type { TickerIndicators } from '../types'
 import { cardIndicators, type CardParityInput } from './cardParity'
 
-export { CARD_SORT_KEYS } from '../filterSort'
-
 export interface PresetParityCard {
   input: CardParityInput
   /** The instrument's name, which the search matches too. */

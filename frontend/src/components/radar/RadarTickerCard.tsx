@@ -5,6 +5,7 @@ import type { TradeWithMetrics, LiveMetrics } from '../../domain/trade/types'
 import { formatPrice } from '../../utils/priceFormat'
 import { RadarTradeLine } from './tradeLine/RadarTradeLine'
 import { LastClose } from './LastClose'
+import { RadarCardFrame } from './RadarCardFrame'
 import { RadarCardSections } from './RadarCardSections'
 import styles from './RadarTickerCard.module.css'
 
@@ -46,43 +47,36 @@ export const RadarTickerCard = observer(function RadarTickerCard({
   const counts = countByStatus(trades)
   const activeTrades = trades.filter((t) => t.status === 'plan' || t.status === 'ordered' || t.status === 'open')
 
-  const header = (
-    <div className={styles.cardHeader}>
-      <div className={styles.symbolGroup}>
-        <span className={styles.symbol}>{symbol}</span>
-        {tickerName && <span className={styles.tickerName}>{tickerName}</span>}
-        {!error && <LastClose datedCloses={datedCloses} fmt={fmt} className={styles.price} />}
+  const headerRight = (
+    <>
+      <div className={styles.tradeCounts} title="plan / ordered / open / closed">
+        <span className={`${styles.countChip} ${styles.countPlan}`}>
+          <span className={styles.countLabel}>P</span>
+          <span className={styles.countValue}>{counts.plan}</span>
+        </span>
+        <span className={`${styles.countChip} ${styles.countOrdered}`}>
+          <span className={styles.countLabel}>Or</span>
+          <span className={styles.countValue}>{counts.ordered}</span>
+        </span>
+        <span className={`${styles.countChip} ${styles.countOpen}`}>
+          <span className={styles.countLabel}>Op</span>
+          <span className={styles.countValue}>{counts.open}</span>
+        </span>
+        <span className={`${styles.countChip} ${styles.countClosed}`}>
+          <span className={styles.countLabel}>C</span>
+          <span className={styles.countValue}>{counts.closed}</span>
+        </span>
       </div>
-      <div className={styles.headerRight}>
-        <div className={styles.tradeCounts} title="plan / ordered / open / closed">
-          <span className={`${styles.countChip} ${styles.countPlan}`}>
-            <span className={styles.countLabel}>P</span>
-            <span className={styles.countValue}>{counts.plan}</span>
-          </span>
-          <span className={`${styles.countChip} ${styles.countOrdered}`}>
-            <span className={styles.countLabel}>Or</span>
-            <span className={styles.countValue}>{counts.ordered}</span>
-          </span>
-          <span className={`${styles.countChip} ${styles.countOpen}`}>
-            <span className={styles.countLabel}>Op</span>
-            <span className={styles.countValue}>{counts.open}</span>
-          </span>
-          <span className={`${styles.countChip} ${styles.countClosed}`}>
-            <span className={styles.countLabel}>C</span>
-            <span className={styles.countValue}>{counts.closed}</span>
-          </span>
-        </div>
-        <button
-          className={`${styles.favoriteBtn} ${isFavorite ? styles.favoriteActive : ''}`}
-          onClick={() => onToggleFavorite(symbol)}
-          title={isFavorite ? 'Remove from favorites' : 'Add to favorites'}
-          aria-pressed={isFavorite}
-          aria-label={isFavorite ? `Unfavorite ${symbol}` : `Favorite ${symbol}`}
-        >
-          {isFavorite ? '★' : '☆'}
-        </button>
-      </div>
-    </div>
+      <button
+        className={`${styles.favoriteBtn} ${isFavorite ? styles.favoriteActive : ''}`}
+        onClick={() => onToggleFavorite(symbol)}
+        title={isFavorite ? 'Remove from favorites' : 'Add to favorites'}
+        aria-pressed={isFavorite}
+        aria-label={isFavorite ? `Unfavorite ${symbol}` : `Favorite ${symbol}`}
+      >
+        {isFavorite ? '★' : '☆'}
+      </button>
+    </>
   )
 
   const footer = (
@@ -96,20 +90,15 @@ export const RadarTickerCard = observer(function RadarTickerCard({
     </div>
   )
 
-  if (error) {
-    return (
-      <div className={`${styles.card} ${styles.cardError}`}>
-        {header}
-        <div className={styles.errorMsg}>{error}</div>
-        {footer}
-      </div>
-    )
-  }
-
   return (
-    <div className={styles.card}>
-      {header}
-
+    <RadarCardFrame
+      symbol={symbol}
+      name={tickerName}
+      price={<LastClose datedCloses={datedCloses} fmt={fmt} className={styles.price} />}
+      headerRight={headerRight}
+      error={error}
+      footer={footer}
+    >
       <RadarCardSections
         sma={sma}
         currentPrice={currentPrice}
@@ -141,7 +130,6 @@ export const RadarTickerCard = observer(function RadarTickerCard({
         </div>
       )}
 
-      {footer}
-    </div>
+    </RadarCardFrame>
   )
 })

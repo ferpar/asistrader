@@ -40,7 +40,7 @@ from asistrader.market_data.fx import FxUnavailableError
 from asistrader.market_data.instruments import InstrumentsUnavailableError
 from asistrader.market_data.splits import SplitsUnavailableError
 from asistrader.models.db import ApiKey, Simulation, SimulationMode, SimulationOrderSide, SimulationStatus
-from asistrader.models.schemas import SimulationCardSchema
+from asistrader.models.schemas import SimulationCardSchema, advance_step_problem
 from asistrader.services import radar_preset_service
 from asistrader.services.portfolio_computation_service import PortfolioReplayError
 from asistrader.simulation import (
@@ -585,15 +585,15 @@ async def advance(
     move fewer, or use `to_horizon`, which moves to the Horizon at once.
     Reaching the Horizon ends the Simulation (`revealing`: no more choices)
     and its Reveal is computed: read it with get_reveal."""
-    if (sessions is None) == (not to_horizon):
-        raise ToolError("Give either sessions or to_horizon")
+    problem = advance_step_problem(sessions, to_horizon)
+    if problem:
+        raise ToolError(problem)
 
     def work(db: Session, player: Player) -> dict[str, Any]:
         simulation = _simulation(db, player, simulation_id)
         try:
             if to_horizon:
-                orders.ensure_active(simulation)
-                simulation = clock.ride_to_horizon(db, simulation)
+                simulation = clock.advance_to_horizon(db, simulation)
             else:
                 simulation = clock.advance(db, simulation, sessions)
         except orders.ChoiceError as e:

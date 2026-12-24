@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { DEFAULT_VIEW_STATE, mergeWithDefault, type RadarViewState } from '../../radar/filterSort'
-import { mapSimulatedRadar, sessionsAgoLabel, simulatedRadarRows, toIndicators } from '../simulatedRadar'
+import { pivotDay, sessionsAgoLabel } from '../../../components/radar/rsiHelpers'
+import { mapSimulatedRadar, simulatedRadarRows, toIndicators, toSimulatedCard } from '../simulatedRadar'
 import { blindCardDTO, cardDTO, radarDTO } from '../testing/cardFixtures'
 
 const view = (patch: Partial<RadarViewState['ticker']> = {}, sort?: RadarViewState['sort']): RadarViewState => ({
@@ -20,10 +21,9 @@ describe('toIndicators: a server card as the Radar card components take it', () 
     expect(ind.sma).toEqual({ sma5: 104, sma20: 101, sma50: 98, sma200: 90, structure: '0123', bullishScore: 10 })
     expect(ind.priceChanges).toEqual({ avgChange50d: 0.3, avgChangePct50d: 0.003, avgChange5d: 0.5, avgChangePct5d: 0.005 })
     expect(ind.linearRegression.lr50).toEqual({ slope: 0.25, slopePct: 0.0025, r2: 0.7 })
-    expect(ind.momentum).toEqual({ r1m: 0.05, r3m: 0.1, r6m: 0.2, r1y: 0.3, score: 0.12 })
     expect(ind.rsi.series).toEqual([null, 55, 60, 64])
     expect(ind.rsi.latest).toBe(64)
-    expect(ind.rsi.pivots.highs).toEqual([{ index: 10, rsi: 72, price: 104, date: '2019-03-01' }])
+    expect(ind.rsi.pivots.highs).toEqual([{ index: 10, rsi: 72, price: 104, date: '2019-03-01', sessionOffset: -2 }])
     expect(ind.rsi.divergence.bearish).toMatchObject({ touchCount: 2, strength: 'moderate', rsiSlope: -0.1, priceSlopePct: 0.002 })
     expect(ind.rsi.divergence.bearish?.pivots.map((p) => p.date)).toEqual(['2019-02-01', '2019-03-01'])
     expect(ind.error).toBeNull()
@@ -36,19 +36,14 @@ describe('toIndicators: a server card as the Radar card components take it', () 
     expect(ind.name).toBeNull()
     expect(ind.currentPrice).toBe(117.2)
     expect(ind.datedCloses).toEqual([])
-    expect(ind.rsi.pivots.highs[0].date).toBe('2 sessions ago')
-    expect(ind.rsi.divergence.bearish?.pivots.map((p) => p.date)).toEqual(['21 sessions ago', '2 sessions ago'])
+    expect(ind.rsi.pivots.highs[0]).toMatchObject({ date: null, sessionOffset: -2 })
+    expect(ind.rsi.divergence.bearish?.pivots.map(pivotDay)).toEqual(['21 sessions ago', '2 sessions ago'])
     expect(JSON.stringify(ind)).not.toMatch(/\d{4}-\d{2}-\d{2}/)
   })
 
-  it('gives a card without a Momentum Score (a Benchmark) an empty one', () => {
-    expect(toIndicators(cardDTO({ momentum: null })).momentum).toEqual({
-      r1m: null,
-      r3m: null,
-      r6m: null,
-      r1y: null,
-      score: null,
-    })
+  it("keeps an instrument card's Momentum Score, and none for the Benchmark's", () => {
+    expect(toSimulatedCard(cardDTO()).momentum).toEqual({ r1m: 0.05, r3m: 0.1, r6m: 0.2, r1y: 0.3, score: 0.12 })
+    expect(toSimulatedCard(cardDTO({ momentum: null })).momentum).toBeNull()
   })
 
   it('keeps an errored card, priceless', () => {
@@ -83,8 +78,8 @@ describe('mapSimulatedRadar', () => {
     expect(radar.instruments.map((c) => c.id)).toEqual(['ACME'])
     expect(radar.instruments[0].lastClose).toEqual({ close: 105.5, date: '2019-03-05' })
     expect(radar.benchmark?.id).toBe('^GSPC')
-    expect(radar.benchmark?.hasMomentum).toBe(false)
-    expect(radar.instruments[0].hasMomentum).toBe(true)
+    expect(radar.benchmark?.momentum).toBeNull()
+    expect(radar.instruments[0].momentum?.score).toBe(0.12)
   })
 })
 

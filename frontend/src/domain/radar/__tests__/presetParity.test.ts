@@ -2,13 +2,13 @@ import { describe, expect, it } from 'vitest'
 import fixture from '../__fixtures__/presetParity.json'
 import {
   applyGroupedView,
+  CARD_SORT_KEYS,
   mergeWithDefault,
   SORT_KEY_DEFAULT_DIR,
   tickerSortKeyValue,
   type SortKey,
 } from '../filterSort'
 import {
-  CARD_SORT_KEYS,
   presetIndicators,
   presetRowsExpected,
   type PresetParityFixture,

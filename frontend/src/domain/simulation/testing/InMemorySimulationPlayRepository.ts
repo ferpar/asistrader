@@ -2,7 +2,7 @@ import { Decimal } from '../../shared/Decimal'
 import type { ISimulationPlayRepository } from '../ISimulationPlayRepository'
 import { MIN_ADVANCE, type AdvanceStep, type OrderRequest, type SimulationSettings } from '../play'
 import type { SimulatedRadar } from '../simulatedRadar'
-import type { SimulatedPortfolio, Simulation, SimulationOrder } from '../types'
+import type { PerformancePoint, SimulatedPortfolio, Simulation, SimulationOrder, SimulationTransaction } from '../types'
 import { simulationFixture } from './fixtures'
 
 /** What the fake holds of one Simulation it referees. */
@@ -11,6 +11,8 @@ export interface PlayedSimulation {
   /** The Radar served for the Simulation Date; a test flips it to ready. */
   radar: SimulatedRadar
   portfolio: SimulatedPortfolio
+  transactions?: SimulationTransaction[]
+  performance?: PerformancePoint[]
   /** Sessions from the start to the Horizon. */
   horizonSessions: number
 }
@@ -98,6 +100,16 @@ export class InMemorySimulationPlayRepository implements ISimulationPlayReposito
   async fetchPortfolio(id: number): Promise<SimulatedPortfolio> {
     this.check('fetchPortfolio')
     return this.find(id).portfolio
+  }
+
+  async fetchTransactions(id: number): Promise<SimulationTransaction[]> {
+    this.check('fetchTransactions')
+    return this.find(id).transactions ?? []
+  }
+
+  async fetchPerformance(id: number): Promise<PerformancePoint[]> {
+    this.check('fetchPerformance')
+    return this.find(id).performance ?? []
   }
 
   async placeOrder(id: number, order: OrderRequest): Promise<SimulationOrder> {

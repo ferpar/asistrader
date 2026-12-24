@@ -1,6 +1,7 @@
 import { observer } from '@legendapp/state/react'
 import type { BenchmarkIndicators, Benchmark } from '../../domain/benchmark/types'
 import { LastClose } from './LastClose'
+import { RadarCardFrame } from './RadarCardFrame'
 import { RadarCardSections } from './RadarCardSections'
 import styles from './RadarTickerCard.module.css'
 
@@ -25,32 +26,18 @@ export const RadarBenchmarkCard = observer(function RadarBenchmarkCard({
     indicators
   const benchmarkName = benchmark?.name ?? null
 
-  const header = (
-    <div className={styles.cardHeader}>
-      <div className={styles.symbolGroup}>
-        <span className={styles.symbol}>{symbol}</span>
-        {benchmarkName && <span className={styles.tickerName}>{benchmarkName}</span>}
-        {!error && <LastClose datedCloses={datedCloses} fmt={fmt} className={styles.price} />}
-      </div>
-      <div className={styles.headerRight}>
-        <button className={styles.removeBtn} onClick={() => onRemove(symbol)}>&times;</button>
-      </div>
-    </div>
-  )
-
-  if (error) {
-    return (
-      <div className={`${styles.card} ${styles.cardError}`}>
-        {header}
-        <div className={styles.errorMsg}>{error}</div>
-      </div>
-    )
-  }
-
   return (
-    <div className={styles.card}>
-      {header}
-
+    <RadarCardFrame
+      symbol={symbol}
+      name={benchmarkName}
+      price={<LastClose datedCloses={datedCloses} fmt={fmt} className={styles.price} />}
+      headerRight={
+        <button className={styles.removeBtn} onClick={() => onRemove(symbol)}>
+          &times;
+        </button>
+      }
+      error={error}
+    >
       <RadarCardSections
         sma={sma}
         currentPrice={currentPrice}
@@ -60,6 +47,6 @@ export const RadarBenchmarkCard = observer(function RadarBenchmarkCard({
         momentum={null}
         fmt={fmt}
       />
-    </div>
+    </RadarCardFrame>
   )
 })

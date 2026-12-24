@@ -2279,6 +2279,17 @@ class SimulationPortfolioResponse(BaseModel):
     pending_orders: list[SimulationOrderSchema]
 
 
+def advance_step_problem(sessions: int | None, to_horizon: bool) -> str | None:
+    """What is wrong with an advance asking for `sessions` and `to_horizon`:
+    it takes exactly one of them. Shared by the REST request and the MCP
+    tool."""
+    if sessions is None and not to_horizon:
+        return "Neither was given: advance by a number of sessions, or to the Horizon (to_horizon)"
+    if sessions is not None and to_horizon:
+        return "Advance by a number of sessions or to the Horizon (to_horizon), not both"
+    return None
+
+
 class SimulationAdvanceRequest(BaseModel):
     """Move the clock forward by `sessions` of the Benchmark: at least 5 (a
     week), or exactly what is left to the Horizon when fewer remain; never
@@ -2290,8 +2301,9 @@ class SimulationAdvanceRequest(BaseModel):
 
     @model_validator(mode="after")
     def _how_far(self) -> "SimulationAdvanceRequest":
-        if (self.sessions is None) == (not self.to_horizon):
-            raise ValueError("An advance is a number of sessions or to the Horizon, not both")
+        problem = advance_step_problem(self.sessions, self.to_horizon)
+        if problem:
+            raise ValueError(problem)
         return self
 
 

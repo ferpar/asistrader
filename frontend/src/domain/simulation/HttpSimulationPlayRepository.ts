@@ -1,18 +1,20 @@
 import type { ISimulationPlayRepository } from './ISimulationPlayRepository'
 import type { AdvanceStep, OrderRequest, SimulationSettings } from './play'
 import { mapSimulatedRadar, type SimulatedRadar } from './simulatedRadar'
-import type { SimulatedPortfolio, Simulation, SimulationOrder } from './types'
+import type { PerformancePoint, SimulatedPortfolio, Simulation, SimulationOrder, SimulationTransaction } from './types'
 import type {
   SimulationAdvanceRequestDTO,
   SimulationDTO,
   SimulationOrderDTO,
   SimulationOrderRequestDTO,
+  SimulationPerformanceResponse,
   SimulationPortfolioResponse,
   SimulationRadarResponse,
+  SimulationTransactionListResponse,
   SimulationStartRequestDTO,
 } from '../../types/simulation'
 import { buildHeaders, failure } from '../shared/httpHelpers'
-import { mapOrder, mapPortfolio, mapSimulation } from './mappers'
+import { mapOrder, mapPerformance, mapPortfolio, mapSimulation, mapTransaction } from './mappers'
 
 /** The start request, leaving out every setting not given (the server's defaults then). */
 export function startRequestDTO(settings: SimulationSettings): SimulationStartRequestDTO {
@@ -69,6 +71,20 @@ export class HttpSimulationPlayRepository implements ISimulationPlayRepository {
   async fetchPortfolio(id: number): Promise<SimulatedPortfolio> {
     return mapPortfolio(
       await this.request<SimulationPortfolioResponse>(`/${id}/portfolio`, 'Failed to fetch the Simulated Portfolio'),
+    )
+  }
+
+  async fetchTransactions(id: number): Promise<SimulationTransaction[]> {
+    const data = await this.request<SimulationTransactionListResponse>(
+      `/${id}/transactions`,
+      'Failed to fetch the Transactions',
+    )
+    return data.transactions.map(mapTransaction)
+  }
+
+  async fetchPerformance(id: number): Promise<PerformancePoint[]> {
+    return mapPerformance(
+      await this.request<SimulationPerformanceResponse>(`/${id}/performance`, 'Failed to fetch the Performance Index'),
     )
   }
 

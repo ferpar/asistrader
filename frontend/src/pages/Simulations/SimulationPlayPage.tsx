@@ -2,23 +2,23 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { observer } from '@legendapp/state/react'
 import { useRadarStore, useSimulationPlayStore } from '../../container/ContainerContext'
 import { RadarFilterBar } from '../../components/radar/RadarFilterBar'
-import { fmtMoney, fmtPct } from '../../components/portfolio/format'
 import { signClass } from '../../components/portfolio/signClass'
 import { DEFAULT_VIEW_STATE, mergeWithDefault, type RadarViewState } from '../../domain/radar/filterSort'
-import { TRANSACTION_KIND_LABELS } from '../../domain/portfolio/types'
-import type { Decimal } from '../../domain/shared/Decimal'
+import { disclosure } from '../../domain/simulation/disclosure'
 import { MIN_ADVANCE } from '../../domain/simulation/play'
-import { simulatedRadarRows, type SimulatedCard } from '../../domain/simulation/simulatedRadar'
-import { MODE_LABELS, sessionLabel, type Simulation, type SimulationOrder } from '../../domain/simulation/types'
+import { simulatedRadarRows } from '../../domain/simulation/simulatedRadar'
+import { MODE_LABELS, sessionLabel, type Simulation } from '../../domain/simulation/types'
 import { formatPrice } from '../../utils/priceFormat'
-import { fmtPrice, fmtUnits } from '../Portfolio/format'
+import { fmtUnits } from '../Portfolio/format'
 import { OrderForm, type OrderDraft } from './OrderForm'
 import { SimulatedRadarCard } from './SimulatedRadarCard'
-import { fmtReturn, horizonLabel } from './format'
+import { HoldingsTable, PendingOrdersTable, PerformanceSection, TransactionsSection } from './SimulationSections'
+import { fmtReturn, horizonLabel, money } from './format'
 import styles from './Simulations.module.css'
 import play from './Play.module.css'
 
-const money = (value: Decimal, currency: string) => fmtMoney(value.toNumber(), currency)
+/** Nothing is disclosed while a Simulation is played. */
+const UNDISCLOSED = disclosure(null)
 
 const rebasedFmt = new Intl.NumberFormat('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 
@@ -26,12 +26,6 @@ const rebasedFmt = new Intl.NumberFormat('en-US', { minimumFractionDigits: 2, ma
 function priceFormatter(simulation: Simulation): (value: number) => string {
   if (simulation.mode === 'blind') return (value) => rebasedFmt.format(value)
   return (value) => formatPrice(value, simulation.currency, null)
-}
-
-function orderSize(order: SimulationOrder, currency: string): string {
-  if (order.amount) return money(order.amount, currency)
-  if (order.fraction !== null) return `${fmtPct(order.fraction, 0)} of the holding`
-  return `${fmtUnits(order.units)} units`
 }
 
 /** The Radar Presets the user saved on the live Radar, applied to this one (trade settings set aside). */
@@ -101,6 +95,8 @@ export const SimulationPlayPage = observer(function SimulationPlayPage({
   const simulation = store.simulation$.get()
   const radar = store.radar$.get()
   const portfolio = store.portfolio$.get()
+  const transactions = store.transactions$.get()
+  const performance = store.performance$.get()
   const busy = store.busy$.get()
   const actionError = store.actionError$.get()
   const finished = simulation !== null && simulation.id === simulationId && simulation.status !== 'active'
@@ -247,91 +243,44 @@ export const SimulationPlayPage = observer(function SimulationPlayPage({
         {orderForm('holdings')}
 
         <h4>Holdings</h4>
-        {holdings.length === 0 ? (
-          <p className={styles.empty}>Nothing held.</p>
-        ) : (
-          <div className={styles.tableWrap}>
-            <table className={styles.table}>
-              <thead>
-                <tr>
-                  <th>Instrument</th>
-                  <th className={styles.num}>Units</th>
-                  <th className={styles.num}>{blind ? 'Price (rebased)' : 'Price'}</th>
-                  <th className={styles.num}>Value</th>
-                  <th className={styles.num}>Gain</th>
-                  <th />
-                </tr>
-              </thead>
-              <tbody>
-                {holdings.map((h) => (
-                  <tr key={h.instrument}>
-                    <td>
-                      {h.instrument}
-                      {h.name && <span className={styles.disclosed}>{h.name}</span>}
-                    </td>
-                    <td className={styles.num}>{fmtUnits(h.units)}</td>
-                    <td className={styles.num}>{fmtPrice(h.price)}</td>
-                    <td className={styles.num}>{money(h.value, currency)}</td>
-                    <td className={`${styles.num} ${signClass(h.unrealizedGain.toNumber())}`}>
-                      {money(h.unrealizedGain, currency)}
-                      {h.unrealizedGainPct !== null && ` (${fmtReturn(h.unrealizedGainPct)})`}
-                    </td>
-                    <td>
-                      <button
-                        type="button"
-                        className={`${play.button} ${play.small}`}
-                        disabled={!canOrder}
-                        onClick={() => setDraft(sellDraft(h.instrument, 'holdings'))}
-                        aria-label={`Sell ${h.instrument}`}
-                      >
-                        Sell
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
+        <HoldingsTable
+          holdings={holdings}
+          currency={currency}
+          blind={blind}
+          disclosed={UNDISCLOSED}
+          action={(h) => (
+            <button
+              type="button"
+              className={`${play.button} ${play.small}`}
+              disabled={!canOrder}
+              onClick={() => setDraft(sellDraft(h.instrument, 'holdings'))}
+              aria-label={`Sell ${h.instrument}`}
+            >
+              Sell
+            </button>
+          )}
+        />
 
         <h4>Pending orders</h4>
         {!portfolio || portfolio.pendingOrders.length === 0 ? (
           <p className={styles.empty}>None.</p>
         ) : (
-          <div className={styles.tableWrap}>
-            <table className={styles.table}>
-              <thead>
-                <tr>
-                  <th>Side</th>
-                  <th>Instrument</th>
-                  <th className={styles.num}>Size</th>
-                  <th>Rationale</th>
-                  <th />
-                </tr>
-              </thead>
-              <tbody>
-                {portfolio.pendingOrders.map((o) => (
-                  <tr key={o.id}>
-                    <td>{TRANSACTION_KIND_LABELS[o.side]}</td>
-                    <td>{o.instrument}</td>
-                    <td className={styles.num}>{orderSize(o, currency)}</td>
-                    <td className={styles.rationale}>{o.rationale ?? <span className={styles.muted}>—</span>}</td>
-                    <td>
-                      <button
-                        type="button"
-                        className={`${play.button} ${play.small}`}
-                        disabled={busy}
-                        onClick={() => store.cancelOrder(o.id)}
-                        aria-label={`Cancel order ${o.id}`}
-                      >
-                        Cancel
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <PendingOrdersTable
+            orders={portfolio.pendingOrders}
+            currency={currency}
+            disclosed={UNDISCLOSED}
+            action={(o) => (
+              <button
+                type="button"
+                className={`${play.button} ${play.small}`}
+                disabled={busy}
+                onClick={() => store.cancelOrder(o.id)}
+                aria-label={`Cancel order ${o.id}`}
+              >
+                Cancel
+              </button>
+            )}
+          />
         )}
       </section>
 
@@ -369,7 +318,7 @@ export const SimulationPlayPage = observer(function SimulationPlayPage({
               <p className={styles.empty}>No instruments match the current filters.</p>
             ) : (
               <div className={play.cardList}>
-                {rows.map((card: SimulatedCard) => {
+                {rows.map((card) => {
                   const holding = held.get(card.id)
                   return (
                     <SimulatedRadarCard
@@ -377,35 +326,37 @@ export const SimulationPlayPage = observer(function SimulationPlayPage({
                       card={card}
                       fmt={fmt}
                       footer={
-                        <div className={play.cardFooter}>
-                          {holding && (
-                            <span className={play.held}>
-                              Held: {fmtUnits(holding.units)} units · {money(holding.value, currency)}
-                            </span>
-                          )}
-                          {holding && (
+                        <>
+                          <div className={play.cardFooter}>
+                            {holding && (
+                              <span className={play.held}>
+                                Held: {fmtUnits(holding.units)} units · {money(holding.value, currency)}
+                              </span>
+                            )}
+                            {holding && (
+                              <button
+                                type="button"
+                                className={`${play.button} ${play.small}`}
+                                disabled={!canOrder}
+                                onClick={() => setDraft(sellDraft(card.id, 'card'))}
+                                aria-label={`Sell ${card.id}`}
+                              >
+                                Sell
+                              </button>
+                            )}
                             <button
                               type="button"
-                              className={`${play.button} ${play.small}`}
-                              disabled={!canOrder}
-                              onClick={() => setDraft(sellDraft(card.id, 'card'))}
-                              aria-label={`Sell ${card.id}`}
+                              className={`${play.button} ${play.small} ${play.primary}`}
+                              disabled={!canOrder || !!card.indicators.error}
+                              onClick={() => setDraft({ side: 'buy', instrument: card.id, held: null, at: 'card' })}
+                              aria-label={`Buy ${card.id}`}
                             >
-                              Sell
+                              Buy
                             </button>
-                          )}
-                          <button
-                            type="button"
-                            className={`${play.button} ${play.small} ${play.primary}`}
-                            disabled={!canOrder || !!card.indicators.error}
-                            onClick={() => setDraft({ side: 'buy', instrument: card.id, held: null, at: 'card' })}
-                            aria-label={`Buy ${card.id}`}
-                          >
-                            Buy
-                          </button>
-                        </div>
+                          </div>
+                          {orderForm('card', card.id)}
+                        </>
                       }
-                      order={orderForm('card', card.id)}
                     />
                   )
                 })}
@@ -414,6 +365,11 @@ export const SimulationPlayPage = observer(function SimulationPlayPage({
           </>
         )}
       </section>
+
+      {transactions && (
+        <TransactionsSection transactions={transactions} currency={currency} blind={blind} disclosed={UNDISCLOSED} />
+      )}
+      {performance && <PerformanceSection performance={performance} disclosed={UNDISCLOSED} />}
     </section>
   )
 })

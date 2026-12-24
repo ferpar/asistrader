@@ -6,7 +6,7 @@ import type {
   SimulationRegressionDTO,
 } from '../../types/simulation'
 import { applyGroupedView, withoutTrades, type RadarViewState } from '../radar/filterSort'
-import type { DivergenceSignal, LinearRegressionResult, RsiPivot, TickerIndicators } from '../radar/types'
+import type { DivergenceSignal, LinearRegressionResult, MomentumScore, RsiPivot, TickerIndicators } from '../radar/types'
 
 /**
  * A Simulation's Radar (ADR 0011): the cards the server computed for the
@@ -14,9 +14,12 @@ import type { DivergenceSignal, LinearRegressionResult, RsiPivot, TickerIndicato
  * filters take. The browser never computes a card; it only relabels.
  *
  * A Blind card carries no date: its id is its alias, its prices are rebased,
- * and its RSI pivots are labelled by sessions back from its last close
- * ("12 sessions ago") where the live Radar shows their dates.
+ * and its RSI pivots carry no date but their sessions back from its last
+ * close (`sessionOffset`), which the card shows instead ("12 sessions ago").
  */
+
+/** A card's indicators as the Radar's sections take them; its Momentum Score is the card's own. */
+export type SimulatedIndicators = Omit<TickerIndicators, 'momentum'>
 
 /** One card on the simulated Radar. */
 export interface SimulatedCard {
@@ -25,10 +28,9 @@ export interface SimulatedCard {
   name: string | null
   /** In the Simulation's currency (rebased when Blind); dated only when Named. */
   lastClose: { close: number; date: string | null } | null
-  /** Instrument cards have a Momentum Score; the Benchmark's doesn't. */
-  hasMomentum: boolean
-  /** The card as the Radar's components and filters take it. */
-  indicators: TickerIndicators
+  /** An instrument card's Momentum Score; null on the Benchmark's (the Radar shows none). */
+  momentum: MomentumScore | null
+  indicators: SimulatedIndicators
 }
 
 /** The Simulation Date's Radar: `pending` until the worker stores it (reads never compute). */
@@ -43,17 +45,8 @@ export type SimulatedRadar =
       benchmark: SimulatedCard | null
     }
 
-/** A day on a Blind card: sessions back from its last close (`offset` ≤ 0). */
-export function sessionsAgoLabel(offset: number): string {
-  const back = Math.abs(offset)
-  if (back === 0) return 'last session'
-  return back === 1 ? '1 session ago' : `${back} sessions ago`
-}
-
 function pivot(p: SimulationPivotDTO): RsiPivot {
-  // `price` isn't drawn on a card (a divergence carries its slope); NaN
-  // stands in when the server has none.
-  return { index: p.index, rsi: p.rsi, price: p.price ?? Number.NaN, date: p.date ?? sessionsAgoLabel(p.session_offset) }
+  return { index: p.index, rsi: p.rsi, price: p.price, date: p.date, sessionOffset: p.session_offset }
 }
 
 function divergence(d: SimulationDivergenceDTO | null): DivergenceSignal | null {
@@ -73,11 +66,10 @@ const regression = (lr: SimulationRegressionDTO): LinearRegressionResult => ({
   r2: lr.r2,
 })
 
-/** A server card as the Radar's card components and filters take it. */
-export function toIndicators(card: SimulationCardDTO): TickerIndicators {
+/** A server card's indicators as the Radar's card sections take them. */
+export function toIndicators(card: SimulationCardDTO): SimulatedIndicators {
   const close = card.last_close?.close ?? null
   const date = card.last_close?.date ?? null
-  const m = card.momentum
   return {
     symbol: card.id,
     name: card.name,
@@ -110,9 +102,6 @@ export function toIndicators(card: SimulationCardDTO): TickerIndicators {
         bullish: divergence(card.rsi.divergence.bullish),
       },
     },
-    momentum: m
-      ? { r1m: m.r1m, r3m: m.r3m, r6m: m.r6m, r1y: m.r1y, score: m.score }
-      : { r1m: null, r3m: null, r6m: null, r1y: null, score: null },
     // Only the last close, and only when it is dated (Named): the cards read
     // the Last Close from here, and nothing else on a past date does.
     datedCloses: close !== null && date !== null ? [{ date, close }] : [],
@@ -126,7 +115,7 @@ export function toSimulatedCard(card: SimulationCardDTO): SimulatedCard {
     id: card.id,
     name: card.name,
     lastClose: close === null ? null : { close, date: card.last_close?.date ?? null },
-    hasMomentum: card.momentum !== null,
+    momentum: card.momentum && { ...card.momentum },
     indicators: toIndicators(card),
   }
 }
@@ -143,6 +132,13 @@ export function mapSimulatedRadar(dto: SimulationRadarResponse): SimulatedRadar 
 }
 
 /**
+ * Instrument cards always have a Momentum Score; one without (only the
+ * Benchmark's, which isn't filtered) filters and sorts as one with too little
+ * history for a score.
+ */
+const NO_MOMENTUM_SCORE: MomentumScore = { r1m: null, r3m: null, r6m: null, r1y: null, score: null }
+
+/**
  * The cards the Radar shows under `view`, in its order: its filters and sort
  * on the cards, with everything about Trades set aside as the engine does
  * (`withoutTrades`). A Blind card's id is its alias, so sorting and
@@ -151,7 +147,7 @@ export function mapSimulatedRadar(dto: SimulationRadarResponse): SimulatedRadar 
 export function simulatedRadarRows(cards: readonly SimulatedCard[], view: RadarViewState): SimulatedCard[] {
   const byId = new Map(cards.map((c) => [c.id, c]))
   const { indicators } = applyGroupedView(
-    cards.map((c) => c.indicators),
+    cards.map((c): TickerIndicators => ({ ...c.indicators, momentum: c.momentum ?? NO_MOMENTUM_SCORE })),
     {},
     {},
     withoutTrades(view),

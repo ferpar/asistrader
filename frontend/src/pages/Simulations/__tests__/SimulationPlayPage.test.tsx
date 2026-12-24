@@ -18,7 +18,7 @@ import {
 } from '../../../domain/simulation/testing/InMemorySimulationPlayRepository'
 import { InMemorySimulationRepository } from '../../../domain/simulation/testing/InMemorySimulationRepository'
 import { blindCardDTO, cardDTO, radarDTO } from '../../../domain/simulation/testing/cardFixtures'
-import { blindStored, simulationFixture } from '../../../domain/simulation/testing/fixtures'
+import { REVEAL, blindStored, simulationFixture } from '../../../domain/simulation/testing/fixtures'
 import type { Simulation } from '../../../domain/simulation/types'
 import { SimulationsPage } from '../SimulationsPage'
 
@@ -47,6 +47,8 @@ function blindPlayed(overrides: Partial<PlayedSimulation> = {}): PlayedSimulatio
     simulation: simulationFixture({ sessionsElapsed: 5 }),
     radar: blindRadar(),
     portfolio: { ...emptyPortfolio(), cash: Decimal.from(9000), availableCash: Decimal.from(9000), holdings: reviewed.portfolio.holdings },
+    transactions: reviewed.transactions,
+    performance: reviewed.performance,
     horizonSessions: 63,
     ...overrides,
   }
@@ -87,7 +89,7 @@ function renderPlay(played: PlayedSimulation, page: string | null = String(playe
   } as unknown as IBenchmarkRepository
   const router = new RouterStore()
   const container = {
-    simulationStore: new SimulationStore(reviewRepo),
+    simulationStore: new SimulationStore(reviewRepo, 10),
     simulationPlayStore: new SimulationPlayStore(playRepo, 10),
     routerStore: router,
     radarStore: { presets$: observable(PRESETS), loadPresets: async () => undefined },
@@ -200,6 +202,18 @@ describe('playing a Simulation', () => {
     expect(playRepo.find(1).portfolio.pendingOrders[0].units?.toNumber()).toBe(5)
   })
 
+  it('keeps the Transactions with their Rationales and the Performance Index while playing', async () => {
+    const { container } = renderPlay(blindPlayed())
+    await screen.findByTestId('card-Instrument 17')
+
+    const transactions = screen.getByRole('heading', { name: 'Transactions' }).closest('section') as HTMLElement
+    const buy = within(transactions).getByText('Strong momentum, RSI turning up').closest('tr') as HTMLElement
+    expect(within(buy).getByText('Session 1')).toBeTruthy()
+    expect(within(buy).getByText('Instrument 17')).toBeTruthy()
+    expect(screen.getByRole('img', { name: /Performance Index/ })).toBeTruthy()
+    expect(container.textContent).not.toMatch(ISO_DATE)
+  })
+
   it("shows the server's reason when a choice is refused", async () => {
     renderPlay(blindPlayed())
     await screen.findByTestId('card-Instrument 17')
@@ -222,7 +236,7 @@ describe('playing a Simulation', () => {
     expect(await screen.findByTestId('card-Instrument 17')).toBeTruthy()
   })
 
-  it('moves to the review at the Horizon, revealing until the Reveal is stored', async () => {
+  it('moves to the review at the Horizon, revealing until the Reveal is stored, then shows it', async () => {
     const played = blindPlayed()
     const { reviewRepo } = renderPlay(played)
     await screen.findByTestId('card-Instrument 17')
@@ -232,6 +246,14 @@ describe('playing a Simulation', () => {
 
     expect(await screen.findByText(/the Reveal is being computed/)).toBeTruthy()
     expect(screen.queryByRole('button', { name: 'Advance' })).toBeNull()
+    // The worker stores the Reveal: the review, reading again, shows it.
+    reviewRepo.simulations[0] = {
+      ...reviewRepo.simulations[0],
+      simulation: { ...reviewRepo.simulations[0].simulation, status: 'revealed' },
+      reveal: REVEAL,
+    }
+    expect(await screen.findByRole('heading', { name: 'Reveal' })).toBeTruthy()
+    expect(screen.queryByText(/the Reveal is being computed/)).toBeNull()
   })
 
   it("only reviews an agent's running Simulation", async () => {
@@ -248,8 +270,7 @@ describe('starting a Simulation', () => {
 
     fireEvent.click(await screen.findByRole('button', { name: '+ Start a Simulation' }))
     const form = screen.getByRole('form', { name: 'Start a Simulation' })
-    // A Blind one hides its Benchmark and date.
-    expect(within(form).queryByLabelText('Benchmark')).toBeNull()
+    // A Blind one's date is chosen for it.
     expect(within(form).queryByLabelText('Start date')).toBeNull()
 
     fireEvent.click(within(form).getByLabelText('Named'))
@@ -274,6 +295,20 @@ describe('starting a Simulation', () => {
         startDate: '2018-01-15',
       },
     ])
+  })
+
+  it('starts a Blind one on a Benchmark of the user\'s choice', async () => {
+    const { playRepo } = renderPlay(blindPlayed(), null)
+
+    fireEvent.click(await screen.findByRole('button', { name: '+ Start a Simulation' }))
+    const form = screen.getByRole('form', { name: 'Start a Simulation' })
+    const benchmark = within(form).getByLabelText('Benchmark')
+    await within(benchmark as HTMLElement).findByText('Euro Stoxx 50 (^STOXX50E)')
+    fireEvent.change(benchmark, { target: { value: '^STOXX50E' } })
+    fireEvent.click(within(form).getByRole('button', { name: 'Start' }))
+
+    await waitFor(() => expect(playRepo.started).toHaveLength(1))
+    expect(playRepo.started[0]).toMatchObject({ mode: 'blind', benchmark: '^STOXX50E', startDate: null })
   })
 
   it("starts a Blind one with the server's defaults", async () => {

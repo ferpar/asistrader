@@ -1,5 +1,6 @@
 import type { RsiIndicator, DivergenceSignal } from '../../domain/radar/types'
 import { RSI_OVERBOUGHT, RSI_OVERSOLD } from '../../domain/radar/indicators'
+import { pivotDay } from './rsiHelpers'
 import styles from './RsiSparkline.module.css'
 
 const W = 260
@@ -42,7 +43,7 @@ export function RsiSparkline({ rsi }: RsiSparklineProps) {
   const renderDivergence = (sig: DivergenceSignal | null, className: string) => {
     if (!sig) return null
     const points = sig.pivots.map((p) => `${x(p.index).toFixed(1)},${y(p.rsi).toFixed(1)}`).join(' ')
-    const dates = sig.pivots.map((p) => p.date).join(', ')
+    const dates = sig.pivots.map(pivotDay).join(', ')
     return (
       <polyline className={className} points={points} fill="none">
         <title>{`${sig.strength} divergence — pivots: ${dates}`}</title>
@@ -65,7 +66,7 @@ export function RsiSparkline({ rsi }: RsiSparklineProps) {
       {renderDivergence(divergence.bullish, styles.divBullish)}
       {allPivots.map((p) => (
         <circle key={`${p.index}-${p.rsi}`} className={styles.pivotDot} cx={x(p.index)} cy={y(p.rsi)} r={2.25}>
-          <title>{`${p.date} · RSI ${p.rsi.toFixed(1)}`}</title>
+          <title>{`${pivotDay(p)} · RSI ${p.rsi.toFixed(1)}`}</title>
         </circle>
       ))}
     </svg>

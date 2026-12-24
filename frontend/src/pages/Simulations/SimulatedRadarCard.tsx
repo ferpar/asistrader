@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { RadarCardFrame } from '../../components/radar/RadarCardFrame'
 import { RadarCardSections } from '../../components/radar/RadarCardSections'
 import { LastCloseValue } from '../../components/radar/LastClose'
 import type { SimulatedCard } from '../../domain/simulation/simulatedRadar'
@@ -8,61 +9,46 @@ interface SimulatedRadarCardProps {
   card: SimulatedCard
   /** Formats a price on the card's basis (the Simulation's currency, or rebased when Blind). */
   fmt: (value: number) => string
-  /** The card's choices (Buy, Sell), drawn in its footer. */
+  /** The card's choices (Buy, Sell) and an order being composed for it. */
   footer?: ReactNode
-  /** An order being composed for it, under the footer. */
-  order?: ReactNode
 }
 
 /**
- * A card of a Simulation's Radar: the server's card drawn with the live
- * Radar's sections (SMA structure, regressions, Momentum, RSI and
- * divergences), without anything about Trades. A Blind card's last close is
- * rebased and undated.
+ * A card of a Simulation's Radar: the server's card in the live Radar's frame
+ * and sections (SMA structure, regressions, Momentum, RSI and divergences),
+ * without anything about Trades. A Blind card's last close is rebased and
+ * undated.
  */
-export function SimulatedRadarCard({ card, fmt, footer, order }: SimulatedRadarCardProps) {
+export function SimulatedRadarCard({ card, fmt, footer }: SimulatedRadarCardProps) {
   const { indicators, lastClose } = card
-  const header = (
-    <div className={cardStyles.cardHeader}>
-      <div className={cardStyles.symbolGroup}>
-        <span className={cardStyles.symbol}>{card.id}</span>
-        {card.name && <span className={cardStyles.tickerName}>{card.name}</span>}
-        {!indicators.error &&
-          lastClose &&
-          (lastClose.date ? (
-            <LastCloseValue close={lastClose.close} date={lastClose.date} fmt={fmt} className={cardStyles.price} />
-          ) : (
-            <span className={cardStyles.price} title="Last Close, rebased: no price level is shown">
-              {fmt(lastClose.close)}
-            </span>
-          ))}
-      </div>
-    </div>
-  )
-
-  if (indicators.error) {
-    return (
-      <div className={`${cardStyles.card} ${cardStyles.cardError}`} data-testid={`card-${card.id}`}>
-        {header}
-        <div className={cardStyles.errorMsg}>{indicators.error}</div>
-      </div>
-    )
-  }
+  const price =
+    lastClose &&
+    (lastClose.date ? (
+      <LastCloseValue close={lastClose.close} date={lastClose.date} fmt={fmt} className={cardStyles.price} />
+    ) : (
+      <span className={cardStyles.price} title="Last Close, rebased: no price level is shown">
+        {fmt(lastClose.close)}
+      </span>
+    ))
 
   return (
-    <div className={cardStyles.card} data-testid={`card-${card.id}`}>
-      {header}
+    <RadarCardFrame
+      symbol={card.id}
+      name={card.name}
+      price={price}
+      error={indicators.error}
+      footer={footer}
+      testId={`card-${card.id}`}
+    >
       <RadarCardSections
         sma={indicators.sma}
         currentPrice={indicators.currentPrice}
         priceChanges={indicators.priceChanges}
         linearRegression={indicators.linearRegression}
         rsi={indicators.rsi}
-        momentum={card.hasMomentum ? indicators.momentum : null}
+        momentum={card.momentum}
         fmt={fmt}
       />
-      {footer}
-      {order}
-    </div>
+    </RadarCardFrame>
   )
 }

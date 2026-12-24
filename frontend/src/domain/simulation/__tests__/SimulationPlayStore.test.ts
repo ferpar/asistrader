@@ -151,4 +151,116 @@ describe('SimulationPlayStore', () => {
     expect(repo.radarReads).toBe(reads)
     store.close()
   })
+
+  describe('a read or choice still on its way when the Simulation changes', () => {
+    /** A promise the test settles by hand. */
+    function gate<T>() {
+      let release!: (value: T) => void
+      const promise = new Promise<T>((resolve) => {
+        release = resolve
+      })
+      return { promise, release }
+    }
+
+    async function twoOpen() {
+      const repo = new InMemorySimulationPlayRepository()
+      const store = new SimulationPlayStore(repo, 1000)
+      const first = (await store.start({ mode: 'blind', horizonMonths: 3 }))!.id
+      const second = (await store.start({ mode: 'blind', horizonMonths: 6, capital: 5000 }))!.id
+      repo.find(first).radar = READY
+      repo.find(second).radar = READY
+      await store.open(first)
+      return { repo, store, first, second }
+    }
+
+    it('an advance answered after closing writes nothing and leaves no poll running', async () => {
+      vi.useFakeTimers()
+      const { repo, store, first } = await twoOpen()
+      const held = gate<void>()
+      const advance = repo.advance.bind(repo)
+      repo.advance = async (id, step) => {
+        await held.promise
+        return advance(id, step)
+      }
+
+      const moving = store.advance(5)
+      expect(store.busy$.get()).toBe(true)
+      store.close()
+      expect(store.busy$.get()).toBe(false)
+      const reads = repo.radarReads
+      held.release()
+      expect(await moving).toBe(false)
+
+      expect(store.simulation$.get()?.sessionsElapsed).toBe(0)
+      expect(store.radar$.get()?.status).toBe('ready')
+      await vi.advanceTimersByTimeAsync(5000)
+      expect(repo.radarReads).toBe(reads)
+      expect(repo.find(first).simulation.sessionsElapsed).toBe(5) // the server moved it all the same
+    })
+
+    it("an order refused after another Simulation opened leaves no error or busy state on it", async () => {
+      const { repo, store, second } = await twoOpen()
+      const held = gate<void>()
+      repo.placeOrder = async () => {
+        await held.promise
+        throw new Error('Not enough Cash')
+      }
+
+      const placing = store.placeOrder({ side: 'buy', instrument: 'Instrument 17', amount: 100 })
+      await store.open(second)
+      held.release()
+      expect(await placing).toBe(false)
+
+      expect(store.simulation$.get()?.id).toBe(second)
+      expect(store.portfolio$.get()?.capital.toNumber()).toBe(5000)
+      expect(store.actionError$.get()).toBeNull()
+      expect(store.busy$.get()).toBe(false)
+    })
+
+    it("a portfolio read after another Simulation opened doesn't overwrite the new one's", async () => {
+      const { repo, store, second } = await twoOpen()
+      const held = gate<void>()
+      const fetchPortfolio = repo.fetchPortfolio.bind(repo)
+      let calls = 0
+      repo.fetchPortfolio = async (id) => {
+        if (calls++ === 0) await held.promise
+        return fetchPortfolio(id)
+      }
+
+      const placing = store.placeOrder({ side: 'buy', instrument: 'Instrument 17', amount: 100 })
+      await store.open(second)
+      held.release()
+      await placing
+
+      expect(store.portfolio$.get()?.capital.toNumber()).toBe(5000)
+      expect(store.portfolio$.get()?.pendingOrders).toEqual([])
+    })
+
+    it("a pending Radar's first read answered after another opened schedules no poll for the old one", async () => {
+      vi.useFakeTimers()
+      const repo = new InMemorySimulationPlayRepository()
+      const store = new SimulationPlayStore(repo, 1000)
+      const first = (await store.start({ mode: 'blind', horizonMonths: 3 }))!.id
+      const second = (await store.start({ mode: 'blind', horizonMonths: 3 }))!.id
+      repo.find(second).radar = READY
+      const held = gate<void>()
+      const fetchRadar = repo.fetchRadar.bind(repo)
+      const asked: number[] = []
+      repo.fetchRadar = async (id) => {
+        asked.push(id)
+        if (id === first && asked.length === 1) await held.promise
+        return fetchRadar(id)
+      }
+
+      const opening = store.open(first)
+      await vi.advanceTimersByTimeAsync(0)
+      await store.open(second)
+      held.release()
+      await opening
+      await vi.advanceTimersByTimeAsync(5000)
+
+      expect(asked).toEqual([first, second])
+      expect(store.radar$.get()?.status).toBe('ready')
+    })
+  })
 })

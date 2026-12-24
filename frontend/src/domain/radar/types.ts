@@ -67,9 +67,13 @@ export interface LinearRegressionStructure {
 
 export interface RsiPivot {
   index: number
-  date: string
+  /** YYYY-MM-DD; null on a Blind Simulation's card, which hides dates (see `sessionOffset`). */
+  date: string | null
   rsi: number
-  price: number
+  /** The close at the pivot; null when the server serves none (a Simulation's card). */
+  price: number | null
+  /** On a Simulation's card: sessions back from its last close (≤ 0). */
+  sessionOffset?: number
 }
 
 export type DivergenceStrength = 'weak' | 'moderate' | 'strong'

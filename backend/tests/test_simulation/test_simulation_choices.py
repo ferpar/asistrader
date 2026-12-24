@@ -598,14 +598,18 @@ def test_advancing_to_the_horizon_takes_every_session_left_without_counting_them
 
 
 @pytest.mark.parametrize(
-    "body", [{}, {"sessions": 5, "to_horizon": True}, {"to_horizon": False}]
+    ("body", "says"),
+    [({}, "Neither was given"), ({"to_horizon": False}, "Neither was given"), ({"sessions": 5, "to_horizon": True}, "not both")],
 )
 def test_an_advance_is_sessions_or_the_horizon(
-    client: TestClient, auth_headers: dict[str, str], body: dict
+    client: TestClient, auth_headers: dict[str, str], body: dict, says: str
 ) -> None:
     created = start(client, auth_headers)
 
-    assert client.post(url(created, "/advance"), json=body, headers=auth_headers).status_code == 422
+    refused = client.post(url(created, "/advance"), json=body, headers=auth_headers)
+
+    assert refused.status_code == 422
+    assert says in refused.json()["detail"][0]["msg"]
 
 
 def test_a_simulation_cannot_be_deleted(client: TestClient, auth_headers: dict[str, str]) -> None:
