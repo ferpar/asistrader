@@ -2282,9 +2282,17 @@ class SimulationPortfolioResponse(BaseModel):
 class SimulationAdvanceRequest(BaseModel):
     """Move the clock forward by `sessions` of the Benchmark: at least 5 (a
     week), or exactly what is left to the Horizon when fewer remain; never
-    past the Horizon."""
+    past the Horizon. Or `to_horizon`: every session left, without knowing
+    how many (a Blind Simulation isn't told)."""
 
-    sessions: Annotated[int, Field(ge=1, le=400)]
+    sessions: Annotated[int, Field(ge=1, le=400)] | None = None
+    to_horizon: bool = False
+
+    @model_validator(mode="after")
+    def _how_far(self) -> "SimulationAdvanceRequest":
+        if (self.sessions is None) == (not self.to_horizon):
+            raise ValueError("An advance is a number of sessions or to the Horizon, not both")
+        return self
 
 
 # --- The Reveal (#155) --------------------------------------------------------

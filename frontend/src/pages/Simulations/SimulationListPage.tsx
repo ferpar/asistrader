@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { observer } from '@legendapp/state/react'
 import { useRouterStore, useSimulationStore } from '../../container/ContainerContext'
 import { signClass } from '../../components/portfolio/signClass'
@@ -12,6 +12,7 @@ import {
   type Simulation,
 } from '../../domain/simulation/types'
 import { TrainingRecordSummary } from './TrainingRecordSummary'
+import { StartSimulationForm } from './StartSimulationForm'
 import { fmtReturn, horizonLabel } from './format'
 import styles from './Simulations.module.css'
 
@@ -32,12 +33,13 @@ function Excess({ simulation, kind }: { simulation: Simulation; kind: BaselineKi
 /**
  * The Simulations tab: every Simulation across the user's Players (themselves
  * and their agents), with status, Horizon and mode, and once revealed its
- * return and excess over each baseline; then the Training Record. Review
- * only: Simulations are played elsewhere.
+ * return and excess over each baseline; then the Training Record. A new
+ * Simulation starts here and opens to be played (`SimulationPlayPage`).
  */
 export const SimulationListPage = observer(function SimulationListPage() {
   const store = useSimulationStore()
   const router = useRouterStore()
+  const [starting, setStarting] = useState(false)
 
   useEffect(() => {
     store.loadList()
@@ -51,7 +53,18 @@ export const SimulationListPage = observer(function SimulationListPage() {
     <section>
       <header className={styles.header}>
         <h2>Simulations</h2>
+        {!starting && (
+          <button type="button" className={styles.link} onClick={() => setStarting(true)}>
+            + Start a Simulation
+          </button>
+        )}
       </header>
+      {starting && (
+        <StartSimulationForm
+          onStarted={(simulation) => router.navigate(`/portfolio/simulations/${simulation.id}`)}
+          onCancel={() => setStarting(false)}
+        />
+      )}
       <p className={styles.intro}>
         Simulations played by you and your agents, kept apart from your Portfolios. A running Simulation shows only what
         its Player sees; a revealed one shows how it did against the baselines.

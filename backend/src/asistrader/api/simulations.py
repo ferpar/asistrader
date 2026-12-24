@@ -245,12 +245,15 @@ def advance(
     player: Player = Depends(get_player),
 ) -> SimulationSchema:
     """Move the Simulation Date forward by `sessions` Benchmark sessions (at
-    least 5, never past the Horizon), filling the pending orders, and queue
-    the new date's Radar. At the Horizon the Simulation is `revealing`, and
-    its Reveal is queued."""
+    least 5, never past the Horizon), or `to_horizon`, filling the pending
+    orders, and queue the new date's Radar. At the Horizon the Simulation
+    is `revealing`, and its Reveal is queued."""
     simulation = _simulation(db, player, simulation_id)
     try:
-        simulation = clock.advance(db, simulation, request.sessions)
+        if request.to_horizon:
+            simulation = clock.advance_to_horizon(db, simulation)
+        else:
+            simulation = clock.advance(db, simulation, request.sessions)
     except ChoiceError as e:
         raise _choice_error(e)
     except PortfolioReplayError as e:

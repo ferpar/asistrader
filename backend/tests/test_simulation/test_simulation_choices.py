@@ -569,6 +569,45 @@ def test_reaching_the_horizon_ends_the_choices(
     assert client.post(url(created, f"/orders/{buy['id']}/cancel"), headers=auth_headers).status_code == 409
 
 
+@pytest.mark.parametrize("mode", ["named", "blind"])
+def test_advancing_to_the_horizon_takes_every_session_left_without_counting_them(
+    client: TestClient,
+    auth_headers: dict[str, str],
+    db_session: Session,
+    queue_connector: InMemoryConnector,
+    mode: str,
+) -> None:
+    # A Blind Player isn't told how many sessions are left, so it can't ask
+    # for exactly them; it asks for the Horizon instead (#158).
+    created = start(client, auth_headers) if mode == "named" else start_blind(client, auth_headers, db_session)
+    assert advance(client, auth_headers, created, 5).status_code == 200
+    queue_connector.jobs.clear()
+
+    last = client.post(url(created, "/advance"), json={"to_horizon": True}, headers=auth_headers)
+
+    assert last.status_code == 200, last.text
+    assert last.json()["status"] == "revealing"
+    assert last.json()["sessions_elapsed"] == len(AHEAD)
+    assert db_session.get(Simulation, created["id"]).simulation_date == AHEAD[-1]
+    assert sorted(j["task_name"] for j in queue_connector.jobs.values()) == [
+        "asistrader.tasks.compute_simulation_radar",
+        "asistrader.tasks.compute_simulation_reveal",
+    ]
+    again = client.post(url(created, "/advance"), json={"to_horizon": True}, headers=auth_headers)
+    assert again.status_code == 409
+
+
+@pytest.mark.parametrize(
+    "body", [{}, {"sessions": 5, "to_horizon": True}, {"to_horizon": False}]
+)
+def test_an_advance_is_sessions_or_the_horizon(
+    client: TestClient, auth_headers: dict[str, str], body: dict
+) -> None:
+    created = start(client, auth_headers)
+
+    assert client.post(url(created, "/advance"), json=body, headers=auth_headers).status_code == 422
+
+
 def test_a_simulation_cannot_be_deleted(client: TestClient, auth_headers: dict[str, str]) -> None:
     created = start(client, auth_headers)
 

@@ -17,6 +17,8 @@ import {
 } from '../../domain/simulation/types'
 import { fmtOptionalPct, fmtPrice, fmtUnits } from '../Portfolio/format'
 import { RevealSection } from './RevealSection'
+import { SimulationPlayPage } from './SimulationPlayPage'
+import { isPlayable } from '../../domain/simulation/play'
 import { fmtReturn, horizonLabel } from './format'
 import styles from './Simulations.module.css'
 
@@ -88,7 +90,8 @@ function Banner({ review }: { review: SimulationReview }) {
  * orders, Transactions with their Rationales and Performance Index, exactly
  * as its Player saw them; once revealed, the Reveal against the baselines
  * and what the aliases and sessions stood for. Read only through the
- * Simulation endpoints.
+ * Simulation endpoints. A running Simulation of the user's own opens to be
+ * played instead (`SimulationPlayPage`); an agent's is only reviewed.
  */
 export const SimulationDetailPage = observer(function SimulationDetailPage({ simulationId }: { simulationId: number }) {
   const store = useSimulationStore()
@@ -113,6 +116,8 @@ export const SimulationDetailPage = observer(function SimulationDetailPage({ sim
     [shownDates, disclosed],
   )
   const formatTick = useCallback((x: number) => formatSession(Math.round(x)), [formatSession])
+  // Played to its Horizon: its review takes over, `revealing` until the Reveal is stored.
+  const reload = useCallback(() => store.loadReview(simulationId), [store, simulationId])
 
   const back = (
     <button type="button" className={styles.link} onClick={() => router.navigate('/portfolio/simulations')}>
@@ -134,6 +139,10 @@ export const SimulationDetailPage = observer(function SimulationDetailPage({ sim
         <p className={styles.empty}>{loading ? 'Loading…' : 'Simulation not found'}</p>
       </section>
     )
+  }
+
+  if (isPlayable(review.simulation)) {
+    return <SimulationPlayPage simulationId={simulationId} onFinished={reload} back={back} />
   }
 
   const { simulation, portfolio, transactions } = review

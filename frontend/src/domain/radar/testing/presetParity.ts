@@ -15,9 +15,11 @@
  * `../__tests__/presetParity.test.ts` here and by
  * `backend/tests/test_simulation/test_preset_parity.py` against the engine.
  */
-import { applyGroupedView, DEFAULT_VIEW_STATE, mergeWithDefault, type RadarViewState, type SortKey } from '../filterSort'
+import { applyGroupedView, mergeWithDefault, withoutTrades } from '../filterSort'
 import type { TickerIndicators } from '../types'
 import { cardIndicators, type CardParityInput } from './cardParity'
+
+export { CARD_SORT_KEYS } from '../filterSort'
 
 export interface PresetParityCard {
   input: CardParityInput
@@ -39,22 +41,9 @@ export interface PresetParityFixture {
   presets: PresetParityCase[]
 }
 
-/** The sort keys that read only the card; every other one reads Trades. */
-export const CARD_SORT_KEYS: readonly SortKey[] = ['symbol', 'lrSlope50', 'momentum', 'rsi', 'divergenceStrength']
-
 /** The Radar's indicators for the fixture's cards, with their names. */
 export function presetIndicators(cards: PresetParityCard[]): TickerIndicators[] {
   return cards.map((c) => ({ ...cardIndicators(c.input), name: c.name }))
-}
-
-/** A Preset's view with everything about Trades set aside. */
-export function withoutTrades(view: RadarViewState): RadarViewState {
-  return {
-    ticker: { ...view.ticker, activity: DEFAULT_VIEW_STATE.ticker.activity },
-    trade: DEFAULT_VIEW_STATE.trade,
-    sort: CARD_SORT_KEYS.includes(view.sort.key) ? view.sort : DEFAULT_VIEW_STATE.sort,
-    flatView: false,
-  }
 }
 
 /** The Symbols the Radar shows under `config` on `indicators`, in order, with no Trades. */

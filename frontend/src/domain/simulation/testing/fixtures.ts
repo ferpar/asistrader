@@ -38,6 +38,7 @@ export function blindStored(overrides: Partial<Simulation> = {}, reveal?: Stored
       currency: 'EUR',
       capital: D(10000),
       cash: D(9000),
+      availableCash: D(9000),
       totalValue: D(10200),
       totalReturnPct: 0.02,
       performanceIndex: 102,

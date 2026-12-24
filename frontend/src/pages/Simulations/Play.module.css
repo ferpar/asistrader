@@ -1,0 +1,117 @@
+.cardList {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.headingRow {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin: 0 0 12px;
+}
+
+.headingRow h3 {
+  margin: 0;
+}
+
+.count {
+  font-size: 0.8rem;
+  color: var(--color-text-muted);
+}
+
+.controls {
+  display: flex;
+  align-items: flex-end;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+  margin-bottom: 1rem;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  font-size: 0.8rem;
+  color: var(--color-text-muted);
+}
+
+.field input,
+.field select,
+.field textarea {
+  font: inherit;
+  font-size: 0.9rem;
+  padding: 4px 6px;
+}
+
+.field textarea {
+  min-width: 18rem;
+  min-height: 3rem;
+}
+
+.number {
+  width: 7rem;
+}
+
+.button {
+  padding: 6px 12px;
+  border: 1px solid var(--color-border, #ccc);
+  border-radius: 4px;
+  background: var(--color-surface, transparent);
+  color: inherit;
+  cursor: pointer;
+  font-size: 0.85rem;
+}
+
+.button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.primary {
+  background: var(--color-info);
+  border-color: var(--color-info);
+  color: white;
+}
+
+.small {
+  padding: 2px 8px;
+  font-size: 0.75rem;
+}
+
+.panel {
+  border: 1px solid var(--color-border, #ccc);
+  border-radius: 6px;
+  padding: 0.75rem 1rem;
+  margin-bottom: 1rem;
+}
+
+.panel h4 {
+  margin: 0 0 0.5rem;
+}
+
+.cardFooter {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.held {
+  font-size: 0.75rem;
+  color: var(--color-text-muted);
+}
+
+.pending {
+  padding: 1.5rem;
+  text-align: center;
+  color: var(--color-text-muted);
+}
+
+.radio {
+  display: flex;
+  gap: 0.75rem;
+  align-items: center;
+  font-size: 0.9rem;
+}

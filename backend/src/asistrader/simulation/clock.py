@@ -68,6 +68,14 @@ def advance(db: Session, simulation: Simulation, sessions: int) -> Simulation:
     return _move(db, simulation, ahead[sessions - 1], at_horizon=sessions == len(ahead))
 
 
+def advance_to_horizon(db: Session, simulation: Simulation) -> Simulation:
+    """Move an active Simulation's clock to its Horizon, every session left
+    at once, as its Player asks (a Blind one can't count them). Committed;
+    raises `SimulationNotActiveError` when it isn't active."""
+    ensure_active(locked(db, simulation))
+    return ride_to_horizon(db, simulation)
+
+
 def ride_to_horizon(db: Session, simulation: Simulation) -> Simulation:
     """Move an active Simulation's clock to its Horizon, as an advance of
     every session left would: its pending orders closed, its Holdings held
