@@ -1,3 +1,4 @@
+import { computeSmaProportions } from '../../domain/radar/indicators'
 import styles from './SmaProportionStrip.module.css'
 
 const W = 200
@@ -28,13 +29,6 @@ interface SmaProportionStripProps {
   formatValue: (value: number) => string
 }
 
-interface Entry {
-  key: 'P' | '5' | '20' | '50' | '200'
-  label: string
-  value: number
-  isPrice: boolean
-}
-
 /**
  * Renders price + 4 SMAs at proportional positions on a [min, max] strip.
  * Conveys both order and *spacing* at a glance: tightly clustered ticks
@@ -48,28 +42,21 @@ export function SmaProportionStrip({
   sma200,
   formatValue,
 }: SmaProportionStripProps) {
-  const entries: Entry[] = []
-  if (price !== null) entries.push({ key: 'P', label: 'P', value: price, isPrice: true })
-  if (sma5 !== null) entries.push({ key: '5', label: '5', value: sma5, isPrice: false })
-  if (sma20 !== null) entries.push({ key: '20', label: '20', value: sma20, isPrice: false })
-  if (sma50 !== null) entries.push({ key: '50', label: '50', value: sma50, isPrice: false })
-  if (sma200 !== null) entries.push({ key: '200', label: '200', value: sma200, isPrice: false })
+  const points = computeSmaProportions(price, { sma5, sma20, sma50, sma200 })
+  if (points.length === 0) return null
 
-  if (entries.length < 2) return null
-
-  let min = entries[0].value
-  let max = entries[0].value
-  for (const e of entries) {
-    if (e.value < min) min = e.value
-    if (e.value > max) max = e.value
-  }
-  const span = max - min
   const usable = W - 2 * PAD_X
-  const x = (v: number) => (span === 0 ? W / 2 : PAD_X + ((v - min) / span) * usable)
 
   // Place labels in two rows, preferring below; flip to above on collision.
-  const placed = entries
-    .map((e) => ({ ...e, x: x(e.value), width: e.label.length * CHAR_PX + 2 }))
+  const placed = points
+    .map(({ key, value, position }) => ({
+      key,
+      label: key,
+      value,
+      isPrice: key === 'P',
+      x: PAD_X + position * usable,
+      width: key.length * CHAR_PX + 2,
+    }))
     .sort((a, b) => a.x - b.x)
 
   let belowRight = -Infinity

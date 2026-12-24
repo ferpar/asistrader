@@ -13,6 +13,14 @@ export interface SmaStructure {
   bullishScore: number | null
 }
 
+/** One tick of the SMA proportion strip: the price (P) or an SMA. */
+export interface SmaProportion {
+  key: 'P' | '5' | '20' | '50' | '200'
+  value: number
+  /** 0-1 between the lowest and the highest tick; 0.5 when they are all equal. */
+  position: number
+}
+
 export interface PriceChanges {
   avgChange50d: number | null
   avgChangePct50d: number | null

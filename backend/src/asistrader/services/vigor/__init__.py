@@ -2,8 +2,9 @@
 picture, computed here from bars so the same code can later compute its
 daily history (ADR 0006).
 
-  * `indicators` — the radar indicators Vigor needs, ported from the frontend
-    and checked against it on a shared fixture.
+  * `indicators` — Screening's technical metrics, from the Radar's indicators
+    (ported in `asistrader.simulation.engine.indicators`), checked against the
+    frontend on a shared fixture.
   * `score` — the metrics, their fixed bounds and weights, and the score.
   * `service` — Vigor of instruments and Benchmarks (closes through the Bars
     port), Basket Indexes and Portfolio Performance Indexes, on one window.
