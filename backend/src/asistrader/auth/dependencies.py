@@ -107,8 +107,16 @@ def get_player(
     token = credentials.credentials
     if not is_api_key(token):
         return Player(user=_user_from_access_token(token, db))
+    return player_from_api_key(token, db)
+
+
+def player_from_api_key(key: str, db: Session) -> Player:
+    """The agent behind a `simulation` API key: an unknown or revoked key, or
+    an inactive user's, is 401; a key of another scope is 403. `get_player`
+    and the MCP endpoint (`mcp_server`, which takes keys only) check keys
+    with this."""
     try:
-        api_key = authenticate_api_key(db, token)
+        api_key = authenticate_api_key(db, key)
     except InvalidApiKeyError as e:
         raise _unauthorized(str(e))
     if api_key.scope is not ApiKeyScope.SIMULATION:
@@ -125,8 +133,9 @@ def admits_players(route: APIRoute) -> bool:
     return _depends_on(route.dependant, get_player)
 
 
-def _bearer_token(request: Request) -> str | None:
-    scheme, _, token = request.headers.get("Authorization", "").partition(" ")
+def bearer_token(authorization: str | None) -> str | None:
+    """The token of an `Authorization: Bearer <token>` header, or None."""
+    scheme, _, token = (authorization or "").partition(" ")
     return token.strip() if scheme.lower() == "bearer" and token.strip() else None
 
 
@@ -136,7 +145,7 @@ def refuse_api_keys(request: Request) -> None:
     and whether the endpoint needs a login at all. Default deny, so a
     `simulation` key reaches no bars, quotes, Portfolios or Trades (ADR 0011),
     including through an endpoint added later."""
-    token = _bearer_token(request)
+    token = bearer_token(request.headers.get("Authorization"))
     if token is None or not is_api_key(token):
         return
     route = request.scope.get("route")

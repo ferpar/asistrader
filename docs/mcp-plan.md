@@ -1,6 +1,6 @@
 # MCP Integration Plan
 
-> **Superseded in part (2026-12-23):** the Simulation's MCP tools are served by the backend in Python at `/mcp`, with scoped API keys, not by a Node server over a shared TypeScript package. See ADR 0011.
+> **Superseded in part (2026-12-23):** the Simulation's MCP tools are served by the backend in Python at `/mcp`, with scoped API keys, not by a Node server over a shared TypeScript package. See ADR 0011 for the Simulation's tools. Built in #156 (`backend/src/asistrader/mcp_server/`): connect an MCP client over streamable HTTP to `<backend URL>/mcp` with a `simulation` API key as `Authorization: Bearer ast_...` (create one in the app's API keys settings). The rest of this plan (steering the app and TradingView through an AI) is unchanged.
 
 End goal: the user's AI acts as an intermediary between AsisTrader and TradingView, on the user's behalf. This document plans the AsisTrader side of that integration — a shared TypeScript package of pure derivations plus a headless Node MCP server that consumes it.
 

@@ -121,8 +121,25 @@ def is_blind(simulation: Simulation) -> bool:
     return simulation.mode is SimulationMode.BLIND
 
 
+#: Why a Blind Simulation's Portfolio can't be replayed, as it says it.
+BLIND_REPLAY_FAILURE = "The Simulated Portfolio can't be valued right now"
+
+
+def replay_failure(simulation: Simulation, error: Exception) -> str:
+    """Why the Simulated Portfolio can't be replayed or valued (a missing FX
+    rate, say). The error names Symbols and dates, so a Blind Simulation
+    says it generically."""
+    return BLIND_REPLAY_FAILURE if is_blind(simulation) else str(error)
+
+
 def instrument_alias(number: int) -> str:
     return f"Instrument {number}"
+
+
+def blind_id(key: Key, disguise: Disguise) -> str:
+    """A card's id in a Blind Simulation: its instrument's alias, or the
+    Benchmark's."""
+    return instrument_alias(disguise.alias) if key[0] == INSTRUMENT else BENCHMARK_ALIAS
 
 
 def simulation_view(
@@ -178,11 +195,17 @@ class _Grid:
     def series(self, values: Sequence[float | None], dates: Sequence[date]) -> list[float | None]:
         """`values` (on `dates`) read on each served session, carrying the
         last one; None before the first."""
-        out: list[float | None] = []
-        for session in self.served:
-            i = bisect_right(dates, session) - 1
-            out.append(values[i] if i >= 0 else None)
-        return out
+        return carried(values, dates, self.served)
+
+
+def carried(values: Sequence[float | None], dates: Sequence[date], sessions: Iterable[date]) -> list[float | None]:
+    """`values` (on `dates`) read on each of `sessions`, carrying the last
+    one over a session it lacks; None before the first."""
+    out: list[float | None] = []
+    for session in sessions:
+        i = bisect_right(dates, session) - 1
+        out.append(values[i] if i >= 0 else None)
+    return out
 
 
 @dataclass(frozen=True)
@@ -299,6 +322,13 @@ def shown_cards(simulation: Simulation, radar: SimulationRadar) -> dict[Key, Sim
     return shown
 
 
+def blind_sessions(simulation: Simulation, radar: SimulationRadar) -> tuple[date, ...]:
+    """The sessions a Blind Simulation serves `radar`'s series on: its
+    Benchmark's in the card window (of which a card's RSI series takes the
+    last `BLIND_SESSIONS`)."""
+    return _blind_grid(simulation, radar).sessions
+
+
 def _blind_grid(simulation: Simulation, radar: SimulationRadar) -> _Grid:
     entry = radar.benchmarks.get(simulation.benchmark)
     if entry is not None and entry.dates:
@@ -329,8 +359,7 @@ def radar_view(
 
             def look(key: Key) -> _Look:
                 d = disguised[key]
-                name = instrument_alias(d.alias) if key[0] == INSTRUMENT else BENCHMARK_ALIAS
-                return _Look(name, d.scale, grid)
+                return _Look(blind_id(key, d), d.scale, grid)
 
             order = sorted(radar.instruments, key=lambda s: disguised[(INSTRUMENT, s)].alias)
         else:

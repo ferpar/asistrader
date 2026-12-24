@@ -472,15 +472,18 @@ def test_a_buy_waits_for_the_simulation_dates_radar(client: TestClient, auth_hea
     assert response.status_code == 409
 
 
-def test_an_agent_must_state_its_rationale(client: TestClient, auth_headers: dict[str, str], run_jobs) -> None:
+def test_an_agent_must_state_its_rationale(
+    client: TestClient, auth_headers: dict[str, str], run_jobs, db_session: Session
+) -> None:
     key = client.post("/api/api-keys", json={"name": "Claude"}, headers=auth_headers).json()["key"]
     headers = {"Authorization": f"Bearer {key}"}
-    created = start(client, headers)
+    created = start_blind(client, headers, db_session)
     run_jobs()
+    alias = get(client, headers, created, "/radar")["instruments"][0]["id"]
 
-    assert order(client, headers, created, side="buy", instrument="ACME", amount=100).status_code == 422
-    assert order(client, headers, created, side="buy", instrument="ACME", amount=100, rationale=" ").status_code == 422
-    assert placed(client, headers, created, side="buy", instrument="ACME", amount=100, rationale="Momentum")
+    assert order(client, headers, created, side="buy", instrument=alias, amount=100).status_code == 422
+    assert order(client, headers, created, side="buy", instrument=alias, amount=100, rationale=" ").status_code == 422
+    assert placed(client, headers, created, side="buy", instrument=alias, amount=100, rationale="Momentum")
     # A user's is optional.
     mine = start(client, auth_headers)
     assert placed(client, auth_headers, mine, side="buy", instrument="ACME", amount=100)["rationale"] is None

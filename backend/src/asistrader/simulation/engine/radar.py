@@ -16,8 +16,8 @@ Nothing after the day is read: bars, rates and the card window all end on it
 (a Split's date and ratio are read, never its prices).
 
 Each card comes with its window's first close (`first_close`, in the same
-currency and basis), which a Blind Simulation rebases its prices to, and its
-window's sessions (`dates`).
+currency and basis), which a Blind Simulation rebases its prices to, its
+window's sessions (`dates`) and its closes on them (`closes`).
 """
 
 from collections.abc import Iterable, Mapping
@@ -33,13 +33,16 @@ from asistrader.simulation.engine.universe import eligible_universe
 
 @dataclass(frozen=True)
 class SimulationCard:
-    """A card, its window's first close (None without closes) and the
-    window's sessions (`dates`, aligned with `card.rsi.series`), which a
-    Blind Simulation realigns its series on."""
+    """A card, its window's first close (None without closes), the window's
+    sessions (`dates`, aligned with `card.rsi.series`), which a Blind
+    Simulation realigns its series on, and its closes on them (`closes`, in
+    the Radar's currency and as traded on its day), which a Player reads
+    rebased (`simulation.closes`)."""
 
     card: RadarCard
     first_close: float | None
     dates: tuple[date, ...] = ()
+    closes: tuple[float, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -87,6 +90,14 @@ def as_traded(series: CloseSeries, splits: Iterable[Split], day: date) -> CloseS
     )
 
 
+def day_series(
+    series: CloseSeries, splits: Iterable[Split], from_ccy: str, currency: str, table: FxRateTable, day: date
+) -> CloseSeries:
+    """A Symbol's stored closes (in `from_ccy`, up to `day`) as a Simulation
+    on `day` sees them: as traded that day, in `currency`."""
+    return in_currency(as_traded(series, splits, day), from_ccy, currency, table)
+
+
 def simulation_radar(
     bars: Bars,
     fx: Fx,
@@ -111,10 +122,12 @@ def simulation_radar(
     table = fx.rate_table([currency, *(ccy[s] for s in universe), *bench_ccy.values()], start, day)
 
     def card(symbol: str, from_ccy: str, benchmark: bool) -> SimulationCard:
-        series = in_currency(as_traded(closes[symbol], events[symbol], day), from_ccy, currency, table)
+        series = day_series(closes[symbol], events[symbol], from_ccy, currency, table, day)
         drawn = radar_card(symbol, series, day, benchmark=benchmark)
         kept = [(d, c) for d, c in zip(series.dates, series.close) if start <= d <= day]
-        return SimulationCard(drawn, kept[0][1] if kept else None, tuple(d for d, _ in kept))
+        return SimulationCard(
+            drawn, kept[0][1] if kept else None, tuple(d for d, _ in kept), tuple(c for _, c in kept)
+        )
 
     return SimulationRadar(
         day=day,
