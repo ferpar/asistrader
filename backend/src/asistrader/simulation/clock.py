@@ -6,8 +6,11 @@ remain, never past the Horizon (the last Benchmark session on or before
 start + Horizon). Every pending order is closed as it moves (filled at its
 next session, or unfilled: `orders.fill_pending`), so none is left pending
 at the Horizon, where the status becomes `revealing`: no more choices (the
-Reveal, #155). The route queues the new date's Radar after the commit. A
-Simulation can't be abandoned or deleted.
+Reveal, #155). The route queues the new date's Radar after the commit, and
+at the Horizon its Reveal. A Simulation can't be abandoned or deleted: one
+left running rides to its Horizon (`ride_to_horizon`) once that much
+calendar time has passed since it started, and is revealed then
+(`simulation.reveal`), so every started Simulation counts.
 
 Only the Benchmark's session dates after the Simulation Date are read here,
 never their prices, and a Blind Simulation isn't told how many are left.
@@ -22,7 +25,7 @@ from sqlalchemy.orm import Session
 from asistrader import market_data
 from asistrader.models.db import Simulation, SimulationStatus
 from asistrader.simulation import presentation
-from asistrader.simulation.calendar import horizon_date
+from asistrader.simulation.calendar import benchmark_sessions, horizon_date
 from asistrader.simulation.orders import ChoiceError, ensure_active, fill_pending, locked
 
 #: The fewest Benchmark sessions an advance moves (a week), unless fewer are
@@ -41,9 +44,7 @@ def sessions_to_horizon(db: Session, simulation: Simulation) -> tuple[date, ...]
     start = simulation.simulation_date + timedelta(days=1)
     if start > end:
         return ()
-    return market_data.bars(db).get_closes([simulation.benchmark], start=start, end=end)[
-        simulation.benchmark.upper()
-    ].dates
+    return benchmark_sessions(market_data.bars(db), simulation.benchmark, start, end)
 
 
 def advance(db: Session, simulation: Simulation, sessions: int) -> Simulation:
@@ -64,14 +65,29 @@ def advance(db: Session, simulation: Simulation, sessions: int) -> Simulation:
             f"The clock moves at least {MIN_ADVANCE} sessions at a time "
             "(or all of them when fewer are left to the Horizon)"
         )
-    new_date = ahead[sessions - 1]
+    return _move(db, simulation, ahead[sessions - 1], at_horizon=sessions == len(ahead))
+
+
+def ride_to_horizon(db: Session, simulation: Simulation) -> Simulation:
+    """Move an active Simulation's clock to its Horizon, as an advance of
+    every session left would: its pending orders closed, its Holdings held
+    to the end. It becomes `revealing`. Committed; nothing for a Simulation
+    no longer active."""
+    simulation = locked(db, simulation)
+    if simulation.status is not SimulationStatus.ACTIVE:
+        return simulation
+    ahead = sessions_to_horizon(db, simulation)
+    return _move(db, simulation, ahead[-1] if ahead else simulation.simulation_date, at_horizon=True)
+
+
+def _move(db: Session, simulation: Simulation, new_date: date, at_horizon: bool) -> Simulation:
     try:
         fill_pending(db, simulation, new_date)
     except Exception:
         db.rollback()
         raise
     simulation.simulation_date = new_date
-    if sessions == len(ahead):
+    if at_horizon:
         simulation.status = SimulationStatus.REVEALING
     db.commit()
     db.refresh(simulation)

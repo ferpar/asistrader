@@ -77,14 +77,19 @@ def fill_money(kind: TransactionKind, units: Decimal, price: Decimal, fees: Deci
     return (units * price - fees) * fx
 
 
+def transaction_fx(tx: PortfolioTransaction) -> Decimal:
+    """The FX rate a Buy or Sell filled at into the Simulation's currency
+    (1 when none is recorded: the instrument is in that currency)."""
+    return Decimal(tx.fx_rate) if tx.fx_rate is not None else Decimal(1)
+
+
 def transaction_money(tx: PortfolioTransaction) -> Decimal:
     """The money a Transaction moved (`fill_money` for a Buy or Sell, the
     amount of a Deposit or Withdrawal)."""
     kind = TransactionKind(tx.kind)
     if kind.moves_money:
         return Decimal(tx.amount)
-    fx = Decimal(tx.fx_rate) if tx.fx_rate is not None else Decimal(1)
-    return fill_money(kind, Decimal(tx.units), Decimal(tx.price), Decimal(tx.fees or 0), fx)
+    return fill_money(kind, Decimal(tx.units), Decimal(tx.price), Decimal(tx.fees or 0), transaction_fx(tx))
 
 
 def cash(db: Session, simulation: Simulation) -> Decimal:

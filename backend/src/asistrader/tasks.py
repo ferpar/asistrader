@@ -1,7 +1,8 @@
 """Background tasks run by the worker (ADR 0008): the hourly Vigor history
 refresh, the refresh of the series a write changed, the hourly Split
 Adjustments of live Trades, and queue maintenance. And, on the `simulation`
-queue run by a worker of its own, the Simulations' Radars (ADR 0011).
+queue run by a worker of its own, the Simulations' Radars and Reveals, and
+the daily ride of Simulations left running past their Horizon (ADR 0011).
 
 Every Vigor history job shares one procrastinate `lock`, so no two of them
 ever run at once (the hourly run and a write's refresh would otherwise
@@ -15,6 +16,7 @@ import time
 from collections.abc import Callable, Iterable
 from datetime import date
 
+from procrastinate import JobContext
 from procrastinate.exceptions import AlreadyEnqueued
 from sqlalchemy.orm import Session
 
@@ -230,3 +232,99 @@ def queue_simulation_radar(day: date, currency: str) -> bool:
         logger.exception("Couldn't queue the Simulation Radar of %s in %s", day, currency)
         return False
     return True
+
+
+# --- The Reveal (#155) -------------------------------------------------------
+
+#: Every day before dawn: the Simulations left running past their Horizon.
+STALE_SIMULATIONS_CRON = "0 4 * * *"
+
+
+def run_simulation_reveal(simulation_id: int, last_attempt: bool = False) -> bool:
+    """`reveal.compute_and_store` in a session of its own. On the last
+    attempt a failure is final: `reveal.mark_failed` records it (the
+    Simulation becomes `reveal_failed`) instead of raising."""
+    from asistrader.simulation import reveal
+
+    db = session_factory()
+    try:
+        try:
+            return reveal.compute_and_store(db, simulation_id)
+        except Exception as e:
+            db.rollback()
+            if not last_attempt:
+                raise
+            logger.exception("The Reveal of Simulation %s failed on its last attempt", simulation_id)
+            reveal.mark_failed(db, simulation_id, f"{type(e).__name__}: {e}")
+            return False
+    finally:
+        db.close()
+
+
+@app.task(queue=SIMULATION_QUEUE, retry=DEFAULT_RETRY, pass_context=True)
+async def compute_simulation_reveal(context: JobContext, simulation_id: int) -> bool:
+    """Compute and store a `revealing` Simulation's Reveal and make it
+    `revealed`; nothing for one that isn't `revealing`. Queued by
+    `queue_simulation_reveal`. Retried on any failure (`DEFAULT_RETRY`);
+    when its last attempt fails too, the Simulation becomes
+    `reveal_failed`, with the reason, and is never queued again."""
+    last = context.job.attempts >= (DEFAULT_RETRY.max_attempts or 0)
+    return await asyncio.to_thread(run_simulation_reveal, simulation_id, last)
+
+
+def simulation_reveal_lock(simulation_id: int) -> str:
+    return f"compute_simulation_reveal:{simulation_id}"
+
+
+def queue_simulation_reveal(simulation_id: int) -> bool:
+    """Queue `compute_simulation_reveal` for a Simulation (call it after the
+    commit that made it `revealing`), unless one is already waiting.
+    Returns whether it queued. Never raises: the Reveal stays pending, and
+    reading it queues it again."""
+    try:
+        compute_simulation_reveal.configure(queueing_lock=simulation_reveal_lock(simulation_id)).defer(
+            simulation_id=simulation_id
+        )
+    except AlreadyEnqueued:
+        return False
+    except Exception:
+        logger.exception("Couldn't queue the Reveal of Simulation %s", simulation_id)
+        return False
+    return True
+
+
+def run_stale_simulations(today: date | None = None) -> int:
+    """Ride every Simulation left running past its Horizon (in calendar time
+    since it started) to its Horizon, then queue the Reveal of every
+    `revealing` Simulation (those, and any whose job was lost). Returns how
+    many rode to their Horizon. A Simulation that can't move now (market
+    data unavailable) is logged and left for the next run."""
+    from asistrader.simulation import clock, reveal
+
+    db = session_factory()
+    try:
+        moved = 0
+        for simulation in reveal.stale(db, today or date.today()):
+            try:
+                clock.ride_to_horizon(db, simulation)
+            except Exception:
+                db.rollback()
+                logger.exception("Couldn't ride Simulation %s to its Horizon; the next run retries", simulation.id)
+                continue
+            moved += 1
+        waiting = reveal.awaiting_reveal(db)
+    finally:
+        db.close()
+    for simulation_id in waiting:
+        queue_simulation_reveal(simulation_id)
+    if moved or waiting:
+        logger.info("Stale Simulations: %d rode to their Horizon, %d Reveals queued", moved, len(waiting))
+    return moved
+
+
+@app.periodic(cron=STALE_SIMULATIONS_CRON)
+@app.task(queue=SIMULATION_QUEUE, queueing_lock="reveal_stale_simulations")
+async def reveal_stale_simulations(timestamp: int | None = None) -> int:
+    """Every started Simulation counts: one left running rides to its
+    Horizon once that much calendar time has passed, and is revealed."""
+    return await asyncio.to_thread(run_stale_simulations)

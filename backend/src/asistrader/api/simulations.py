@@ -1,12 +1,14 @@
 """Simulation endpoints (ADR 0011): start a Simulation, read it, its
 Radar, and the Player's Simulations; place and cancel its orders, read its
-Simulated Portfolio, orders and Transactions, and advance its clock (#154).
+Simulated Portfolio, orders and Transactions, and advance its clock (#154);
+read its Reveal (#155).
 
 Every endpoint depends on `get_player`, so a `simulation` API key reaches
 them (and nothing else: `refuse_api_keys`). A user sees their own
 Simulations and their keys'; a key only its own. Nothing after a
 Simulation's Simulation Date leaves these, and a Blind one's shows no names,
-dates or price levels (`simulation.presentation`).
+dates or price levels (`simulation.presentation`), until its Reveal, which
+discloses them (`simulation.reveal`).
 """
 
 from fastapi import APIRouter, Depends, HTTPException, status
@@ -15,7 +17,7 @@ from sqlalchemy.orm import Session
 from asistrader import tasks
 from asistrader.auth.dependencies import Player, get_player
 from asistrader.db.database import get_db
-from asistrader.models.db import Simulation, SimulationOrderSide
+from asistrader.models.db import Simulation, SimulationOrderSide, SimulationStatus
 from asistrader.models.schemas import (
     SimulationAdvanceRequest,
     SimulationListResponse,
@@ -24,12 +26,13 @@ from asistrader.models.schemas import (
     SimulationOrderSchema,
     SimulationPortfolioResponse,
     SimulationRadarResponse,
+    SimulationRevealResponse,
     SimulationSchema,
     SimulationStartRequest,
     SimulationTransactionListResponse,
 )
 from asistrader.services.portfolio_computation_service import PortfolioReplayError
-from asistrader.simulation import clock, orders, portfolio_views, presentation, service
+from asistrader.simulation import clock, orders, portfolio_views, presentation, reveal, service
 from asistrader.simulation.orders import (
     ChoiceError,
     OrderNotFoundError,
@@ -219,7 +222,8 @@ def advance(
 ) -> SimulationSchema:
     """Move the Simulation Date forward by `sessions` Benchmark sessions (at
     least 5, never past the Horizon), filling the pending orders, and queue
-    the new date's Radar. At the Horizon the Simulation is `revealing`."""
+    the new date's Radar. At the Horizon the Simulation is `revealing`, and
+    its Reveal is queued."""
     simulation = _simulation(db, player, simulation_id)
     try:
         simulation = clock.advance(db, simulation, request.sessions)
@@ -228,4 +232,24 @@ def advance(
     except PortfolioReplayError as e:
         raise _replay_error(simulation, e, 422)
     tasks.queue_simulation_radar(simulation.simulation_date, simulation.currency)
+    if simulation.status is SimulationStatus.REVEALING:
+        tasks.queue_simulation_reveal(simulation.id)
     return _view(db, simulation)
+
+
+@router.get("/{simulation_id}/reveal", response_model=SimulationRevealResponse)
+def get_reveal(
+    simulation_id: int, db: Session = Depends(get_db), player: Player = Depends(get_player)
+) -> SimulationRevealResponse:
+    """The Simulation's Reveal: 409 before its Horizon; `pending` until the
+    worker stores it (reading a pending one queues it again, in case its job
+    was lost), then its total return against the baselines, and everything
+    a Blind Simulation hid. Never computed here."""
+    simulation = _simulation(db, player, simulation_id)
+    try:
+        response = reveal.reveal_response(db, simulation)
+    except reveal.NotRevealedError as e:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(e))
+    if response.status == "pending":
+        tasks.queue_simulation_reveal(simulation.id)
+    return response

@@ -76,6 +76,7 @@ from asistrader.simulation.simulated_portfolio import (
     quantize,
     reserved,
 )
+from asistrader.simulation.engine.total_return import settlement_key
 from asistrader.simulation.split_basis import split_factor
 
 _ALIAS = re.compile(r"^instrument\s+(\d+)$", re.IGNORECASE)
@@ -290,7 +291,7 @@ def fill_pending(db: Session, simulation: Simulation, until: date) -> None:
         db.execute(select(Ticker.symbol, Ticker.currency).where(Ticker.symbol.in_(symbols))).all()
     )
 
-    due: list[tuple[date, int, int, SimulationOrder, Bar]] = []
+    due: list[tuple[tuple, SimulationOrder, Bar]] = []
     for order in pending:
         session = next((b for b in bars[order.symbol.upper()] if b.date > order.placed_on), None)
         if not currency_of.get(order.symbol):
@@ -301,18 +302,19 @@ def fill_pending(db: Session, simulation: Simulation, until: date) -> None:
             order.filled_on = session.date
             _unfilled(simulation, order, f"{order.symbol} has no opening price on its next session")
         else:
-            sells_first = 0 if order.side is SimulationOrderSide.SELL else 1
-            due.append((session.date, sells_first, order.id, order, session))
+            is_sell = order.side is SimulationOrderSide.SELL
+            due.append((settlement_key(session.date, is_sell, order.id), order, session))
     if not due:
         return
-    due.sort(key=lambda d: d[:3])
+    due.sort(key=lambda d: d[0])
     table = market_data.fx(db).rate_table(
-        sorted({simulation.currency, *(currency_of[o.symbol] for *_, o, _ in due)}), due[0][0], due[-1][0]
+        sorted({simulation.currency, *(currency_of[o.symbol] for _, o, _ in due)}), due[0][2].date, due[-1][2].date
     )
 
     left = cash(db, simulation)
     fee = Decimal(simulation.fee)
-    for day, _, _, order, session in due:
+    for _, order, session in due:
+        day = session.date
         order.filled_on = day
         ccy = currency_of[order.symbol]
         splits = events.get(order.symbol.upper(), ())

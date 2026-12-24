@@ -12,9 +12,11 @@ Its settings are fixed when it starts:
   * capital (10,000) and fee (0.1% of each fill);
   * start date: a random session of the Benchmark from 2016-01-01 to today
     minus the Horizon on which at least `MIN_ELIGIBLE_SHARE` of the
-    candidates (`radar_store.candidates`) are eligible. A Named Simulation
-    may choose it (its last session on or before the day chosen); a Blind
-    one's stays hidden.
+    candidates (`radar_store.candidates`) are eligible, whose window (start
+    to Horizon) overlaps none already revealed to the Player
+    (`reveal.revealed_windows`, #155). A Named
+    Simulation may choose it (its last session on or before the day
+    chosen); a Blind one's stays hidden.
 
 Starting also creates its Simulated Portfolio, the capital as its one
 Deposit (`simulated_portfolio.create_portfolio`; its Buys and Sells are
@@ -35,7 +37,7 @@ import math
 import random
 from bisect import bisect_right
 from collections import defaultdict
-from collections.abc import Iterable, Sequence
+from collections.abc import Collection, Iterable, Sequence
 from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
@@ -57,8 +59,8 @@ from asistrader.models.db import (
     Ticker,
 )
 from asistrader.models.schemas import SimulationRadarResponse, SimulationSchema
-from asistrader.simulation import backfill, presentation, radar_store, simulated_portfolio
-from asistrader.simulation.calendar import add_months
+from asistrader.simulation import backfill, presentation, radar_store, reveal, simulated_portfolio
+from asistrader.simulation.calendar import add_months, benchmark_sessions, horizon_date
 from asistrader.simulation.engine.radar import SimulationRadar
 from asistrader.simulation.engine.universe import eligible_universe
 from asistrader.simulation.presentation import BENCHMARK, INSTRUMENT, Disguise, Facts, Key
@@ -138,6 +140,13 @@ def eligible_needed(candidates: Sequence[str]) -> int:
     return max(1, math.ceil(MIN_ELIGIBLE_SHARE * len(candidates) - 1e-9))
 
 
+def overlaps(start: date, horizon_months: int, windows: Iterable[tuple[date, date]]) -> bool:
+    """Whether a Simulation from `start` to its Horizon would share a day
+    with any of `windows` (start, Horizon), ends included."""
+    end = horizon_date(start, horizon_months)
+    return any(other_start <= end and start <= other_end for other_start, other_end in windows)
+
+
 def choose_start_date(
     bars: Bars,
     benchmark: str,
@@ -146,23 +155,27 @@ def choose_start_date(
     today: date,
     rng: random.Random,
     chosen: date | None = None,
+    revealed: Collection[tuple[date, date]] = (),
 ) -> date:
     """A session of `benchmark` from `FIRST_START_DAY` to `today` minus the
     Horizon with enough of `candidates` eligible: `chosen`'s last session on
-    or before it, or a random one. Raises `NoStartDateError`."""
+    or before it, or a random one whose window (it to its Horizon) overlaps
+    none of the `revealed` windows (start, Horizon). Raises
+    `NoStartDateError`."""
     last = add_months(today, -horizon_months)
     if chosen is not None and not FIRST_START_DAY <= chosen <= last:
         raise NoStartDateError(
             f"The start date must be from {FIRST_START_DAY.isoformat()} to {last.isoformat()}"
         )
     end = chosen or last
-    sessions = bars.get_closes([benchmark], start=FIRST_START_DAY, end=end)[benchmark.upper()].dates
+    sessions = benchmark_sessions(bars, benchmark, FIRST_START_DAY, end)
     if not sessions:
         raise NoStartDateError(f"{benchmark} has no sessions to start a Simulation on")
     if chosen is not None:
         tries = [sessions[-1]]
     else:
-        tries = rng.sample(list(sessions), min(START_DATE_TRIES, len(sessions)))
+        pool = [d for d in sessions if not overlaps(d, horizon_months, revealed)]
+        tries = rng.sample(pool, min(START_DATE_TRIES, len(pool)))
     needed = eligible_needed(candidates)
     for day in tries:
         if len(eligible_universe(bars, candidates, day)) >= needed:
@@ -204,6 +217,7 @@ def start_simulation(
         today or date.today(),
         rng or random.SystemRandom(),
         settings.start_date,
+        revealed=reveal.revealed_windows(db, player),
     )
     simulation = Simulation(
         user_id=player.user.id,
@@ -264,11 +278,9 @@ def sessions_elapsed(bars: Bars, simulations: Iterable[Simulation]) -> dict[int,
         if simulation.simulation_date > simulation.start_date:
             moved[simulation.benchmark].append(simulation)
     for benchmark, group in moved.items():
-        sessions = bars.get_closes(
-            [benchmark],
-            start=min(s.start_date for s in group),
-            end=max(s.simulation_date for s in group),
-        )[benchmark.upper()].dates
+        sessions = benchmark_sessions(
+            bars, benchmark, min(s.start_date for s in group), max(s.simulation_date for s in group)
+        )
         for s in group:
             out[s.id] = bisect_right(sessions, s.simulation_date) - bisect_right(sessions, s.start_date)
     return out

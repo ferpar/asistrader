@@ -1136,11 +1136,16 @@ class SimulationMode(str, PyEnum):
 class SimulationStatus(str, PyEnum):
     """Where a Simulation stands: `active` (running: its Player makes
     choices and advances the clock) until its Simulation Date reaches the
-    Horizon, then `revealing` (no more choices; its Reveal is computed,
-    #155)."""
+    Horizon, then `revealing` (no more choices; its Reveal is being
+    computed), then `revealed` (its Reveal is stored, #155), or
+    `reveal_failed` when it couldn't be computed after its retries (the
+    reason is stored; it is never tried again). The Training Record lists a
+    `reveal_failed` Simulation but leaves it out of its scores."""
 
     ACTIVE = "active"
     REVEALING = "revealing"
+    REVEALED = "revealed"
+    REVEAL_FAILED = "reveal_failed"
 
 
 class Simulation(Base):
@@ -1298,3 +1303,26 @@ class SimulationRadar(Base):
     )
 
     __table_args__ = (UniqueConstraint("day", "currency", name="uq_simulation_radars_day_currency"),)
+
+
+class SimulationReveal(Base):
+    """A Simulation's Reveal (#155, `simulation.reveal`): its scores against
+    the baselines (`simulation.engine.reveal.RevealScores`, as JSON),
+    computed once by the `simulation` worker when it reached its Horizon and
+    stored together with the `revealed` status; or, with `reveal_failed`,
+    why it couldn't be (`failure`, `scores` null). `method_version` is the
+    scoring method's; `instruments_bought` the distinct instruments the
+    Player bought (the top-Vigor baseline's N), null on failure."""
+
+    __tablename__ = "simulation_reveals"
+
+    simulation_id = Column(
+        Integer, ForeignKey("simulations.id", ondelete="CASCADE"), primary_key=True
+    )
+    method_version = Column(Integer, nullable=False)
+    instruments_bought = Column(Integer, nullable=True)
+    scores = Column(JSON, nullable=True)
+    failure = Column(Text, nullable=True)
+    computed_at = Column(
+        DateTime(timezone=True), nullable=False, default=lambda: datetime.now(timezone.utc)
+    )
