@@ -17,7 +17,7 @@ from fastapi.routing import APIRoute
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
-from asistrader.auth.dependencies import Player, get_player
+from asistrader.auth.dependencies import Player, admits_players, get_player
 from asistrader.main import app
 from asistrader.models.db import ApiKey, ApiKeyScope, User
 
@@ -225,9 +225,10 @@ def test_an_inactive_users_key_is_refused(
 
 
 def _every_endpoint() -> list[tuple[str, str]]:
+    """Every endpoint but the Simulation's, which admit Players."""
     endpoints = []
     for route in app.routes:
-        if isinstance(route, APIRoute):
+        if isinstance(route, APIRoute) and not admits_players(route):
             # Any value satisfies a path parameter: the refusal runs before it's used.
             path = re.sub(r"\{[^}]+\}", "1", route.path)
             endpoints.extend((method, path) for method in sorted(route.methods))
@@ -249,6 +250,21 @@ def test_every_route_is_swept() -> None:
         if isinstance(route, APIRoute):
             continue
         assert type(route) is Route and route.path in DOCS_PATHS, route
+
+
+def test_only_the_simulation_endpoints_admit_players() -> None:
+    admitting = {
+        (method, route.path)
+        for route in app.routes
+        if isinstance(route, APIRoute) and admits_players(route)
+        for method in route.methods
+    }
+    assert admitting == {
+        ("POST", "/api/simulations"),
+        ("GET", "/api/simulations"),
+        ("GET", "/api/simulations/{simulation_id}"),
+        ("GET", "/api/simulations/{simulation_id}/radar"),
+    }
 
 
 def test_the_sweep_covers_the_whole_app() -> None:

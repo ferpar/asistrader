@@ -63,11 +63,12 @@ services:
 
   # Runs the background jobs (ADR 0008): the hourly Vigor history refresh and
   # the refreshes writes queue. Same image as the backend, another command.
+  # Every queue but `simulation`, which has a worker of its own.
   worker:
     build: ./backend
     environment: *backend_env
     # One worker, one job at a time (concurrency is set in asistrader/queue.py).
-    command: procrastinate --app=asistrader.queue.app --log-level=info worker
+    command: procrastinate --app=asistrader.queue.app --log-level=info worker --queues=default,builtin
     depends_on:
       # The backend applies the queue's schema (alembic upgrade head); start
       # once it is up.
@@ -75,6 +76,23 @@ services:
         condition: service_healthy
     healthcheck:
       # Checks the worker's database connection and the queue's tables.
+      test: ["CMD", "procrastinate", "--app=asistrader.queue.app", "healthchecks"]
+      interval: 60s
+      timeout: 10s
+      retries: 3
+      start_period: 20s
+
+  # Runs the Simulations' jobs (ADR 0011): a past date's Radar, on the
+  # `simulation` queue only, so a Player's step never waits behind the hourly
+  # Vigor refresh. Same image and settings as the worker.
+  simulation-worker:
+    build: ./backend
+    environment: *backend_env
+    command: procrastinate --app=asistrader.queue.app --log-level=info worker --queues=simulation
+    depends_on:
+      backend:
+        condition: service_healthy
+    healthcheck:
       test: ["CMD", "procrastinate", "--app=asistrader.queue.app", "healthchecks"]
       interval: 60s
       timeout: 10s

@@ -1,6 +1,7 @@
 """Background tasks run by the worker (ADR 0008): the hourly Vigor history
 refresh, the refresh of the series a write changed, the hourly Split
-Adjustments of live Trades, and queue maintenance.
+Adjustments of live Trades, and queue maintenance. And, on the `simulation`
+queue run by a worker of its own, the Simulations' Radars (ADR 0011).
 
 Every Vigor history job shares one procrastinate `lock`, so no two of them
 ever run at once (the hourly run and a write's refresh would otherwise
@@ -179,3 +180,53 @@ async def apply_split_adjustments(timestamp: int | None = None) -> int:
     Trade nobody opens the app for is adjusted too. Detection applies them
     as well, before it scans."""
     return await asyncio.to_thread(run_split_adjustments)
+
+
+# --- Simulations (ADR 0011) --------------------------------------------------
+
+#: Simulation jobs run on a queue of their own, with a worker of their own
+#: (`procrastinate ... worker --queues=simulation`), so a Player's step never
+#: waits behind the hourly Vigor refresh. The default worker doesn't take it.
+SIMULATION_QUEUE = "simulation"
+
+
+def run_simulation_radar(day: date, currency: str) -> bool:
+    """`radar_store.compute_and_store` in a session of its own."""
+    from asistrader.simulation import radar_store
+
+    db = session_factory()
+    try:
+        return radar_store.compute_and_store(db, day, currency)
+    finally:
+        db.close()
+
+
+@app.task(queue=SIMULATION_QUEUE, retry=DEFAULT_RETRY)
+async def compute_simulation_radar(day: str, currency: str) -> bool:
+    """Compute and store the Radar of `day` (ISO) in `currency`, shared by
+    every Simulation on that date and currency; nothing when it is stored
+    already. Queued by `queue_simulation_radar`. Retried on any failure
+    (`DEFAULT_RETRY`), market data being unavailable the usual one; once
+    the retries are spent, reading the pending Radar queues it again."""
+    return await asyncio.to_thread(run_simulation_radar, date.fromisoformat(day), currency)
+
+
+def simulation_radar_lock(day: date, currency: str) -> str:
+    return f"compute_simulation_radar:{day.isoformat()}:{currency}"
+
+
+def queue_simulation_radar(day: date, currency: str) -> bool:
+    """Queue `compute_simulation_radar` for `day` in `currency` (call it after
+    the commit), unless one is already waiting. Returns whether it queued.
+
+    Never raises: the Radar stays pending, and reading it queues it again."""
+    try:
+        compute_simulation_radar.configure(queueing_lock=simulation_radar_lock(day, currency)).defer(
+            day=day.isoformat(), currency=currency
+        )
+    except AlreadyEnqueued:
+        return False
+    except Exception:
+        logger.exception("Couldn't queue the Simulation Radar of %s in %s", day, currency)
+        return False
+    return True

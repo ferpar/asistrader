@@ -90,6 +90,17 @@ def test_vigor_history_jobs_never_overlap() -> None:
     assert series.retry_strategy is DEFAULT_RETRY
 
 
+def test_simulation_radars_run_on_their_own_queue() -> None:
+    queue_app.perform_import_paths()
+    radar = queue_app.tasks["asistrader.tasks.compute_simulation_radar"]
+    assert radar.queue == tasks.SIMULATION_QUEUE == "simulation"
+    assert radar.retry_strategy is DEFAULT_RETRY
+    # Every other task stays on the default worker's queues (procrastinate's
+    # own on `builtin`).
+    others = {t.queue for name, t in queue_app.tasks.items() if name != radar.name}
+    assert others == {"default", "builtin"}
+
+
 # --- The task bodies ----------------------------------------------------------
 
 

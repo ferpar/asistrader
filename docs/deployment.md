@@ -2,8 +2,8 @@
 
 AsisTrader is deployed with Coolify from `docker-compose.yml`. The backend
 container runs the migrations (AsisTrader's and the job queue's) and seeds on
-every start (see its `command`), and the `worker` container runs the
-background jobs, so a deploy needs nothing more.
+every start (see its `command`), and the `worker` and `simulation-worker`
+containers run the background jobs, so a deploy needs nothing more.
 
 ## Market data
 
@@ -36,9 +36,15 @@ rollback path is covered by tests but was not rehearsed in production.
 
 Jobs that run on a clock, or that a write queues, run in the `worker`
 service (ADR 0008): the backend's image running
-`procrastinate --app=asistrader.queue.app worker`, one job at a time, on a
-queue kept in AsisTrader's own Postgres (the `procrastinate_*` tables). No
-schedule lives in Coolify: it is in `backend/src/asistrader/tasks.py`.
+`procrastinate --app=asistrader.queue.app worker --queues=default,builtin`,
+one job at a time, on a queue kept in AsisTrader's own Postgres (the
+`procrastinate_*` tables). No schedule lives in Coolify: it is in
+`backend/src/asistrader/tasks.py`.
+
+The Simulations' jobs (ADR 0011) run on the `simulation` queue, in the
+`simulation-worker` service (`... worker --queues=simulation`), so a
+Player's step never waits behind the hourly Vigor refresh. It costs one more
+container with the backend's memory footprint.
 
 The worker starts once the backend is healthy (the backend applies the
 queue's migrations). Its healthcheck, `procrastinate
@@ -51,6 +57,7 @@ the queue's tables.
 | `refresh_vigor_series` | queued by a write | the Vigor history refresh of the series it changed |
 | `retry_stalled_jobs` | every 10 minutes | re-queues jobs left running by a worker that died |
 | `prune_finished_jobs` | 03:30 UTC daily | deletes finished jobs older than a week |
+| `compute_simulation_radar` | queued by a Simulation's start (or a read of its pending Radar) | a past date's Radar in one currency, on the `simulation` queue |
 
 **Following it.** The worker's logs (Coolify → the AsisTrader resource →
 `worker` → Logs) show each job starting and ending, and each refresh's
