@@ -11,6 +11,10 @@ describe('routeFromPath', () => {
     expect(routeFromPath('/login')).toBe('login')
   })
 
+  it('resolves the API keys settings page', () => {
+    expect(routeFromPath('/api-keys')).toBe('api-keys')
+  })
+
   it('resolves the reset password route', () => {
     expect(routeFromPath('/reset-password')).toBe('reset-password')
   })

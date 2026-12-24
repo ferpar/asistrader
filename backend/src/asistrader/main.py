@@ -6,10 +6,11 @@ from contextlib import asynccontextmanager
 
 import anyio.to_thread
 from brotli_asgi import BrotliMiddleware
-from fastapi import FastAPI, Request
+from fastapi import Depends, FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
+from asistrader.api.api_keys import router as api_keys_router
 from asistrader.api.auth import router as auth_router
 from asistrader.api.baskets import router as baskets_router
 from asistrader.api.benchmarks import router as benchmarks_router
@@ -25,6 +26,7 @@ from asistrader.api.tickers import router as tickers_router
 from asistrader.api.trades import router as trades_router
 from asistrader.api.vigor import router as vigor_router
 from asistrader.api.vigor_thresholds import router as vigor_thresholds_router
+from asistrader.auth.dependencies import refuse_api_keys
 from asistrader.db.database import MAX_OVERFLOW, POOL_SIZE
 from asistrader.market_data.bars import BarsUnavailableError
 from asistrader.market_data.fx import FxUnavailableError
@@ -87,6 +89,8 @@ app = FastAPI(
     description="Trading operations management system API",
     version="0.1.0",
     lifespan=lifespan,
+    # API keys reach only the endpoints that admit a Player (#151, ADR 0011).
+    dependencies=[Depends(refuse_api_keys)],
 )
 
 # CORS configuration for frontend
@@ -107,6 +111,7 @@ app.add_middleware(BrotliMiddleware, minimum_size=1000, gzip_fallback=True)
 app.add_middleware(MemoryWatchMiddleware)
 
 app.include_router(auth_router)
+app.include_router(api_keys_router)
 app.include_router(fund_router)
 app.include_router(trades_router)
 app.include_router(tickers_router)

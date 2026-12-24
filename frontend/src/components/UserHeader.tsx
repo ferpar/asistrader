@@ -1,10 +1,11 @@
 import { useState } from 'react'
 import { observer } from '@legendapp/state/react'
-import { useAuthStore } from '../container/ContainerContext'
+import { useAuthStore, useRouterStore } from '../container/ContainerContext'
 import styles from './UserHeader.module.css'
 
 export const UserHeader = observer(function UserHeader() {
   const authStore = useAuthStore()
+  const routerStore = useRouterStore()
   const user = authStore.user$.get()
   const [isLoggingOut, setIsLoggingOut] = useState(false)
 
@@ -22,6 +23,9 @@ export const UserHeader = observer(function UserHeader() {
   return (
     <div className={styles.userHeader}>
       <span className={styles.userEmail}>{user.email}</span>
+      <button type="button" onClick={() => routerStore.navigate('api-keys')} className={styles.logoutButton}>
+        API keys
+      </button>
       <button
         onClick={handleLogout}
         disabled={isLoggingOut}

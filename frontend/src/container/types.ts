@@ -22,6 +22,7 @@ import { ConvictionStore } from '../domain/conviction/ConvictionStore'
 import { VigorStore } from '../domain/vigor/VigorStore'
 import { VigorRankingStore } from '../domain/vigor/VigorRankingStore'
 import { VigorThresholdStore } from '../domain/grade/VigorThresholdStore'
+import { ApiKeyStore } from '../domain/apiKey/ApiKeyStore'
 
 export interface AppContainer {
   authStore: AuthStore
@@ -48,4 +49,5 @@ export interface AppContainer {
   vigorStore: VigorStore
   vigorRankingStore: VigorRankingStore
   vigorThresholdStore: VigorThresholdStore
+  apiKeyStore: ApiKeyStore
 }

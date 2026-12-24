@@ -4,7 +4,7 @@ import { Layout } from './components/Layout'
 import { AuthForm } from './components/AuthForm'
 import { ResetPasswordForm } from './components/ResetPasswordForm'
 import { IndicatorBootstrap } from './components/IndicatorBootstrap'
-import { TradeDashboard, FundDashboard, RadarDashboard, DriversDashboard, ScreeningDashboard, DetectionSandbox, StrategyAdmin, PortfoliosPage, BasketsPage } from './pages'
+import { TradeDashboard, FundDashboard, RadarDashboard, DriversDashboard, ScreeningDashboard, DetectionSandbox, StrategyAdmin, PortfoliosPage, BasketsPage, ApiKeysPage } from './pages'
 import {
   useAuthStore,
   useConvictionStore,
@@ -15,6 +15,7 @@ import {
   useRadarStore,
 } from './container/ContainerContext'
 import {
+  API_KEYS_ROUTE,
   DEFAULT_ROUTE,
   LOGIN_ROUTE,
   PORTFOLIO_ROUTE,
@@ -170,6 +171,15 @@ const App = observer(function App() {
       <Layout area="portfolio" activeTab={current.portfolio.page} onNavigate={navigate}>
         <IndicatorBootstrap />
         <PortfolioAreaPage view={current.portfolio} />
+      </Layout>
+    )
+  }
+
+  // Settings pages show under the trading area's navigation, with no tab active.
+  if (current.key === API_KEYS_ROUTE) {
+    return (
+      <Layout area="trading" activeTab={API_KEYS_ROUTE} onNavigate={navigate}>
+        <ApiKeysPage />
       </Layout>
     )
   }

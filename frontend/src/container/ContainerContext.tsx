@@ -126,3 +126,7 @@ export function useConvictionStore() {
 export function useVigorThresholdStore() {
   return useContainer().vigorThresholdStore
 }
+
+export function useApiKeyStore() {
+  return useContainer().apiKeyStore
+}

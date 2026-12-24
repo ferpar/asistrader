@@ -1122,6 +1122,40 @@ class MessageResponse(BaseModel):
     message: str
 
 
+ApiKeyName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
+
+
+class ApiKeyCreateRequest(BaseModel):
+    """Create a `simulation` API key (the only scope for now) under a name."""
+
+    name: ApiKeyName
+
+
+class ApiKeySchema(BaseModel):
+    """An API key as listed: never the key itself."""
+
+    model_config = {"from_attributes": True}
+
+    id: int
+    name: str
+    scope: str
+    created_at: datetime
+    last_used_at: datetime | None
+
+
+class ApiKeyListResponse(BaseModel):
+    """The user's live (unrevoked) API keys."""
+
+    api_keys: list[ApiKeySchema]
+
+
+class ApiKeyCreatedResponse(BaseModel):
+    """A new API key, with `key` itself: shown this once, never readable again."""
+
+    api_key: ApiKeySchema
+    key: str
+
+
 class BootstrapSyncResponse(BaseModel):
     """Result of the post-login data sync.
 
