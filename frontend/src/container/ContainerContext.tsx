@@ -130,3 +130,7 @@ export function useVigorThresholdStore() {
 export function useApiKeyStore() {
   return useContainer().apiKeyStore
 }
+
+export function useSimulationStore() {
+  return useContainer().simulationStore
+}

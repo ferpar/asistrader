@@ -287,11 +287,15 @@ def sessions_elapsed(bars: Bars, simulations: Iterable[Simulation]) -> dict[int,
 
 
 def simulation_views(db: Session, simulations: Sequence[Simulation]) -> list[SimulationSchema]:
-    """`simulations` as their Players see them, in a few queries."""
+    """`simulations` as their Players see them, in a few queries: a
+    revealed one with its scores."""
     ready = radar_store.stored_pairs(db, {(s.simulation_date, s.currency) for s in simulations})
     elapsed = sessions_elapsed(market_data.bars(db), simulations)
+    scores = reveal.stored_many(db, simulations)
     return [
-        presentation.simulation_view(s, (s.simulation_date, s.currency) in ready, elapsed[s.id])
+        presentation.simulation_view(
+            s, (s.simulation_date, s.currency) in ready, elapsed[s.id], scores.get(s.id)
+        )
         for s in simulations
     ]
 

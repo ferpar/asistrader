@@ -52,6 +52,7 @@ from asistrader.models.schemas import (
     SimulationPivotSchema,
     SimulationPlayerSchema,
     SimulationPriceChangesSchema,
+    SimulationBaselineReturnSchema,
     SimulationRadarResponse,
     SimulationRegressionSchema,
     SimulationRegressionsSchema,
@@ -60,6 +61,7 @@ from asistrader.models.schemas import (
     SimulationRevealOrderSchema,
     SimulationRevealResponse,
     SimulationRevealScoreSchema,
+    SimulationRevealSummarySchema,
     SimulationRevealSessionSchema,
     SimulationRsiPivotsSchema,
     SimulationRsiSchema,
@@ -123,7 +125,14 @@ def instrument_alias(number: int) -> str:
     return f"Instrument {number}"
 
 
-def simulation_view(simulation: Simulation, radar_ready: bool, sessions_elapsed: int) -> SimulationSchema:
+def simulation_view(
+    simulation: Simulation,
+    radar_ready: bool,
+    sessions_elapsed: int,
+    scores: RevealScores | None = None,
+) -> SimulationSchema:
+    """A Simulation as its Player sees it; with its Reveal's `scores` once
+    revealed (pass none before: nothing about its result shows)."""
     blind = is_blind(simulation)
     key = simulation.api_key_rel
     return SimulationSchema(
@@ -143,6 +152,7 @@ def simulation_view(simulation: Simulation, radar_ready: bool, sessions_elapsed:
         simulation_date=None if blind else simulation.simulation_date,
         horizon_date=None if blind else horizon_date(simulation.start_date, simulation.horizon_months),
         radar="ready" if radar_ready else "pending",
+        reveal=None if scores is None else reveal_summary(scores),
     )
 
 
@@ -361,6 +371,26 @@ REVEAL_STATEMENTS = (
 #: Why a Blind Simulation's Reveal failed, as it says it (the stored reason
 #: may name instruments or dates).
 BLIND_REVEAL_FAILURE = "The Reveal couldn't be computed"
+
+
+def baseline_returns(scores: RevealScores) -> list[SimulationBaselineReturnSchema]:
+    """Each baseline's return and the Player's excess over it."""
+    return [
+        SimulationBaselineReturnSchema(
+            kind=b.kind,
+            measure=b.measure,
+            applicable=b.score is not None,
+            total_return=None if b.score is None else b.score.total_return,
+            excess_return=b.excess_return,
+        )
+        for b in scores.baselines
+    ]
+
+
+def reveal_summary(scores: RevealScores) -> SimulationRevealSummarySchema:
+    """A Reveal's scores without their series (#157): the Player's total
+    return and its excess over each baseline. Discloses no date or name."""
+    return SimulationRevealSummarySchema(total_return=scores.player.total_return, baselines=baseline_returns(scores))
 
 
 @dataclass(frozen=True)

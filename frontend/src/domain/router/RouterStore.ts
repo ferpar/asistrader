@@ -18,7 +18,7 @@ export type Path = `/${string}`
 export type NavTarget = RouteKey | Path
 
 /** The pages of the portfolio area (`/portfolio/*`). */
-export type PortfolioPage = 'portfolios' | 'baskets'
+export type PortfolioPage = 'portfolios' | 'baskets' | 'simulations'
 
 /**
  * Where in the portfolio area a URL points: a list page (`id: null`) or the
@@ -52,10 +52,10 @@ export function resolveRoute(pathname: string): Route {
     return { key, path: `/${key}`, portfolio: null }
   }
   const [page, id] = rest
-  if (page === 'baskets') {
+  if (page === 'baskets' || page === 'simulations') {
     return id
-      ? { key, path: `/portfolio/baskets/${id}`, portfolio: { page, id } }
-      : { key, path: '/portfolio/baskets', portfolio: { page, id: null } }
+      ? { key, path: `/portfolio/${page}/${id}`, portfolio: { page, id } }
+      : { key, path: `/portfolio/${page}`, portfolio: { page, id: null } }
   }
   if (page === 'portfolios' && id) {
     return { key, path: `/portfolio/portfolios/${id}`, portfolio: { page, id } }

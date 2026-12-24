@@ -1,7 +1,8 @@
 """Simulation endpoints (ADR 0011): start a Simulation, read it, its
 Radar, and the Player's Simulations; place and cancel its orders, read its
 Simulated Portfolio, orders and Transactions, and advance its clock (#154);
-read its Reveal (#155).
+read its Reveal (#155); its Performance Index series and the Player's
+Training Record, for the Simulations tab (#157).
 
 Every endpoint depends on `get_player`, so a `simulation` API key reaches
 them (and nothing else: `refuse_api_keys`). A user sees their own
@@ -24,15 +25,17 @@ from asistrader.models.schemas import (
     SimulationOrderListResponse,
     SimulationOrderRequest,
     SimulationOrderSchema,
+    SimulationPerformanceResponse,
     SimulationPortfolioResponse,
     SimulationRadarResponse,
     SimulationRevealResponse,
     SimulationSchema,
     SimulationStartRequest,
     SimulationTransactionListResponse,
+    TrainingRecordResponse,
 )
 from asistrader.services.portfolio_computation_service import PortfolioReplayError
-from asistrader.simulation import clock, orders, portfolio_views, presentation, reveal, service
+from asistrader.simulation import clock, orders, portfolio_views, presentation, reveal, service, training_record
 from asistrader.simulation.orders import (
     ChoiceError,
     OrderNotFoundError,
@@ -82,6 +85,17 @@ def list_simulations(
     return SimulationListResponse(
         simulations=service.simulation_views(db, service.list_simulations(db, player))
     )
+
+
+@router.get("/training-record", response_model=TrainingRecordResponse)
+def get_training_record(
+    db: Session = Depends(get_db), player: Player = Depends(get_player)
+) -> TrainingRecordResponse:
+    """The Training Record (#157): per Player, by Horizon, how many Reveals,
+    the average excess return over each baseline and how often it beat each
+    one; failed Reveals listed, not scored. A user's covers themselves and
+    each of their keys (revoked ones too); a key's only itself."""
+    return training_record.training_record(db, player)
 
 
 @router.get("/{simulation_id}", response_model=SimulationSchema)
@@ -209,6 +223,20 @@ def get_portfolio(
     simulation = _simulation(db, player, simulation_id)
     try:
         return portfolio_views.portfolio_view(db, simulation)
+    except PortfolioReplayError as e:
+        raise _replay_error(simulation, e, 503)
+
+
+@router.get("/{simulation_id}/performance", response_model=SimulationPerformanceResponse)
+def get_performance(
+    simulation_id: int, db: Session = Depends(get_db), player: Player = Depends(get_player)
+) -> SimulationPerformanceResponse:
+    """The Simulated Portfolio's Performance Index series (#157), from the
+    start date to the Simulation Date, by Benchmark session (dates only when
+    Named)."""
+    simulation = _simulation(db, player, simulation_id)
+    try:
+        return portfolio_views.performance_view(db, simulation)
     except PortfolioReplayError as e:
         raise _replay_error(simulation, e, 503)
 

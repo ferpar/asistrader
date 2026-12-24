@@ -247,6 +247,16 @@ def stored(db: Session, simulation: Simulation) -> RevealScores | None:
     return None if row is None or row.scores is None else _SCORES.validate_python(row.scores)
 
 
+def stored_many(db: Session, simulations: Sequence[Simulation]) -> dict[int, RevealScores]:
+    """The stored scores of those of `simulations` that are `revealed`, by
+    Simulation id, in one query."""
+    ids = [s.id for s in simulations if s.status is SimulationStatus.REVEALED]
+    if not ids:
+        return {}
+    rows = db.scalars(select(SimulationReveal).where(SimulationReveal.simulation_id.in_(ids)))
+    return {r.simulation_id: _SCORES.validate_python(r.scores) for r in rows if r.scores is not None}
+
+
 # --- Integrity ---------------------------------------------------------------
 
 

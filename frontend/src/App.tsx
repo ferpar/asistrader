@@ -4,7 +4,7 @@ import { Layout } from './components/Layout'
 import { AuthForm } from './components/AuthForm'
 import { ResetPasswordForm } from './components/ResetPasswordForm'
 import { IndicatorBootstrap } from './components/IndicatorBootstrap'
-import { TradeDashboard, FundDashboard, RadarDashboard, DriversDashboard, ScreeningDashboard, DetectionSandbox, StrategyAdmin, PortfoliosPage, BasketsPage, ApiKeysPage } from './pages'
+import { TradeDashboard, FundDashboard, RadarDashboard, DriversDashboard, ScreeningDashboard, DetectionSandbox, StrategyAdmin, PortfoliosPage, BasketsPage, ApiKeysPage, SimulationsPage } from './pages'
 import {
   useAuthStore,
   useConvictionStore,
@@ -39,7 +39,9 @@ const TRADING_PAGES: Record<TradingPage, JSX.Element> = {
 }
 
 function PortfolioAreaPage({ view }: { view: PortfolioView }) {
-  return view.page === 'baskets' ? <BasketsPage basketId={view.id} /> : <PortfoliosPage portfolioId={view.id} />
+  if (view.page === 'baskets') return <BasketsPage basketId={view.id} />
+  if (view.page === 'simulations') return <SimulationsPage simulationId={view.id} />
+  return <PortfoliosPage portfolioId={view.id} />
 }
 
 /**
