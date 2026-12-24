@@ -9,7 +9,7 @@ from pydantic import BaseModel, EmailStr, Field, StringConstraints, model_valida
 
 from asistrader.market_data.instruments import STOCK, InstrumentMatch
 from asistrader.models.basket_style import STYLES, BasketStyle
-from asistrader.models.db import ApiKeyScope
+from asistrader.models.db import ApiKeyScope, SimulationMode
 
 
 class TradeStatus(str, Enum):
@@ -1922,3 +1922,186 @@ class VigorHistoryResponse(BaseModel):
     end: date
     dates: list[date]
     series: list[VigorHistorySeriesSchema]
+
+
+# --- Simulations (ADR 0011) --------------------------------------------------
+#
+# What a Simulation shows a Player. Nothing after its Simulation Date ever
+# reaches these. A Blind Simulation's leave out every name, currency, Market,
+# Exchange and calendar date (`date` fields are null, `day` counts instead)
+# and rebase prices to 100 (`simulation.presentation`).
+
+
+class SimulationStartRequest(BaseModel):
+    """Start a Simulation. Unset settings take their defaults: Benchmark
+    `^GSPC`, the user's Portfolio currency (EUR without one), capital 10,000,
+    fee 0.001 (0.1% of each fill), a random start date. Only a Named
+    Simulation may choose its start date."""
+
+    mode: SimulationMode
+    horizon_months: Literal[3, 6, 12]
+    benchmark: str | None = None
+    currency: Annotated[str, StringConstraints(pattern=r"^[A-Z]{3}$")] | None = None
+    capital: Annotated[Decimal, Field(gt=0, le=Decimal("1000000000"))] | None = None
+    fee: Annotated[Decimal, Field(ge=0, lt=Decimal("0.1"))] | None = None
+    start_date: date | None = None
+
+
+class SimulationPlayerSchema(BaseModel):
+    """Who plays: the user (`api_key_id` null) or one of their agents."""
+
+    api_key_id: int | None
+    name: str | None
+
+
+class SimulationSchema(BaseModel):
+    """A Simulation's settings and where it stands.
+
+    `day` is the Simulation Date as calendar days since the start (0 at the
+    start). A Blind Simulation hides its dates (`start_date`,
+    `simulation_date`, `horizon_date` null) and its Benchmark's name.
+    `radar` is whether the Simulation Date's Radar is stored yet."""
+
+    id: int
+    mode: SimulationMode
+    status: str
+    player: SimulationPlayerSchema
+    horizon_months: int
+    benchmark: str
+    currency: str
+    capital: float
+    fee: float
+    day: int
+    start_date: date | None
+    simulation_date: date | None
+    horizon_date: date | None
+    radar: Literal["pending", "ready"]
+
+
+class SimulationListResponse(BaseModel):
+    simulations: list[SimulationSchema]
+
+
+class SimulationLastCloseSchema(BaseModel):
+    """The last close in the card's window, in the Simulation's currency
+    (rebased when Blind). `day` is 0: days on a card count sessions back
+    from it."""
+
+    close: float | None
+    date: date | None
+    day: int
+
+
+class SimulationSmaSchema(BaseModel):
+    sma5: float | None
+    sma20: float | None
+    sma50: float | None
+    sma200: float | None
+    structure: str | None
+    bullish_score: int | None
+
+
+class SimulationSmaProportionSchema(BaseModel):
+    key: Literal["P", "5", "20", "50", "200"]
+    value: float | None
+    position: float
+
+
+class SimulationPriceChangesSchema(BaseModel):
+    avg_change_50d: float | None
+    avg_change_pct_50d: float | None
+    avg_change_5d: float | None
+    avg_change_pct_5d: float | None
+
+
+class SimulationRegressionSchema(BaseModel):
+    slope: float | None
+    slope_pct: float | None
+    annualized_tir: float | None
+    r2: float | None
+
+
+class SimulationRegressionsSchema(BaseModel):
+    lr20: SimulationRegressionSchema
+    lr50: SimulationRegressionSchema
+    lr200: SimulationRegressionSchema
+
+
+class SimulationPivotSchema(BaseModel):
+    """An RSI pivot: `index` into the RSI series, `day` sessions before the
+    last close (negative), `date` only when Named."""
+
+    index: int
+    rsi: float
+    price: float | None
+    date: date | None
+    day: int
+
+
+class SimulationDivergenceSchema(BaseModel):
+    pivots: list[SimulationPivotSchema]
+    rsi_slope: float
+    price_slope_pct: float
+    touch_count: int
+    strength: Literal["weak", "moderate", "strong"]
+
+
+class SimulationRsiPivotsSchema(BaseModel):
+    highs: list[SimulationPivotSchema]
+    lows: list[SimulationPivotSchema]
+
+
+class SimulationDivergencesSchema(BaseModel):
+    bearish: SimulationDivergenceSchema | None
+    bullish: SimulationDivergenceSchema | None
+
+
+class SimulationRsiSchema(BaseModel):
+    series: list[float | None]
+    latest: float | None
+    pivots: SimulationRsiPivotsSchema
+    divergence: SimulationDivergencesSchema
+
+
+class SimulationMomentumSchema(BaseModel):
+    r1m: float | None
+    r3m: float | None
+    r6m: float | None
+    r1y: float | None
+    score: float | None
+
+
+class SimulationCardSchema(BaseModel):
+    """An instrument's or the Benchmark's card on the Simulation Date: the
+    engine's (`simulation.engine.cards.RadarCard`), in the Simulation's
+    currency. `id` is the Symbol when Named, the alias when Blind
+    ("Instrument 17", "Benchmark A"); `symbol`, `name`, `market` and
+    `exchange` are null when Blind."""
+
+    id: str
+    symbol: str | None
+    name: str | None
+    market: str | None
+    exchange: str | None
+    last_close: SimulationLastCloseSchema | None
+    sma: SimulationSmaSchema
+    sma_proportions: list[SimulationSmaProportionSchema]
+    price_changes: SimulationPriceChangesSchema
+    linear_regression: SimulationRegressionsSchema
+    rsi: SimulationRsiSchema
+    momentum: SimulationMomentumSchema | None
+    error: str | None
+
+
+class SimulationRadarResponse(BaseModel):
+    """The Radar of a Simulation's Simulation Date: `pending` (no cards)
+    until the worker stores it, then `ready` with the eligible universe's
+    cards (by alias when Blind, by Symbol when Named) and the Benchmark's.
+    `day` and `date` are the Simulation's (`date` null when Blind)."""
+
+    simulation_id: int
+    status: Literal["pending", "ready"]
+    day: int
+    date: date | None
+    instruments: list[SimulationCardSchema]
+    benchmark: SimulationCardSchema | None

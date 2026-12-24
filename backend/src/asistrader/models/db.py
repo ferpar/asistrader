@@ -1110,3 +1110,98 @@ class VigorSnapshot(Base):
     day = Column(Date, primary_key=True)
     score = Column(Float, nullable=True)
     as_of = Column(Date, nullable=False)
+
+
+class SimulationMode(str, PyEnum):
+    """How a Simulation shows the market (GLOSSARY.md): Blind (instruments
+    under aliases, prices rebased, the date hidden) or Named."""
+
+    BLIND = "blind"
+    NAMED = "named"
+
+
+class SimulationStatus(str, PyEnum):
+    """Where a Simulation stands: active until its Horizon (the Reveal, #157)."""
+
+    ACTIVE = "active"
+
+
+class Simulation(Base):
+    """A Simulation (GLOSSARY.md, ADR 0011): a Player placed on a past date,
+    seeing nothing after its Simulation Date. Its settings are fixed when it
+    starts. The Player is the user (`api_key_id` NULL) or one of the user's
+    API keys.
+
+    `fee` is a fraction of each fill (0.001 = 0.1%), `capital` the Cash it
+    starts with, in `currency`. `simulation_date` starts on `start_date` and
+    only moves forward."""
+
+    __tablename__ = "simulations"
+
+    id = Column(Integer, primary_key=True)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    api_key_id = Column(Integer, ForeignKey("api_keys.id"), nullable=True, index=True)
+    mode = Column(
+        Enum(SimulationMode, name="simulationmode", values_callable=lambda x: [e.value for e in x]),
+        nullable=False,
+    )
+    status = Column(String(16), nullable=False, default=SimulationStatus.ACTIVE.value, server_default="active")
+    horizon_months = Column(Integer, nullable=False)
+    benchmark = Column(String, nullable=False)
+    currency = Column(String(3), nullable=False)
+    capital = Column(Numeric(28, 10), nullable=False)
+    fee = Column(Numeric(12, 8), nullable=False)
+    start_date = Column(Date, nullable=False)
+    simulation_date = Column(Date, nullable=False)
+    created_at = Column(
+        DateTime(timezone=True), nullable=False, default=lambda: datetime.now(timezone.utc)
+    )
+
+    api_key_rel = relationship("ApiKey")
+    instruments = relationship(
+        "SimulationInstrument", cascade="all, delete-orphan", passive_deletes=True
+    )
+
+
+class SimulationInstrument(Base):
+    """How a Blind Simulation disguises one instrument (`kind` "instrument")
+    or its Benchmark (`kind` "benchmark"): a stable alias number (an
+    instrument's; "Instrument 17") and the close its prices are rebased to
+    100 against. `base` is the first close of the card window it was first
+    shown in, on `base_day`, in the Simulation's currency and that day's
+    Split basis."""
+
+    __tablename__ = "simulation_instruments"
+
+    simulation_id = Column(
+        Integer, ForeignKey("simulations.id", ondelete="CASCADE"), primary_key=True
+    )
+    kind = Column(String(16), primary_key=True)
+    symbol = Column(String, primary_key=True)
+    alias = Column(Integer, nullable=True)
+    base = Column(Float, nullable=True)
+    base_day = Column(Date, nullable=False)
+
+    __table_args__ = (
+        UniqueConstraint("simulation_id", "kind", "alias", name="uq_simulation_instruments_alias"),
+    )
+
+
+class SimulationRadar(Base):
+    """A past date's Radar in one currency (ADR 0011), computed by the
+    `simulation` worker and shared by every Simulation on that date and
+    currency: the engine's cards (`simulation.engine.radar`) of the eligible
+    universe and of every Benchmark, as JSON (`simulation.radar_store`)."""
+
+    __tablename__ = "simulation_radars"
+
+    id = Column(Integer, primary_key=True)
+    day = Column(Date, nullable=False)
+    currency = Column(String(3), nullable=False)
+    instruments = Column(JSON, nullable=False)
+    benchmarks = Column(JSON, nullable=False)
+    computed_at = Column(
+        DateTime(timezone=True), nullable=False, default=lambda: datetime.now(timezone.utc)
+    )
+
+    __table_args__ = (UniqueConstraint("day", "currency", name="uq_simulation_radars_day_currency"),)

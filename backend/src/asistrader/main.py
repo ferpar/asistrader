@@ -21,6 +21,7 @@ from asistrader.api.irr import router as irr_router
 from asistrader.api.market_data import router as market_data_router
 from asistrader.api.portfolios import router as portfolios_router
 from asistrader.api.radar_presets import router as radar_presets_router
+from asistrader.api.simulations import router as simulations_router
 from asistrader.api.strategies import router as strategies_router
 from asistrader.api.tickers import router as tickers_router
 from asistrader.api.trades import router as trades_router
@@ -126,6 +127,7 @@ app.include_router(portfolios_router)
 app.include_router(convictions_router)
 app.include_router(vigor_router)
 app.include_router(vigor_thresholds_router)
+app.include_router(simulations_router)
 
 
 @app.exception_handler(InstrumentsUnavailableError)
