@@ -130,8 +130,52 @@ The day-by-day ranking of Baskets and Benchmarks by Vigor over time.
 **TTRR (Through Time Recorded Ranking)**:
 The day-by-day ranking of a Portfolio's Holdings by Vigor over time.
 
+**Radar**:
+The view of the technical picture of every tracked instrument and Benchmark (SMA structure, trend regressions, Momentum Score, RSI and its divergences), alongside the user's active Trades.
+
+**Radar Preset**:
+A user's saved set of Radar filters and sort order.
+
 **Rotation**:
 Moving capital from one Basket to another based on how they measure. The app measures and ranks; the user decides and acts.
+
+## Simulation
+
+**Simulation**:
+A session placed on a past date in which choices are made on the Radar as it stood then, with nothing later visible, into one Simulated Portfolio. **Blind** (instruments under aliases, prices rebased, the date hidden) or **Named**.
+_Avoid_: Backtest (reserved for a Selection Rule's run), replay, game
+
+**Simulation Date**:
+The day a Simulation stands on: what is known is what was known at that day's close. It starts on the Simulation's start date and only moves forward.
+_Avoid_: As-of date, current date
+
+**Horizon**:
+The day a Simulation ends and its result is revealed.
+
+**Reveal**:
+The result of a finished Simulation or Backtest: its Simulated Portfolio's return against the Benchmark, the equal-weight universe and the top instruments by Vigor, chosen and filled under the same rules. In a Blind Simulation it also discloses the instruments and the dates.
+
+**Simulated Portfolio**:
+The Portfolio a Simulation or Backtest builds, from Transactions dated in the past. Measured like any Portfolio, but kept apart from the user's real Holdings, and with no Implicit Funding: it buys only with the Cash it has.
+_Avoid_: Paper portfolio, demo portfolio
+
+**Selection Rule**:
+A Radar Preset, how many of its top instruments to hold (equally weighted), and how often to rebalance to them.
+_Avoid_: Strategy (reserved for Trades)
+
+**Backtest**:
+A Selection Rule applied over a past period, with no human choices.
+_Avoid_: Simulation (reserved for human choices)
+
+**Player**:
+Who makes a Simulation's choices: the user, or one of the user's AI agents, each recorded on its own.
+_Avoid_: Bot, account
+
+**Rationale**:
+A Player's stated reason for a Buy or Sell in a Simulation, shown beside it in the Reveal. Required of agents.
+
+**Training Record**:
+The history of a Player's Reveals, showing how often and by how much its choices beat each baseline.
 
 ## Instruments
 
