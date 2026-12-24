@@ -1955,6 +1955,27 @@ class SimulationPlayerSchema(BaseModel):
     name: str | None
 
 
+class SimulationBaselineReturnSchema(BaseModel):
+    """A revealed Simulation's score against one baseline: the baseline's
+    return (`measure`: the Benchmark's is a price return) and the Player's
+    excess over it; both null when the baseline didn't apply (top N by
+    Vigor with nothing bought)."""
+
+    kind: BaselineKind
+    measure: Literal["price_return", "total_return"]
+    applicable: bool
+    total_return: float | None
+    excess_return: float | None
+
+
+class SimulationRevealSummarySchema(BaseModel):
+    """A revealed Simulation's scores, without the series: the Simulated
+    Portfolio's total return and its excess over each baseline."""
+
+    total_return: float
+    baselines: list[SimulationBaselineReturnSchema]
+
+
 class SimulationSchema(BaseModel):
     """A Simulation's settings and where it stands.
 
@@ -1978,6 +1999,8 @@ class SimulationSchema(BaseModel):
     simulation_date: date | None
     horizon_date: date | None
     radar: Literal["pending", "ready"]
+    #: Its scores once `revealed` (#157); null before, and when it failed.
+    reveal: SimulationRevealSummarySchema | None = None
 
 
 class SimulationListResponse(BaseModel):
@@ -2365,3 +2388,92 @@ class SimulationRevealResponse(BaseModel):
     baselines: list[SimulationRevealBaselineSchema]
     instruments: list[SimulationRevealInstrumentSchema]
     orders: list[SimulationRevealOrderSchema]
+
+
+# --- The Simulations tab (#157) ----------------------------------------------
+
+
+class SimulationPerformancePointSchema(BaseModel):
+    """The Simulated Portfolio on one of the Benchmark's sessions: `session`
+    counts them from the start (0), `date` is null when Blind; its
+    Performance Index (100 at the start) and Total Value, in the
+    Simulation's currency."""
+
+    session: int
+    date: date | None
+    performance_index: float
+    total_value: float
+
+
+class SimulationPerformanceResponse(BaseModel):
+    """The Simulated Portfolio's Performance Index from the start date to
+    the Simulation Date, on the Benchmark's sessions: nothing after it."""
+
+    simulation_id: int
+    currency: str
+    points: list[SimulationPerformancePointSchema]
+
+
+class TrainingRecordPlayerSchema(BaseModel):
+    """A Player: the user (`api_key_id` and `name` null) or one of their
+    keys, by name; `revoked` when the key has been."""
+
+    api_key_id: int | None
+    name: str | None
+    revoked: bool
+
+
+class TrainingRecordBaselineSchema(BaseModel):
+    """How a Player's Reveals did against one baseline: `scored` the Reveals
+    it applied to (top N by Vigor doesn't when nothing was bought), their
+    average excess return, how many it `beaten` (excess above 0) and that
+    as a rate; the averages null when none was scored."""
+
+    kind: BaselineKind
+    measure: Literal["price_return", "total_return"]
+    scored: int
+    average_excess_return: float | None
+    beaten: int
+    beat_rate: float | None
+
+
+class TrainingRecordSimulationSchema(BaseModel):
+    """One finished Simulation in the record: `revealed` (with its total
+    return and excess over each baseline) or `reveal_failed` (with why, not
+    scored; a Blind one's reason is generic, as its Reveal says). No dates."""
+
+    simulation_id: int
+    mode: SimulationMode
+    status: Literal["revealed", "reveal_failed"]
+    total_return: float | None
+    baselines: list[SimulationBaselineReturnSchema]
+    failure: str | None
+
+
+class TrainingRecordHorizonSchema(BaseModel):
+    """A Player's finished Simulations of one Horizon scored by one method
+    (`method_version`: Reveals scored by different methods are never mixed):
+    `reveals` scored, `failed` listed but not scored, the average total
+    return, each baseline's figures, and the Simulations, newest first."""
+
+    horizon_months: int
+    method_version: int
+    reveals: int
+    failed: int
+    average_total_return: float | None
+    baselines: list[TrainingRecordBaselineSchema]
+    simulations: list[TrainingRecordSimulationSchema]
+
+
+class TrainingRecordPlayerRecordSchema(BaseModel):
+    player: TrainingRecordPlayerSchema
+    horizons: list[TrainingRecordHorizonSchema]
+
+
+class TrainingRecordResponse(BaseModel):
+    """The Training Record (GLOSSARY.md): per Player, by Horizon (shortest
+    first) and scoring method (oldest first), how often and by how much its choices beat each baseline. The
+    user first, then their keys (revoked ones too) by id; a key's record
+    holds only itself."""
+
+    players: list[TrainingRecordPlayerRecordSchema]

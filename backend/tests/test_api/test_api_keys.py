@@ -271,6 +271,8 @@ def test_only_the_simulation_endpoints_admit_players() -> None:
         ("GET", "/api/simulations/{simulation_id}/portfolio"),
         ("POST", "/api/simulations/{simulation_id}/advance"),
         ("GET", "/api/simulations/{simulation_id}/reveal"),
+        ("GET", "/api/simulations/{simulation_id}/performance"),
+        ("GET", "/api/simulations/training-record"),
     }
 
 

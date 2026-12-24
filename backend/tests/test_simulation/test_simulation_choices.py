@@ -673,8 +673,8 @@ def test_a_blind_simulation_trades_and_values_by_alias_with_no_price_level(
     advance(client, auth_headers, created, 5)
     run_jobs()
 
-    responses = [get(client, auth_headers, created, p) for p in ("/portfolio", "/orders", "/transactions")]
-    view, orders, transactions = responses
+    responses = [get(client, auth_headers, created, p) for p in ("/portfolio", "/orders", "/transactions", "/performance")]
+    view, orders, transactions, performance = responses
     hidden = {"ACME", "EURO", "^GSPC", "Acme Corp", "USD", "US", "NASDAQ"}
     assert hidden.isdisjoint(strings(responses))
     assert ISO_DATE.search(json.dumps(responses)) is None
@@ -703,6 +703,13 @@ def test_a_blind_simulation_trades_and_values_by_alias_with_no_price_level(
     # The Radar shows the same rebased close.
     shown = next(c for c in get(client, auth_headers, created, "/radar")["instruments"] if c["id"] == acme)
     assert shown["last_close"]["close"] == pytest.approx(holding["price"])
+
+    # The Performance Index by sessions since the start, no dates.
+    points = performance["points"]
+    assert [p["session"] for p in points] == list(range(6))
+    assert {p["date"] for p in points} == {None}
+    assert points[0]["performance_index"] == pytest.approx(100)
+    assert points[-1]["performance_index"] == pytest.approx(view["performance_index"])
 
     # Sells are a fraction of a holding.
     assert order(client, auth_headers, created, side="sell", instrument=acme, units=1).status_code == 422
@@ -736,7 +743,9 @@ def test_placing_cancelling_and_reading_disclose_nothing_after_the_simulation_da
     instrument = get(client, auth_headers, created, "/radar")["instruments"][0]["id"]
 
     def read() -> list[dict]:
-        return [get(client, auth_headers, created, p) for p in ("", "/portfolio", "/orders", "/transactions")]
+        return [
+            get(client, auth_headers, created, p) for p in ("", "/portfolio", "/orders", "/transactions", "/performance")
+        ]
 
     responses = [
         placed(client, auth_headers, created, side="buy", instrument=instrument, amount=2000),
@@ -767,8 +776,54 @@ def test_fills_appear_only_once_the_clock_passes_and_read_nothing_beyond_it(
 
     advance(client, auth_headers, created, 5)
     new_date = AHEAD[4]
-    after = [get(client, auth_headers, created, p) for p in ("/portfolio", "/orders", "/transactions")]
+    paths = ("/portfolio", "/orders", "/transactions", "/performance")
+    after = [get(client, auth_headers, created, p) for p in paths]
     assert after[1]["orders"][0]["status"] == "filled"
+    assert after[3]["points"][-1]["date"] == new_date.isoformat()
 
     _mutate_after(market, new_date)
-    assert [get(client, auth_headers, created, p) for p in ("/portfolio", "/orders", "/transactions")] == after
+    assert [get(client, auth_headers, created, p) for p in paths] == after
+
+
+# --- The Performance Index series (#157) -------------------------------------
+
+
+def test_the_performance_index_series_runs_to_the_simulation_date(
+    client: TestClient, auth_headers: dict[str, str], run_jobs
+) -> None:
+    created = start(client, auth_headers)
+    run_jobs()
+    assert get(client, auth_headers, created, "/performance")["points"] == [
+        {"session": 0, "date": DAY.isoformat(), "performance_index": 100.0, "total_value": 10_000.0}
+    ]
+    placed(client, auth_headers, created, side="buy", instrument="ACME", amount=1000)
+    advance(client, auth_headers, created, 5)
+
+    performance = get(client, auth_headers, created, "/performance")
+    points = performance["points"]
+    # A Named Simulation's sessions carry their dates, up to the Simulation Date.
+    assert [p["date"] for p in points] == [DAY.isoformat(), *(d.isoformat() for d in AHEAD[:5])]
+    assert [p["session"] for p in points] == list(range(6))
+    view = get(client, auth_headers, created, "/portfolio")
+    assert points[-1]["performance_index"] == pytest.approx(view["performance_index"])
+    assert points[-1]["total_value"] == pytest.approx(view["total_value"])
+
+
+def test_the_performance_index_series_leaves_out_days_the_benchmark_did_not_trade(
+    client: TestClient, auth_headers: dict[str, str], run_jobs, market
+) -> None:
+    created = start(client, auth_headers)
+    run_jobs()
+    placed(client, auth_headers, created, side="buy", instrument="ACME", amount=1000)
+    # A holiday of the Benchmark's Market on a weekday ACME still traded:
+    # the Portfolio's history has a row for it, the series doesn't.
+    bars, _, _ = market
+    holiday = AHEAD[2]
+    del bars._bars["^GSPC"][holiday]
+    advance(client, auth_headers, created, 5)
+
+    points = get(client, auth_headers, created, "/performance")["points"]
+
+    sessions = [DAY, *(d for d in AHEAD[:6] if d != holiday)]
+    assert [p["date"] for p in points] == [d.isoformat() for d in sessions]
+    assert [p["session"] for p in points] == list(range(6))

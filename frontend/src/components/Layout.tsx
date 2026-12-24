@@ -43,6 +43,7 @@ const AREAS: Record<Area, { label: string; subtitle: string; home: NavTarget; ta
     tabs: [
       { id: 'portfolios', label: 'Portfolios', target: '/portfolio' },
       { id: 'baskets', label: 'Baskets', target: '/portfolio/baskets' },
+      { id: 'simulations', label: 'Simulations', target: '/portfolio/simulations' },
     ],
   },
 }

@@ -43,6 +43,8 @@ from asistrader.models.schemas import (
     SimulationFillSchema,
     SimulationHoldingSchema,
     SimulationOrderSchema,
+    SimulationPerformancePointSchema,
+    SimulationPerformanceResponse,
     SimulationPortfolioResponse,
     SimulationTransactionSchema,
 )
@@ -270,3 +272,26 @@ def portfolio_view(db: Session, simulation: Simulation) -> SimulationPortfolioRe
         holdings=holdings,
         pending_orders=[_order(view, o) for o in pending],
     )
+
+
+def performance_view(db: Session, simulation: Simulation) -> SimulationPerformanceResponse:
+    """The Simulated Portfolio's Performance Index and Total Value on each of
+    the Benchmark's sessions from the start date to the Simulation Date (the
+    Portfolio's history rows are business days; those that aren't sessions
+    are left out, so no Market's holidays show). Each point by its session
+    count; its date only when Named."""
+    day = simulation.simulation_date
+    history = compute_history(db, simulation.portfolio, start=simulation.start_date, end=day)
+    view = _view(db, simulation, ())
+    sessions = {simulation.start_date, *view.sessions}
+    points = [
+        SimulationPerformancePointSchema(
+            session=view.session(d),
+            date=view.date(d),
+            performance_index=index,
+            total_value=total,
+        )
+        for d, index, total in zip(history.dates, history.performance_index, history.total_value)
+        if d in sessions
+    ]
+    return SimulationPerformanceResponse(simulation_id=simulation.id, currency=simulation.currency, points=points)

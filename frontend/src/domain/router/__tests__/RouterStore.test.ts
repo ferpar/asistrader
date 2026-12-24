@@ -57,6 +57,19 @@ describe('resolveRoute', () => {
     })
   })
 
+  it('resolves the Simulations list and a Simulation', () => {
+    expect(resolveRoute('/portfolio/simulations')).toEqual({
+      key: 'portfolio',
+      path: '/portfolio/simulations',
+      portfolio: { page: 'simulations', id: null },
+    })
+    expect(resolveRoute('/portfolio/simulations/7/extra')).toEqual({
+      key: 'portfolio',
+      path: '/portfolio/simulations/7',
+      portfolio: { page: 'simulations', id: '7' },
+    })
+  })
+
   it('normalises unknown or over-long portfolio paths to the nearest known page', () => {
     expect(resolveRoute('/portfolio/nonsense').path).toBe('/portfolio')
     expect(resolveRoute('/portfolio/portfolios').path).toBe('/portfolio')
