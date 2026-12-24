@@ -76,18 +76,22 @@ const withTir = (lr: LinearRegressionResult): CardLinearRegression => ({
 })
 
 /**
- * The card the Radar would have drawn on `asOf`: its pipeline (ticker or
+ * The indicators the Radar would have had on `asOf`: its pipeline (ticker or
  * Benchmark) over the closes in its indicator window ending that day.
  */
-export function radarCardExpected(input: CardParityInput): RadarCardExpected {
+export function cardIndicators(input: CardParityInput): TickerIndicators {
   const start = daysBefore(input.asOf, INDICATOR_WINDOW_DAYS)
   const rows = input.dates
     .map((date, i) => ({ date, close: input.closes[i], adjClose: input.adjCloses[i] }))
     .filter((r) => r.date >= start && r.date <= input.asOf)
-  const ind: TickerIndicators =
-    input.kind === 'instrument'
-      ? buildTickerIndicators(input.symbol, rows, null)
-      : buildBenchmarkIndicators(input.symbol, rows, null)
+  return input.kind === 'instrument'
+    ? buildTickerIndicators(input.symbol, rows, null)
+    : buildBenchmarkIndicators(input.symbol, rows, null)
+}
+
+/** The card the Radar would have drawn on `asOf` (see {@link cardIndicators}). */
+export function radarCardExpected(input: CardParityInput): RadarCardExpected {
+  const ind = cardIndicators(input)
   const lr = ind.linearRegression
   return {
     symbol: ind.symbol,

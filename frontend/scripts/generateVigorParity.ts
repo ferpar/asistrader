@@ -12,6 +12,14 @@
  * (`backend/tests/test_simulation/test_card_parity.py`; this side:
  * `src/domain/radar/__tests__/cardParity.test.ts`).
  *
+ * And the Radar Preset parity fixture
+ * (`src/domain/radar/__fixtures__/presetParity.json`): a universe of cards on
+ * one day and the rows the Radar shows under each of a set of Preset configs
+ * (`src/domain/radar/testing/presetParity.ts`), which the engine's Preset
+ * filters and sorts must reproduce
+ * (`backend/tests/test_simulation/test_preset_parity.py`; this side:
+ * `src/domain/radar/__tests__/presetParity.test.ts`).
+ *
  * Rerun after changing an indicator Vigor uses, then make the backend agree:
  *
  *     npx vite-node scripts/generateVigorParity.ts
@@ -27,9 +35,16 @@ import {
   type CardParityFixture,
   type CardParityInput,
 } from '../src/domain/radar/testing/cardParity'
+import {
+  presetIndicators,
+  presetRowsExpected,
+  type PresetParityCard,
+  type PresetParityFixture,
+} from '../src/domain/radar/testing/presetParity'
 
 const OUT = fileURLToPath(new URL('../src/domain/vigor/__fixtures__/vigorParity.json', import.meta.url))
 const CARDS_OUT = fileURLToPath(new URL('../src/domain/radar/__fixtures__/cardParity.json', import.meta.url))
+const PRESETS_OUT = fileURLToPath(new URL('../src/domain/radar/__fixtures__/presetParity.json', import.meta.url))
 
 /** Seeded PRNG (mulberry32), so the fixture is reproducible. */
 function rng(seed: number): () => number {
@@ -168,6 +183,113 @@ addCard('benchmark: empty', cardOn('benchmark', []))
   addCard('instrument: under a year (no score)', cardOn('instrument', closes.slice(0, 200)))
 }
 
+// --- Radar Presets -----------------------------------------------------------
+
+// A universe of instrument cards on one day, each series ending on it: every
+// filter value picks some of them, and some tie on every sort key.
+const presetCards: PresetParityCard[] = []
+{
+  const DAYS = weekdays(420)
+  const asOf = DAYS[DAYS.length - 1]
+  const card = (symbol: string, name: string | null, closes: number[]): PresetParityCard => ({
+    name,
+    input: {
+      kind: 'instrument',
+      symbol,
+      dates: DAYS.slice(DAYS.length - closes.length),
+      closes,
+      adjCloses: adjusted(closes),
+      asOf,
+    },
+  })
+  const flat = Array.from({ length: 260 }, () => 100)
+  const divergent = cases.filter((c) => c.name.startsWith('random walk')).map((c) => c.closes)
+  presetCards.push(
+    card('SWING', 'Swing Holdings', fadingSwing(275, 0.001, 30)),
+    card('FLAT.B', 'Flat Line B', flat),
+    card('BUST', 'Bust Industries', walk(5, 275, -0.002, 0.01)),
+    card('GONE', 'Gone Away', []),
+    card('^FLAT', null, flat),
+    card('SAG.MC', 'Sag Iberica', fadingSwing(275, -0.001, 30)),
+    card('TINY', 'Tiny Things', walk(1, 14, 0, 0.02)),
+    card('ACME', 'Acme Corporation', walk(4, 275, 0.002, 0.01)),
+    card('YOUNG', 'Young Co', walk(7, 150, 0.001, 0.015)),
+    card('FLAT', 'Flat Line', flat),
+    card('EURUSD=X', null, walk(6, 420, 0.0005, 0.02)),
+    ...divergent.map((closes, i) =>
+      card(['BRK-B', '0700.HK', 'RW', 'RW2', 'RW-3', 'RW.4'][i] ?? `RW${i}`, `Random Walk ${i}`, closes),
+    ),
+  )
+}
+
+const presetConfigs: [string, unknown][] = [
+  ['no config (the defaults)', {}],
+  ['null config', null],
+  ['not an object', 'bullish'],
+  ['symbol descending', { sort: { key: 'symbol', dir: 'desc' } }],
+  ...(['lrSlope50', 'momentum', 'rsi', 'divergenceStrength'] as const).flatMap((key): [string, unknown][] => [
+    [`${key} descending`, { sort: { key, dir: 'desc' } }],
+    [`${key} ascending`, { sort: { key, dir: 'asc' } }],
+  ]),
+  ['sort without a direction takes the key default', { sort: { key: 'rsi' } }],
+  ['sort with an invalid direction takes the key default', { sort: { key: 'momentum', dir: 'up' } }],
+  ...(['bullish', 'bearish', 'mixed'] as const).map((v): [string, unknown] => [`structure ${v}`, { ticker: { structure: v } }]),
+  ...(['up', 'down'] as const).map((v): [string, unknown] => [`trend ${v}`, { ticker: { trendSign: v } }]),
+  ...(['positive', 'negative'] as const).map((v): [string, unknown] => [`momentum ${v}`, { ticker: { momentum: v } }]),
+  ...(['overbought', 'oversold', 'neutral'] as const).map((v): [string, unknown] => [`RSI ${v}`, { ticker: { rsiZone: v } }]),
+  ...(['present', 'bullish', 'bearish', 'none'] as const).map((v): [string, unknown] => [
+    `divergence ${v}`,
+    { ticker: { divergence: v } },
+  ]),
+  ['hide errored', { ticker: { hideErrored: true } }],
+  ['search by name', { ticker: { search: 'line' } }],
+  ['search by symbol, trimmed', { ticker: { search: ' flat. ' } }],
+  ['search matching nothing', { ticker: { search: 'zzz' } }],
+  [
+    'filters combined, sorted',
+    { ticker: { structure: 'bullish', trendSign: 'up', hideErrored: true }, sort: { key: 'momentum', dir: 'asc' } },
+  ],
+  [
+    'invalid values fall back',
+    { ticker: { structure: 'sideways', rsiZone: 70, hideErrored: 'yes' }, sort: { key: 'nope', dir: 'up' } },
+  ],
+  ['unknown settings are ignored', { ticker: { colour: 'red' }, zoom: 3, sort: { key: 'constructor' } }],
+  [
+    'trade filters and the flat view are ignored',
+    {
+      ticker: { activity: 'hasOpen', divergence: 'present' },
+      trade: { status: 'open', pnlSign: 'winning', drift: 'behind', proximity: { target: 'sl', withinPct: 10 } },
+      flatView: true,
+      sort: { key: 'rsi', dir: 'asc' },
+    },
+  ],
+  ...(
+    [
+      'activeCount',
+      'closestToSL',
+      'closestToTP',
+      'closestToPE',
+      'biggestWinner',
+      'biggestLoser',
+      'worstDriftToTP',
+      'oldestOpenAge',
+      'oldestPlanAge',
+      'convergence',
+    ] as const
+  ).map((key): [string, unknown] => [
+    `trade sort ${key} falls back to the default`,
+    // Against the key's default direction, and with a filter so the rows aren't the universe.
+    { sort: { key, dir: key === 'closestToPE' || key === 'biggestLoser' ? 'desc' : 'asc' }, ticker: { hideErrored: true } },
+  ]),
+]
+
+const presetIndicatorsOnDay = presetIndicators(presetCards)
+const presets = presetConfigs.map(([name, config]) => ({
+  name,
+  config,
+  expected: presetRowsExpected(config, presetIndicatorsOnDay),
+}))
+
 const NOTE = 'Generated by frontend/scripts/generateVigorParity.ts from the radar indicators; do not edit by hand.'
 const fixture: ParityFixture = { note: NOTE, cases }
 writeFileSync(OUT, JSON.stringify(fixture, null, 1) + '\n')
@@ -175,3 +297,6 @@ console.log(`${cases.length} cases → ${OUT}`)
 const cardFixture: CardParityFixture = { note: NOTE, cards }
 writeFileSync(CARDS_OUT, JSON.stringify(cardFixture, null, 1) + '\n')
 console.log(`${cards.length} cards → ${CARDS_OUT}`)
+const presetFixture: PresetParityFixture = { note: NOTE, cards: presetCards, presets }
+writeFileSync(PRESETS_OUT, JSON.stringify(presetFixture, null, 1) + '\n')
+console.log(`${presets.length} presets on ${presetCards.length} cards → ${PRESETS_OUT}`)

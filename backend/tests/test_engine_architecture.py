@@ -1,8 +1,8 @@
 """The simulation engine reads market data only through the ports (ADR 0011).
 
 The engine (`src/asistrader/simulation/engine/`) is the pure computation over
-market data behind Simulations and Backtests: past-date Radar cards, and later
-Preset filters and sorts, Backtests and baseline indexes. It must be
+market data behind Simulations and Backtests: past-date Radar cards, Preset
+filters and sorts, and later Backtests and baseline indexes. It must be
 extractable as a backtesting service the way Tickbase was (ADR 0004), so it
 reads market data only through the market-data ports (Bars, FX, Splits) and
 takes everything else (Presets, Selection Rules, universes) as plain data.
