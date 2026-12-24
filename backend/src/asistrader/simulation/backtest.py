@@ -7,9 +7,10 @@ Benchmark, currency, capital, fee, a chosen start date), Simulated
 Portfolio, orders, fills, clock and Reveal as any Simulation's. Starting
 one copies the rule as it is then (`simulation_backtests`: the Preset's
 name and config, N, the cadence), so editing the rule or its Preset later
-changes no past Backtest; a Preset that filters on Trades is refused
-(`selection_rules.usable_preset`). Nobody places, cancels or advances its
-orders by hand (`orders.BacktestChoiceError`).
+changes no past Backtest; a Preset with trade settings (trade filters,
+the flat view, a trade sort key) is refused (`selection_rules.usable_preset`).
+Nobody places, cancels or advances its orders by hand
+(`orders.BacktestChoiceError`).
 
 **Running.** On the `simulation` queue (`tasks.run_backtest_step`), one job
 per rebalance date, so a Player's Radar never waits behind a whole
@@ -28,10 +29,10 @@ Backtest. On its date D (`run_step`):
      the names kept aren't traded;
   4. the clock moved `rebalance_sessions` Benchmark sessions (or what is
      left to the Horizon), which fills them at each instrument's next
-     session's open with the fee, Sells before Buys, whole units, never
-     beyond the Cash (`orders.fill_pending`): the last Buy of a date gets
-     what the Sells actually raised, and a Buy too small for one unit is
-     closed unfilled.
+     session's open with the fee, Sells before Buys, never beyond the Cash
+     (`orders.fill_pending`), in fractional units like the baselines it is
+     compared with (whole units are a human Player's rule): the last Buy
+     of a date gets what the Sells actually raised.
 
 Then the job queues the next date's step, or, at the Horizon, the Reveal
 (`reveal`: the same scoring and baselines, the top N by Vigor with the
@@ -72,6 +73,10 @@ from asistrader.simulation.simulated_portfolio import cash, holdings, quantize
 logger = logging.getLogger(__name__)
 
 
+class RadarMissingError(RuntimeError):
+    """A rebalance date's Radar isn't stored after computing it."""
+
+
 @dataclass(frozen=True)
 class BacktestSettings:
     """What a Backtest is asked for; None takes the Simulation's default."""
@@ -91,7 +96,7 @@ def start_backtest(
     Simulation from the last Benchmark session on or before the start date,
     with the rule as it is now. The route queues its first step. Raises
     `SelectionRuleNotFoundError`, a `SelectionRuleError` (its Preset is gone
-    or filters on Trades) or a `SimulationError`."""
+    or uses trade settings) or a `SimulationError`."""
     rule = selection_rules.get_rule(db, user_id, rule_id)
     preset = selection_rules.usable_preset(db, user_id, rule.preset_id)
     simulation = service.new_simulation(
@@ -151,15 +156,25 @@ def run_step(db: Session, simulation_id: int, day: date) -> Simulation | None:
         return None
     radar_store.compute_and_store(db, day, simulation.currency)
     radar = radar_store.stored(db, day, simulation.currency)
+    if radar is None:
+        # Stored or computed just above: never leave the Backtest active doing nothing.
+        raise RadarMissingError(f"The Radar of {day.isoformat()} in {simulation.currency} isn't stored")
     simulation = locked(db, simulation)
-    if not _due(simulation, day) or radar is None:
+    if not _due(simulation, day):
         db.rollback()
         return None
 
     backtest = simulation.backtest
     rule = engine_rule(backtest)
-    cards = [c.card for c in radar.instruments.values()]
     stored_symbol = {s.upper(): s for s in radar_store.candidates(db)}
+    cards = []
+    for symbol, card in radar.instruments.items():
+        if symbol.upper() in stored_symbol:
+            cards.append(card.card)
+        else:
+            # A shared Radar may hold an instrument no longer a candidate (its
+            # ticker deleted, or its currency unknown): it can't be ordered.
+            logger.warning("Backtest %d on %s: %s isn't a candidate any more, skipped", simulation.id, day, symbol)
     names = dict(
         db.execute(select(Ticker.symbol, Ticker.name).where(Ticker.symbol.in_(list(stored_symbol.values()))))
         .tuples()
@@ -228,7 +243,7 @@ def mark_failed(db: Session, simulation_id: int, reason: str) -> bool:
     simulation = db.get(Simulation, simulation_id)
     if simulation is None or not simulation.is_backtest:
         return False
-    return reveal.mark_failed(db, simulation_id, f"The Backtest couldn't run: {reason}", SimulationStatus.ACTIVE)
+    return reveal.mark_step_failed(db, simulation_id, f"The Backtest couldn't run: {reason}")
 
 
 def running(db: Session) -> list[tuple[int, date]]:

@@ -27,7 +27,7 @@ export function toBacktestStartRequest(input: BacktestInput): BacktestStartReque
     start_date: input.startDate,
     horizon_months: input.horizonMonths,
     currency: input.currency,
-    capital: input.capital,
-    fee: input.fee,
+    capital: input.capital.toFixed(),
+    fee: input.fee.toFixed(),
   }
 }

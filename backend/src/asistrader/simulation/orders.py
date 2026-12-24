@@ -30,7 +30,8 @@ a Transaction of the Simulated Portfolio dated its session:
   * a Buy gets what its amount buys, fee included, never more than the
     Cash then (no Implicit Funding): whole units when Named (the rest stays
     Cash), fractional units when Blind (so the Cash left doesn't bound the
-    price level);
+    price level) and in a Backtest (#159: no human Player, and it is
+    compared with baselines bought in fractional units);
   * a Sell's units, as traded on D, are brought to the fill session's basis.
 
 Fills are applied in session order, Sells before Buys within a session (a
@@ -296,6 +297,9 @@ def fill_pending(db: Session, simulation: Simulation, until: date) -> None:
     if not pending:
         return
     blind = presentation.is_blind(simulation)
+    # Fractional units when Blind (no price level leaks) and in a Backtest
+    # (no human Player: it buys like the baselines it is compared with).
+    fractional = blind or simulation.is_backtest
     symbols = sorted({o.symbol for o in pending})
     first_day = min(o.placed_on for o in pending) + timedelta(days=1)
     bars = market_data.bars(db).get_bars(symbols, start=first_day, end=until)
@@ -341,7 +345,7 @@ def fill_pending(db: Session, simulation: Simulation, until: date) -> None:
             kind = TransactionKind.BUY
             unit_cost = price * (1 + fee) * fx
             budget = min(Decimal(order.amount), max(left, Decimal(0)))
-            if blind:
+            if fractional:
                 units = quantize(budget / unit_cost, ROUND_DOWN)
             else:
                 units = (budget / unit_cost).to_integral_value(rounding=ROUND_DOWN)

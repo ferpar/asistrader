@@ -3,6 +3,7 @@ import type {
   SimulationBaselineReturnDTO,
   SimulationOrderDTO,
   SimulationDTO,
+  SimulationPlayerDTO,
   SimulationPerformanceResponse,
   SimulationPortfolioResponse,
   SimulationRevealInstrumentDTO,
@@ -21,6 +22,7 @@ import type {
   RevealScore,
   SimulatedPortfolio,
   Simulation,
+  SimulationPlayer,
   SimulationOrder,
   SimulationTransaction,
   TrainingRecord,
@@ -38,16 +40,16 @@ export function mapBaselineReturn(dto: SimulationBaselineReturnDTO): BaselineRet
   }
 }
 
+export function mapPlayer(dto: SimulationPlayerDTO): SimulationPlayer {
+  return { kind: dto.kind, apiKeyId: dto.api_key_id, selectionRuleId: dto.selection_rule_id, name: dto.name }
+}
+
 export function mapSimulation(dto: SimulationDTO): Simulation {
   return {
     id: dto.id,
     mode: dto.mode,
     status: dto.status,
-    player: {
-      apiKeyId: dto.player.api_key_id,
-      name: dto.player.name,
-      selectionRuleId: dto.player.selection_rule_id ?? null,
-    },
+    player: mapPlayer(dto.player),
     horizonMonths: dto.horizon_months,
     benchmark: dto.benchmark,
     currency: dto.currency,
@@ -192,12 +194,7 @@ export function mapReveal(dto: SimulationRevealResponse): Reveal {
 export function mapTrainingRecord(dto: TrainingRecordResponse): TrainingRecord {
   return {
     players: dto.players.map((p) => ({
-      player: {
-        apiKeyId: p.player.api_key_id,
-        name: p.player.name,
-        revoked: p.player.revoked,
-        selectionRuleId: p.player.selection_rule_id ?? null,
-      },
+      player: { ...mapPlayer(p.player), revoked: p.player.revoked, deleted: p.player.deleted },
       horizons: p.horizons.map((h) => ({
         horizonMonths: h.horizon_months,
         methodVersion: h.method_version,

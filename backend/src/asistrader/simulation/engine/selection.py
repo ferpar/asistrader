@@ -20,14 +20,17 @@ how many Benchmark sessions to rebalance (`rebalance_sessions`, at least
     trimming to equal weights).
 
 **Trade settings.** The engine ignores a Preset's trade settings
-(`presets`), which matters for a filter: on the live Radar without Trades
-`activity: hasOpen` shows nothing, the engine everything, so a rule on it
-would silently hold the whole universe's top N. `refused_trade_settings`
-names what a Selection Rule refuses: every trade filter that would filter
-something (`ticker.activity`, `trade.status`, `trade.pnlSign`,
-`trade.drift`, `trade.proximity`). A trade sort key is accepted: it falls
-back to symbol ascending, the order the Radar gives it without Trades; so is
-the flat view, a layout that selects nothing on its own.
+(`presets`), which a past date can't honour: on the live Radar without
+Trades, `activity: hasOpen` shows nothing, the flat view lists Trades, and a
+trade sort key orders by symbol; the engine would hold the whole universe's
+top N, or the first N names alphabetically, without saying so. So a
+Selection Rule refuses a Preset with any of them
+(`refused_trade_settings`: every setting `PresetView.ignored_trade_settings`
+reports).
+
+**Bounds.** N is 1 to `MAX_TOP_N`; the cadence `MIN_REBALANCE_SESSIONS`
+(the clock's shortest move) to `MAX_REBALANCE_SESSIONS` (a year of
+sessions). The API's request schema and the rule service both read these.
 """
 
 from __future__ import annotations
@@ -40,12 +43,13 @@ from typing import Any
 from asistrader.simulation.engine.cards import RadarCard
 from asistrader.simulation.engine.presets import preset_rows, preset_view
 
+#: How many top instruments a rule may hold.
+MIN_TOP_N = 1
+MAX_TOP_N = 50
 #: The fewest Benchmark sessions between two rebalances: the clock's
-#: shortest move (a week).
+#: shortest move (a week); the most, a year of sessions.
 MIN_REBALANCE_SESSIONS = 5
-
-#: The trade settings a Selection Rule accepts (see the module docstring).
-TOLERATED_TRADE_SETTINGS = frozenset({"sort.key", "flatView"})
+MAX_REBALANCE_SESSIONS = 252
 
 
 @dataclass(frozen=True)
@@ -69,10 +73,10 @@ class Rebalance:
 
 
 def refused_trade_settings(config: Any) -> dict[str, Any]:
-    """The trade filters of a Preset's `config` that a Selection Rule
-    refuses, by path with their values; empty when it may be used."""
-    ignored = preset_view(config).ignored_trade_settings
-    return {k: v for k, v in ignored.items() if k not in TOLERATED_TRADE_SETTINGS}
+    """The trade settings of a Preset's `config` that a Selection Rule
+    refuses (all of them), by path with their values; empty when it may be
+    used."""
+    return dict(preset_view(config).ignored_trade_settings)
 
 
 def selection(

@@ -28,8 +28,9 @@ export interface BacktestStartRequest {
   horizon_months: 3 | 6 | 12
   benchmark?: string | null
   currency?: string | null
-  capital?: number | null
-  fee?: number | null
+  /** Decimal strings, sent exactly. */
+  capital?: string | null
+  fee?: string | null
 }
 
 export type BacktestStartResponse = SimulationDTO

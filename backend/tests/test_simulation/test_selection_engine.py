@@ -77,9 +77,13 @@ def test_selection_upper_cases_symbols() -> None:
             {"trade": {"proximity": {"target": "sl", "withinPct": 5}}},
             {"trade.proximity": {"target": "sl", "withinPct": 5}},
         ),
+        # The flat view lists Trades on the live Radar; a trade sort key would
+        # hold the first N names alphabetically.
+        ({"flatView": True}, {"flatView": True}),
+        ({"sort": {"key": "closestToTP", "dir": "asc"}}, {"sort.key": "closestToTP"}),
     ],
 )
-def test_a_preset_filtering_on_trades_is_refused(config: dict, refused: dict) -> None:
+def test_a_preset_with_trade_settings_is_refused(config: dict, refused: dict) -> None:
     assert refused_trade_settings(config) == refused
 
 
@@ -88,15 +92,11 @@ def test_a_preset_filtering_on_trades_is_refused(config: dict, refused: dict) ->
     [
         {},
         RISING,
-        # A trade sort key falls back to symbol ascending, as the Radar orders
-        # it without Trades; the flat view only changes the layout.
-        {"sort": {"key": "closestToTP", "dir": "asc"}},
-        {"flatView": True},
-        # A trade filter left at "any" filters nothing.
-        {"ticker": {"activity": "any"}, "trade": {"status": "any"}},
+        # Trade settings left at their defaults set nothing.
+        {"ticker": {"activity": "any"}, "trade": {"status": "any"}, "flatView": False},
     ],
 )
-def test_a_preset_without_trade_filters_is_accepted(config: dict) -> None:
+def test_a_preset_without_trade_settings_is_accepted(config: dict) -> None:
     assert refused_trade_settings(config) == {}
 
 

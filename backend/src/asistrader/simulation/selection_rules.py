@@ -7,16 +7,16 @@ A rule belongs to one user and is managed in a session (never by an API
 key). Saving one checks:
 
   * the name: 1 to 100 characters, unique among the user's live rules;
-  * the Preset: one of the user's, whose config filters on no Trades
-    (`engine.selection.refused_trade_settings`: the engine ignores those
-    filters, so a rule on one would silently hold the whole universe's top
-    N); a trade sort key is accepted, as it falls back to symbol order;
-  * N: 1 to `MAX_TOP_N`; the cadence: `MIN_REBALANCE_SESSIONS` (the clock's
-    shortest move) to `MAX_REBALANCE_SESSIONS` Benchmark sessions.
+  * the Preset: one of the user's, with no trade settings
+    (`engine.selection.refused_trade_settings`: trade filters, the flat view
+    and trade sort keys, which the engine ignores, so a rule on one would
+    silently hold the whole universe's top N, or the first N names
+    alphabetically);
+  * N and the cadence within the engine's bounds (`engine.selection`).
 
 A Preset edited (or deleted) after the rule was saved is checked again when
-a Backtest starts (`usable_preset`), and the rule's view says what stops it
-(`problem`).
+a Backtest starts (`usable_preset`), and `problem` says what stops it (for
+the rule's view, `presentation.selection_rule_view`).
 
 Deleting a rule sets `deleted_at` and keeps the row, so its Backtests keep
 their Player's name in the Simulations list and the Training Record.
@@ -32,12 +32,14 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
 
 from asistrader.models.db import RadarPreset, SelectionRule
-from asistrader.models.schemas import SelectionRuleSchema
-from asistrader.simulation.engine.selection import MIN_REBALANCE_SESSIONS, refused_trade_settings
+from asistrader.simulation.engine.selection import (
+    MAX_REBALANCE_SESSIONS,
+    MAX_TOP_N,
+    MIN_REBALANCE_SESSIONS,
+    MIN_TOP_N,
+    refused_trade_settings,
+)
 
-MAX_TOP_N = 50
-#: A year of sessions: a 12-month Backtest rebalances at least on its start.
-MAX_REBALANCE_SESSIONS = 252
 MAX_NAME = 100
 
 
@@ -49,8 +51,8 @@ class SelectionRuleNameExistsError(SelectionRuleError):
     pass
 
 
-class TradeFilterPresetError(SelectionRuleError):
-    """The Preset filters on Trades, which a Backtest can't apply."""
+class TradeSettingsPresetError(SelectionRuleError):
+    """The Preset uses trade settings, which a Backtest can't apply."""
 
 
 class SelectionRuleNotFoundError(Exception):
@@ -65,11 +67,11 @@ class RuleInput:
     rebalance_sessions: int
 
 
-def trade_filter_message(refused: dict) -> str:
+def trade_settings_message(refused: dict) -> str:
     names = ", ".join(sorted(refused))
     return (
-        f"The Preset filters on Trades ({names}), which a Backtest can't apply on a past date: "
-        "remove those filters from the Preset or pick another"
+        f"The Preset uses trade settings ({names}), which a Backtest can't apply on a past date: "
+        "remove them from the Preset or pick another"
     )
 
 
@@ -85,7 +87,7 @@ def usable_preset(db: Session, user_id: int, preset_id: int | None) -> RadarPres
         raise SelectionRuleError("Pick one of your Radar Presets")
     refused = refused_trade_settings(preset.config or {})
     if refused:
-        raise TradeFilterPresetError(trade_filter_message(refused))
+        raise TradeSettingsPresetError(trade_settings_message(refused))
     return preset
 
 
@@ -93,8 +95,8 @@ def _validated(db: Session, user_id: int, rule: RuleInput) -> str:
     name = rule.name.strip()
     if not name or len(name) > MAX_NAME:
         raise SelectionRuleError(f"A Selection Rule's name is 1 to {MAX_NAME} characters")
-    if not 1 <= rule.top_n <= MAX_TOP_N:
-        raise SelectionRuleError(f"A Selection Rule holds 1 to {MAX_TOP_N} instruments")
+    if not MIN_TOP_N <= rule.top_n <= MAX_TOP_N:
+        raise SelectionRuleError(f"A Selection Rule holds {MIN_TOP_N} to {MAX_TOP_N} instruments")
     if not MIN_REBALANCE_SESSIONS <= rule.rebalance_sessions <= MAX_REBALANCE_SESSIONS:
         raise SelectionRuleError(
             f"A Selection Rule rebalances every {MIN_REBALANCE_SESSIONS} to {MAX_REBALANCE_SESSIONS} sessions"
@@ -186,18 +188,4 @@ def problem(rule: SelectionRule) -> str | None:
     if rule.preset is None:
         return "Its Radar Preset was deleted: pick another"
     refused = refused_trade_settings(rule.preset.config or {})
-    return trade_filter_message(refused) if refused else None
-
-
-def rule_view(rule: SelectionRule) -> SelectionRuleSchema:
-    return SelectionRuleSchema(
-        id=rule.id,
-        name=rule.name,
-        preset_id=rule.preset_id,
-        preset_name=rule.preset.name if rule.preset is not None else None,
-        top_n=rule.top_n,
-        rebalance_sessions=rule.rebalance_sessions,
-        problem=problem(rule),
-        created_at=rule.created_at,
-        updated_at=rule.updated_at,
-    )
+    return trade_settings_message(refused) if refused else None

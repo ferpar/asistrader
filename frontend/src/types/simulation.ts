@@ -18,11 +18,18 @@ export interface SimulationRevealSummaryDTO {
   baselines: SimulationBaselineReturnDTO[]
 }
 
+export interface SimulationPlayerDTO {
+  kind: 'user' | 'agent' | 'selection_rule'
+  api_key_id: number | null
+  selection_rule_id: number | null
+  name: string | null
+}
+
 export interface SimulationDTO {
   id: number
   mode: SimulationModeDTO
   status: SimulationStatusDTO
-  player: { api_key_id: number | null; name: string | null; selection_rule_id?: number | null }
+  player: SimulationPlayerDTO
   horizon_months: number
   benchmark: string
   currency: string
@@ -214,7 +221,7 @@ export interface TrainingRecordHorizonDTO {
 
 export interface TrainingRecordResponse {
   players: {
-    player: { api_key_id: number | null; name: string | null; revoked: boolean; selection_rule_id?: number | null }
+    player: SimulationPlayerDTO & { revoked: boolean; deleted: boolean }
     horizons: TrainingRecordHorizonDTO[]
   }[]
 }

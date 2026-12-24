@@ -49,6 +49,8 @@ from asistrader.models.schemas import (
     TrainingRecordSimulationSchema,
 )
 from asistrader.simulation import presentation, reveal
+from asistrader.simulation.players import PlayerId
+from asistrader.simulation.presentation import record_player_view as _record_player
 from asistrader.simulation.engine.baselines import BaselineKind
 from asistrader.simulation.engine.reveal import METHOD_VERSION, RevealScores
 
@@ -57,24 +59,24 @@ logger = logging.getLogger(__name__)
 FINISHED = (SimulationStatus.REVEALED, SimulationStatus.REVEAL_FAILED)
 
 
-def _players(db: Session, player: Player) -> list[TrainingRecordPlayerSchema]:
+def _players(db: Session, player: Player) -> list[tuple[PlayerId, TrainingRecordPlayerSchema]]:
     """Whose records `player` reads: a key its own; the user themselves,
     every key of theirs and every Selection Rule of theirs (#159), each by
     id."""
     if player.api_key is not None:
-        keys: Sequence[ApiKey] = [player.api_key]
-        rules: Sequence[SelectionRule] = []
-    else:
-        keys = list(db.scalars(select(ApiKey).where(ApiKey.user_id == player.user.id).order_by(ApiKey.id)))
-        rules = list(
-            db.scalars(select(SelectionRule).where(SelectionRule.user_id == player.user.id).order_by(SelectionRule.id))
-        )
-    shown = [] if player.api_key is not None else [TrainingRecordPlayerSchema(api_key_id=None, name=None, revoked=False)]
-    shown += [TrainingRecordPlayerSchema(api_key_id=k.id, name=k.name, revoked=k.revoked_at is not None) for k in keys]
+        key = player.api_key
+        return [(PlayerId.agent(key.id), _record_player(PlayerId.agent(key.id), key.name, revoked=key.revoked_at is not None))]
+    keys = db.scalars(select(ApiKey).where(ApiKey.user_id == player.user.id).order_by(ApiKey.id))
+    rules = db.scalars(
+        select(SelectionRule).where(SelectionRule.user_id == player.user.id).order_by(SelectionRule.id)
+    )
+    shown = [(PlayerId.user(), _record_player(PlayerId.user(), None))]
     shown += [
-        TrainingRecordPlayerSchema(
-            api_key_id=None, selection_rule_id=r.id, name=r.name, revoked=r.deleted_at is not None
-        )
+        (PlayerId.agent(k.id), _record_player(PlayerId.agent(k.id), k.name, revoked=k.revoked_at is not None))
+        for k in keys
+    ]
+    shown += [
+        (PlayerId.rule(r.id), _record_player(PlayerId.rule(r.id), r.name, deleted=r.deleted_at is not None))
         for r in rules
     ]
     return shown
@@ -149,7 +151,7 @@ def training_record(db: Session, player: Player) -> TrainingRecordResponse:
     failures = reveal.failures_many(db, simulations)
 
     # Player -> (Horizon, method version) -> entries, newest first.
-    grouped: dict[tuple[int | None, int | None], dict[tuple[int, int], list[TrainingRecordSimulationSchema]]] = defaultdict(
+    grouped: dict[PlayerId, dict[tuple[int, int], list[TrainingRecordSimulationSchema]]] = defaultdict(
         lambda: defaultdict(list)
     )
     for simulation in simulations:
@@ -167,16 +169,13 @@ def training_record(db: Session, player: Player) -> TrainingRecordResponse:
             row = failures.get(simulation.id)
             version = row.method_version if row is not None else METHOD_VERSION
             key, entry = (simulation.horizon_months, version), _failed(simulation, row)
-        grouped[(simulation.api_key_id, simulation.selection_rule_id)][key].append(entry)
+        grouped[PlayerId.of(simulation)][key].append(entry)
     return TrainingRecordResponse(
         players=[
             TrainingRecordPlayerRecordSchema(
-                player=p,
-                horizons=[
-                    _horizon(m, v, entries)
-                    for (m, v), entries in sorted(grouped[(p.api_key_id, p.selection_rule_id)].items())
-                ],
+                player=shown,
+                horizons=[_horizon(m, v, entries) for (m, v), entries in sorted(grouped[pid].items())],
             )
-            for p in players
+            for pid, shown in players
         ]
     )

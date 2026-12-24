@@ -6,9 +6,11 @@ import {
   MAX_TOP_N,
   MIN_REBALANCE_SESSIONS,
   type BacktestHorizon,
+  type BacktestInput,
   type SelectionRule,
 } from '../../domain/selectionRule/types'
 import type { PresetChoice } from '../../domain/selectionRule/SelectionRuleStore'
+import { Decimal } from '../../domain/shared/Decimal'
 import { horizonLabel } from './format'
 import styles from './Simulations.module.css'
 import own from './SelectionRules.module.css'
@@ -92,13 +94,7 @@ function RuleForm({ presets, rule, saving, onSave, onCancel }: RuleFormProps) {
 interface BacktestFormProps {
   rule: SelectionRule
   starting: boolean
-  onStart: (input: {
-    startDate: string
-    horizonMonths: BacktestHorizon
-    currency: string | null
-    capital: number
-    fee: number
-  }) => void
+  onStart: (input: BacktestInput) => void
   onCancel: () => void
 }
 
@@ -107,17 +103,26 @@ function BacktestForm({ rule, starting, onStart, onCancel }: BacktestFormProps) 
   const [startDate, setStartDate] = useState('')
   const [horizon, setHorizon] = useState<BacktestHorizon>(6)
   const [currency, setCurrency] = useState('')
-  const [capital, setCapital] = useState(10000)
-  const [feePct, setFeePct] = useState(0.1)
+  // Kept as typed and read through Decimal, so the money sent is exact.
+  const [capital, setCapital] = useState('10000')
+  const [feePct, setFeePct] = useState('0.1')
+  const [invalid, setInvalid] = useState<string | null>(null)
 
   const submit = (e: FormEvent) => {
     e.preventDefault()
+    let money: { capital: Decimal; fee: Decimal }
+    try {
+      money = { capital: Decimal.from(capital), fee: Decimal.from(feePct).div(Decimal.from(100)) }
+    } catch {
+      setInvalid('Enter the capital and the fee as numbers')
+      return
+    }
+    setInvalid(null)
     onStart({
       startDate,
       horizonMonths: horizon,
       currency: currency.trim() ? currency.trim().toUpperCase() : null,
-      capital,
-      fee: feePct / 100,
+      ...money,
     })
   }
 
@@ -149,7 +154,7 @@ function BacktestForm({ rule, starting, onStart, onCancel }: BacktestFormProps) 
       </label>
       <label className={own.field}>
         Capital
-        <input type="number" min={1} value={capital} onChange={(e) => setCapital(Number(e.target.value))} required />
+        <input type="number" min={1} step="any" value={capital} onChange={(e) => setCapital(e.target.value)} required />
       </label>
       <label className={own.field}>
         Fee (%)
@@ -160,10 +165,11 @@ function BacktestForm({ rule, starting, onStart, onCancel }: BacktestFormProps) 
           max={9.99}
           step={0.01}
           value={feePct}
-          onChange={(e) => setFeePct(Number(e.target.value))}
+          onChange={(e) => setFeePct(e.target.value)}
           required
         />
       </label>
+      {invalid && <p className={styles.error}>{invalid}</p>}
       <div className={own.actions}>
         <button type="submit" disabled={starting}>
           Start Backtest
@@ -219,7 +225,7 @@ export const SelectionRulesPanel = observer(function SelectionRulesPanel() {
       <p className={styles.intro}>
         A Radar Preset, how many of its top instruments to hold (equally weighted) and how often to rebalance. A Backtest
         applies one over a past period, with no human choices, so you can compare your own Simulations against your
-        rules. Presets that filter on Trades can't be used.
+        rules. Presets with trade settings (trade filters, the flat view, a trade sort) can't be used.
       </p>
       {store.error$.get() && <p className={styles.error}>{store.error$.get()}</p>}
       {store.saveError$.get() && <p className={styles.error}>{store.saveError$.get()}</p>}

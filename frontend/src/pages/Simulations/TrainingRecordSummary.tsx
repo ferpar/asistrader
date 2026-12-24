@@ -58,9 +58,8 @@ export function TrainingRecordSummary({ record, error }: { record: TrainingRecor
             <div key={playerKey(player)} className={styles.player} data-testid={`record-${name}`}>
               <h4>
                 {name}
-                {player.revoked && (
-                  <span className={styles.muted}>{player.selectionRuleId != null ? ' (deleted)' : ' (revoked)'}</span>
-                )}
+                {player.revoked && <span className={styles.muted}> (revoked)</span>}
+                {player.deleted && <span className={styles.muted}> (deleted)</span>}
               </h4>
               {horizons.length === 0 ? (
                 <p className={styles.empty}>No Reveals yet.</p>

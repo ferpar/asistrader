@@ -117,6 +117,7 @@ def universe(db_session: Session, sample_user: User) -> None:
             RadarPreset(id=1, user_id=sample_user.id, name="Rising", config=RISING),
             RadarPreset(id=2, user_id=sample_user.id, name="My open trades", config={"ticker": {"activity": "hasOpen"}}),
             RadarPreset(id=3, user_id=sample_user.id, name="By closest TP", config={"sort": {"key": "closestToTP"}}),
+            RadarPreset(id=4, user_id=sample_user.id, name="Flat", config={"flatView": True}),
         ]
     )
     db_session.commit()
@@ -173,7 +174,8 @@ def step_jobs(connector: InMemoryConnector) -> list[dict]:
 
 
 def units_for(amount: Decimal, open_price: float) -> Decimal:
-    return (amount / (Decimal(str(open_price)) * (1 + FEE))).to_integral_value(rounding=ROUND_DOWN)
+    """What a Backtest's Buy of `amount` gets: fractional units, like the baselines."""
+    return (amount / (Decimal(str(open_price)) * (1 + FEE))).quantize(Decimal("1e-10"), rounding=ROUND_DOWN)
 
 
 # --- Selection Rules -------------------------------------------------------------
@@ -238,18 +240,36 @@ def test_a_rule_outside_the_rules_is_refused(client: TestClient, auth_headers: d
     assert response.status_code == 422
 
 
-def test_a_preset_filtering_on_trades_is_refused(client: TestClient, auth_headers: dict) -> None:
+@pytest.mark.parametrize(
+    "preset_id, setting",
+    [(2, "ticker.activity"), (3, "sort.key"), (4, "flatView")],
+)
+def test_a_preset_with_trade_settings_is_refused(
+    client: TestClient, auth_headers: dict, preset_id: int, setting: str
+) -> None:
+    """A trade filter, a trade sort key (the first N names alphabetically)
+    and the flat view (a list of Trades) all mean something else on a past
+    date."""
     response = client.post(
         "/api/selection-rules",
-        json={"name": "R", "preset_id": 2, "top_n": 2, "rebalance_sessions": 5},
+        json={"name": "R", "preset_id": preset_id, "top_n": 2, "rebalance_sessions": 5},
         headers=auth_headers,
     )
     assert response.status_code == 422
-    assert "ticker.activity" in response.json()["detail"]
+    assert setting in response.json()["detail"]
 
 
-def test_a_trade_sort_key_is_accepted_as_it_falls_back_to_symbol_order(client: TestClient, auth_headers: dict) -> None:
-    assert create_rule(client, auth_headers, preset_id=3)["problem"] is None
+@pytest.mark.parametrize("config, setting", [({"sort": {"key": "oldestOpenAge"}}, "sort.key"), ({"flatView": True}, "flatView")])
+def test_a_preset_edited_to_use_a_trade_sort_or_the_flat_view_stops_its_rule(
+    client: TestClient, auth_headers: dict, db_session: Session, config: dict, setting: str
+) -> None:
+    rule = create_rule(client, auth_headers)
+    db_session.get(RadarPreset, 1).config = config
+    db_session.commit()
+
+    assert setting in client.get("/api/selection-rules", headers=auth_headers).json()["rules"][0]["problem"]
+    response = start_backtest(client, auth_headers, rule)
+    assert response.status_code == 422 and setting in response.json()["detail"]
 
 
 def test_a_preset_edited_to_filter_on_trades_stops_its_rule(
@@ -283,7 +303,12 @@ def test_a_backtest_rebalances_to_the_presets_top_n_and_is_revealed(
     created = response.json()
     # Queued, not run: starting never waits on the Backtest.
     assert created["status"] == "active" and created["mode"] == "named"
-    assert created["player"] == {"api_key_id": None, "selection_rule_id": rule["id"], "name": "Steepest two"}
+    assert created["player"] == {
+        "kind": "selection_rule",
+        "api_key_id": None,
+        "selection_rule_id": rule["id"],
+        "name": "Steepest two",
+    }
     assert created["backtest"] == {"preset_name": "Rising", "top_n": 2, "rebalance_sessions": 5}
     assert step_jobs(queue_connector) == [{"simulation_id": created["id"], "day": START.isoformat()}]
 
@@ -303,7 +328,7 @@ def test_a_backtest_rebalances_to_the_presets_top_n_and_is_revealed(
     assert all(o.status is SimulationOrderStatus.FILLED for o in orders)
     assert "DDD" not in {o.symbol for o in orders}
 
-    # START: the two steepest risers, 5,000 each, whole units at NEXT's open, fee included.
+    # START: the two steepest risers, 5,000 each, fractional units at NEXT's open, fee included.
     first = [o for o in orders if o.placed_on == START]
     nxt = SESSIONS[1]
     assert [(o.side, o.symbol, o.amount) for o in first] == [
@@ -361,15 +386,30 @@ def test_backtests_are_listed_and_recorded_under_their_rule(
 
     record = client.get("/api/simulations/training-record", headers=auth_headers).json()["players"]
     you, ruled = record
-    assert you["player"] == {"api_key_id": None, "selection_rule_id": None, "name": None, "revoked": False}
+    assert you["player"] == {
+        "kind": "user",
+        "api_key_id": None,
+        "selection_rule_id": None,
+        "name": None,
+        "revoked": False,
+        "deleted": False,
+    }
     assert you["horizons"] == []
-    assert ruled["player"] == {"api_key_id": None, "selection_rule_id": rule["id"], "name": "Steepest two", "revoked": False}
+    assert ruled["player"] == {
+        "kind": "selection_rule",
+        "api_key_id": None,
+        "selection_rule_id": rule["id"],
+        "name": "Steepest two",
+        "revoked": False,
+        "deleted": False,
+    }
     assert [s["simulation_id"] for h in ruled["horizons"] for s in h["simulations"]] == [created["id"]]
 
     # Deleted, the rule still names its Backtests, marked.
     client.delete(f"/api/selection-rules/{rule['id']}", headers=auth_headers)
     record = client.get("/api/simulations/training-record", headers=auth_headers).json()["players"]
-    assert record[1]["player"]["revoked"] is True and record[1]["horizons"]
+    assert record[1]["player"]["deleted"] is True and record[1]["player"]["revoked"] is False
+    assert record[1]["horizons"]
     assert client.get(f"/api/simulations/{created['id']}", headers=auth_headers).json()["player"]["name"] == "Steepest two"
 
 
@@ -457,3 +497,41 @@ def test_a_rule_is_the_users_own(client: TestClient, auth_headers: dict, db_sess
 
     assert start_backtest(client, auth_headers, {"id": 50}).status_code == 404
     assert client.delete("/api/selection-rules/50", headers=auth_headers).status_code == 404
+
+
+def test_a_radar_still_missing_after_computing_fails_the_step(
+    client: TestClient, auth_headers: dict, db_session: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Never left active doing nothing: the step raises (the job retries),
+    and its last attempt fails the Backtest."""
+    rule = create_rule(client, auth_headers)
+    created = start_backtest(client, auth_headers, rule).json()
+    monkeypatch.setattr(backtest.radar_store, "compute_and_store", lambda db, day, currency: False)
+
+    with pytest.raises(backtest.RadarMissingError):
+        tasks.run_backtest_step(created["id"], START)
+    assert tasks.run_backtest_step(created["id"], START, last_attempt=True) is False
+
+    db_session.expire_all()
+    assert db_session.get(Simulation, created["id"]).status is SimulationStatus.REVEAL_FAILED
+
+
+def test_a_shared_radar_card_no_longer_a_candidate_is_skipped(
+    client: TestClient, auth_headers: dict, db_session: Session, caplog: pytest.LogCaptureFixture
+) -> None:
+    """AAA is on START's stored Radar, then loses its currency (no longer a
+    candidate): the rule holds the next ones instead."""
+    rule = create_rule(client, auth_headers)
+    created = start_backtest(client, auth_headers, rule).json()
+    from asistrader.simulation import radar_store
+
+    radar_store.compute_and_store(db_session, START, "USD")
+    db_session.get(Ticker, "AAA").currency = None
+    db_session.commit()
+
+    assert tasks.run_backtest_step(created["id"], START) is True
+
+    db_session.expire_all()
+    bought = [o.symbol for o in db_session.get(Simulation, created["id"]).orders]
+    assert bought == ["BBB"]
+    assert "AAA isn't a candidate any more" in caplog.text

@@ -211,12 +211,21 @@ def compute_and_store(db: Session, simulation_id: int) -> bool:
     return stored
 
 
-def mark_failed(
-    db: Session, simulation_id: int, reason: str, from_status: SimulationStatus = SimulationStatus.REVEALING
-) -> bool:
-    """Record that a `revealing` Simulation's Reveal can't be computed (or
-    that an `active` Backtest can't run, `from_status`): `reason` stored, the
-    status `reveal_failed`, for good. Returns whether it did."""
+def mark_failed(db: Session, simulation_id: int, reason: str) -> bool:
+    """Record that a `revealing` Simulation's Reveal can't be computed:
+    `reason` stored, the status `reveal_failed`, for good. Returns whether
+    it did."""
+    return _fail(db, simulation_id, reason, SimulationStatus.REVEALING)
+
+
+def mark_step_failed(db: Session, simulation_id: int, reason: str) -> bool:
+    """Record that an `active` Backtest's step can't run (#159,
+    `backtest.mark_failed`): like a failed Reveal, `reveal_failed` with the
+    reason, for good. Returns whether it did."""
+    return _fail(db, simulation_id, reason, SimulationStatus.ACTIVE)
+
+
+def _fail(db: Session, simulation_id: int, reason: str, from_status: SimulationStatus) -> bool:
     simulation = db.get(Simulation, simulation_id)
     if simulation is None or simulation.status is not from_status:
         return False
@@ -228,7 +237,7 @@ def mark_failed(
         from_status,
     )
     if stored:
-        logger.error("Reveal of Simulation %d failed for good: %s", simulation.id, reason)
+        logger.error("Simulation %d failed for good: %s", simulation.id, reason)
     return stored
 
 
@@ -239,6 +248,7 @@ def _store(
     status: SimulationStatus,
     from_status: SimulationStatus = SimulationStatus.REVEALING,
 ) -> bool:
+    """Store `row` and set `status`, if the Simulation is still `from_status`."""
     simulation = locked(db, simulation)
     if simulation.status is not from_status:
         db.rollback()

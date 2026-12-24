@@ -11,6 +11,13 @@ from asistrader.market_data.instruments import STOCK, InstrumentMatch
 from asistrader.models.basket_style import STYLES, BasketStyle
 from asistrader.models.db import ApiKeyScope, SimulationMode, SimulationStatus
 from asistrader.simulation.engine.baselines import BaselineKind
+from asistrader.simulation.players import PlayerKind
+from asistrader.simulation.engine.selection import (
+    MAX_REBALANCE_SESSIONS,
+    MAX_TOP_N,
+    MIN_REBALANCE_SESSIONS,
+    MIN_TOP_N,
+)
 
 
 class TradeStatus(str, Enum):
@@ -1949,13 +1956,14 @@ class SimulationStartRequest(BaseModel):
 
 
 class SimulationPlayerSchema(BaseModel):
-    """Who plays: the user (`api_key_id` and `selection_rule_id` null), one
-    of their agents (its key's name) or, in a Backtest, one of their
-    Selection Rules (its name)."""
+    """Who plays (`kind`): the user, one of their agents (`api_key_id`, by
+    its key's name) or, in a Backtest, one of their Selection Rules
+    (`selection_rule_id`, by the rule's name). `name` is null for the user."""
 
+    kind: PlayerKind
     api_key_id: int | None
+    selection_rule_id: int | None
     name: str | None
-    selection_rule_id: int | None = None
 
 
 class SimulationBacktestSchema(BaseModel):
@@ -2449,15 +2457,17 @@ class SimulationPerformanceResponse(BaseModel):
 
 
 class TrainingRecordPlayerSchema(BaseModel):
-    """A Player: the user (`api_key_id`, `selection_rule_id` and `name`
-    null), one of their keys or one of their Selection Rules (#159, its
-    Backtests), by name; `revoked` when the key has been revoked or the rule
-    deleted."""
+    """A Player (`SimulationPlayerSchema`): the user, one of their keys or
+    one of their Selection Rules (#159, its Backtests). `revoked`: a key
+    that has been revoked; `deleted`: a rule that has been deleted (each
+    false for the other kinds)."""
 
+    kind: PlayerKind
     api_key_id: int | None
+    selection_rule_id: int | None
     name: str | None
-    revoked: bool
-    selection_rule_id: int | None = None
+    revoked: bool = False
+    deleted: bool = False
 
 
 class TrainingRecordBaselineSchema(BaseModel):
@@ -2521,13 +2531,14 @@ class TrainingRecordResponse(BaseModel):
 
 class SelectionRuleRequest(BaseModel):
     """Create or overwrite a Selection Rule: a Radar Preset of the user's
-    (none filtering on Trades), how many of its top instruments to hold and
-    every how many Benchmark sessions to rebalance (5 to 252)."""
+    (with no trade settings), how many of its top instruments to hold and
+    every how many Benchmark sessions to rebalance (bounds:
+    `simulation.engine.selection`)."""
 
     name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
     preset_id: int
-    top_n: Annotated[int, Field(ge=1, le=50)]
-    rebalance_sessions: Annotated[int, Field(ge=5, le=252)]
+    top_n: Annotated[int, Field(ge=MIN_TOP_N, le=MAX_TOP_N)]
+    rebalance_sessions: Annotated[int, Field(ge=MIN_REBALANCE_SESSIONS, le=MAX_REBALANCE_SESSIONS)]
 
 
 class SelectionRuleSchema(BaseModel):

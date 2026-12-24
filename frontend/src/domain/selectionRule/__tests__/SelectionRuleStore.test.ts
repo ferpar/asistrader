@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { Decimal } from '../../shared/Decimal'
 import { SelectionRuleStore } from '../SelectionRuleStore'
 import { InMemorySelectionRuleRepository } from '../testing/InMemorySelectionRuleRepository'
 import type { IRadarPresetRepository } from '../../radar/IRadarPresetRepository'
@@ -57,15 +58,21 @@ describe('SelectionRuleStore', () => {
 
   it("keeps the server's refusal to show", async () => {
     const { repo, store } = setup()
-    repo.failWith = 'The Preset filters on Trades (ticker.activity)'
+    repo.failWith = 'The Preset uses trade settings (ticker.activity)'
 
     expect(await store.save(INPUT)).toBe(false)
-    expect(store.saveError$.get()).toBe('The Preset filters on Trades (ticker.activity)')
+    expect(store.saveError$.get()).toBe('The Preset uses trade settings (ticker.activity)')
   })
 
   it("starts a Backtest and gives its Simulation's id", async () => {
     const { repo, store } = setup()
-    const input = { startDate: '2019-06-03', horizonMonths: 3 as const, currency: 'USD', capital: 10000, fee: 0.001 }
+    const input = {
+      startDate: '2019-06-03',
+      horizonMonths: 3 as const,
+      currency: 'USD',
+      capital: Decimal.from('10000'),
+      fee: Decimal.from('0.001'),
+    }
 
     expect(await store.startBacktest(7, input)).toBe(101)
     expect(repo.backtests).toEqual([{ ruleId: 7, input }])

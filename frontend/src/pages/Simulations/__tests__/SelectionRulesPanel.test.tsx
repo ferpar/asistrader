@@ -7,6 +7,7 @@ import { SelectionRuleStore } from '../../../domain/selectionRule/SelectionRuleS
 import { InMemorySelectionRuleRepository } from '../../../domain/selectionRule/testing/InMemorySelectionRuleRepository'
 import type { IRadarPresetRepository } from '../../../domain/radar/IRadarPresetRepository'
 import type { SelectionRule } from '../../../domain/selectionRule/types'
+import { toBacktestStartRequest } from '../../../domain/selectionRule/mappers'
 import { SelectionRulesPanel } from '../SelectionRulesPanel'
 
 const presetRepo = {
@@ -55,13 +56,21 @@ describe('Selection Rules', () => {
     const backtest = screen.getByRole('form', { name: 'Backtest Oversold five' })
     fireEvent.change(within(backtest).getByLabelText('Start date'), { target: { value: '2019-06-03' } })
     fireEvent.change(within(backtest).getByLabelText('Currency'), { target: { value: 'usd' } })
+    fireEvent.change(within(backtest).getByLabelText('Fee (%)'), { target: { value: '0.07' } })
     fireEvent.click(within(backtest).getByRole('button', { name: 'Start Backtest' }))
 
     await waitFor(() => expect(repo.backtests).toHaveLength(1))
-    expect(repo.backtests[0]).toEqual({
-      ruleId: repo.rules[0].id,
-      input: { startDate: '2019-06-03', horizonMonths: 6, currency: 'USD', capital: 10000, fee: 0.001 },
+    const [{ ruleId, input }] = repo.backtests
+    expect(ruleId).toBe(repo.rules[0].id)
+    expect({ ...input, capital: input.capital.toFixed(), fee: input.fee.toFixed() }).toEqual({
+      startDate: '2019-06-03',
+      horizonMonths: 6,
+      currency: 'USD',
+      capital: '10000',
+      // 0.07 / 100 exactly, not 0.0007000000000000001.
+      fee: '0.0007',
     })
+    expect(toBacktestStartRequest(input)).toMatchObject({ capital: '10000', fee: '0.0007' })
     await waitFor(() => expect(router.path$.get()).toBe('/portfolio/simulations/101'))
   })
 

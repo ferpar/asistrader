@@ -41,7 +41,7 @@ const revealed = () =>
       id: 2,
       status: 'revealed',
       sessionsElapsed: 5,
-      player: { apiKeyId: 7, name: 'Claude' },
+      player: { kind: 'agent', apiKeyId: 7, selectionRuleId: null, name: 'Claude' },
       reveal: {
         totalReturn: 0.02,
         baselines: [
@@ -94,6 +94,22 @@ describe('the Simulations list', () => {
     expect(within(you).getByRole('columnheader', { name: 'vs Benchmark (price return)' })).toBeTruthy()
     // One scoring method: not named.
     expect(within(you).queryByRole('columnheader', { name: 'Method' })).toBeNull()
+  })
+
+  it("records a Selection Rule's Backtests under the rule, a deleted rule marked", async () => {
+    renderPage(null, [], {
+      players: [
+        ...TRAINING_RECORD.players,
+        {
+          player: { kind: 'selection_rule', apiKeyId: null, selectionRuleId: 3, name: 'Steepest two', revoked: false, deleted: true },
+          horizons: [],
+        },
+      ],
+    })
+
+    const rule = await screen.findByTestId('record-Rule: Steepest two')
+    expect(within(rule).getByText('(deleted)')).toBeTruthy()
+    expect(within(rule).queryByText('(revoked)')).toBeNull()
   })
 
   it('keeps Reveals scored by different methods apart, naming the method', async () => {

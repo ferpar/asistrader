@@ -1,7 +1,7 @@
 """Selection Rules and Backtests (#159, GLOSSARY.md, ADR 0011).
 
-A user manages their Selection Rules (a Radar Preset without Trade
-filters, how many of its top instruments to hold, every how many Benchmark
+A user manages their Selection Rules (a Radar Preset without trade
+settings, how many of its top instruments to hold, every how many Benchmark
 sessions to rebalance) and starts a rule's Backtest, which runs on the
 `simulation` worker (`simulation.backtest`) and is then read like any
 Simulation (`/api/simulations/{id}`, its Reveal, the Training Record).
@@ -14,7 +14,7 @@ from sqlalchemy.orm import Session
 from asistrader import tasks
 from asistrader.auth.dependencies import get_current_user
 from asistrader.db.database import get_db
-from asistrader.models.db import User
+from asistrader.models.db import SelectionRule, User
 from asistrader.models.schemas import (
     BacktestStartRequest,
     SelectionRuleListResponse,
@@ -22,7 +22,7 @@ from asistrader.models.schemas import (
     SelectionRuleSchema,
     SimulationSchema,
 )
-from asistrader.simulation import backtest, selection_rules, service
+from asistrader.simulation import backtest, presentation, selection_rules, service
 from asistrader.simulation.selection_rules import (
     RuleInput,
     SelectionRuleError,
@@ -43,6 +43,10 @@ def _input(request: SelectionRuleRequest) -> RuleInput:
     )
 
 
+def _view(rule: SelectionRule) -> SelectionRuleSchema:
+    return presentation.selection_rule_view(rule, selection_rules.problem(rule))
+
+
 def _rule_error(e: SelectionRuleError) -> HTTPException:
     return HTTPException(status_code=409 if isinstance(e, SelectionRuleNameExistsError) else 422, detail=str(e))
 
@@ -56,7 +60,7 @@ def list_rules(
     db: Session = Depends(get_db), user: User = Depends(get_current_user)
 ) -> SelectionRuleListResponse:
     """The user's Selection Rules, by name."""
-    return SelectionRuleListResponse(rules=[selection_rules.rule_view(r) for r in selection_rules.list_rules(db, user.id)])
+    return SelectionRuleListResponse(rules=[_view(r) for r in selection_rules.list_rules(db, user.id)])
 
 
 @router.post("", response_model=SelectionRuleSchema, status_code=status.HTTP_201_CREATED)
@@ -64,12 +68,12 @@ def create_rule(
     request: SelectionRuleRequest, db: Session = Depends(get_db), user: User = Depends(get_current_user)
 ) -> SelectionRuleSchema:
     """Save a Selection Rule. 422 for a Preset that isn't the user's or
-    filters on Trades; 409 for a name in use."""
+    uses trade settings; 409 for a name in use."""
     try:
         rule = selection_rules.create_rule(db, user.id, _input(request))
     except SelectionRuleError as e:
         raise _rule_error(e)
-    return selection_rules.rule_view(rule)
+    return _view(rule)
 
 
 @router.put("/{rule_id}", response_model=SelectionRuleSchema)
@@ -86,7 +90,7 @@ def update_rule(
         raise _not_found(e)
     except SelectionRuleError as e:
         raise _rule_error(e)
-    return selection_rules.rule_view(rule)
+    return _view(rule)
 
 
 @router.delete("/{rule_id}", status_code=status.HTTP_204_NO_CONTENT)
@@ -108,7 +112,7 @@ def start_backtest(
 ) -> SimulationSchema:
     """Start a Backtest of the rule and queue its first step on the
     `simulation` worker; it is read as a Simulation from then on. 422 when
-    its Preset is gone or filters on Trades, or the settings can't start."""
+    its Preset is gone or uses trade settings, or the settings can't start."""
     try:
         simulation = backtest.start_backtest(
             db, user.id, rule_id, backtest.BacktestSettings(**request.model_dump())
