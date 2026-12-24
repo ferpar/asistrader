@@ -43,7 +43,17 @@ from asistrader.models.db import ApiKey, Simulation, SimulationMode, SimulationO
 from asistrader.models.schemas import SimulationCardSchema
 from asistrader.services import radar_preset_service
 from asistrader.services.portfolio_computation_service import PortfolioReplayError
-from asistrader.simulation import clock, closes, orders, portfolio_views, presentation, radar_rows, reveal, service
+from asistrader.simulation import (
+    clock,
+    closes,
+    orders,
+    portfolio_views,
+    presentation,
+    radar_rows,
+    reveal,
+    service,
+    training_record as record,
+)
 from asistrader.simulation.engine.presets import (
     DivergenceFilter,
     MomentumFilter,
@@ -620,3 +630,17 @@ async def get_reveal(ctx: Context, simulation_id: int) -> dict[str, Any]:
         return tasks.queue_simulation_reveal(_simulation(db, player, simulation_id).id)
 
     return await _waiting(ctx, work, lambda r: r["status"] == "pending", requeue)
+
+
+@server.tool()
+async def training_record(ctx: Context) -> dict[str, Any]:
+    """Your Training Record: your finished Simulations' Reveals, grouped by
+    Horizon and by scoring method, with how often and by how much you beat
+    each baseline (Benchmark, equal-weight universe, top N by Vigor). A
+    Reveal that couldn't be computed is listed but not counted. Only your
+    own record."""
+
+    def work(db: Session, player: Player) -> dict[str, Any]:
+        return record.training_record(db, player).model_dump(mode="json")
+
+    return await _call(ctx, work)

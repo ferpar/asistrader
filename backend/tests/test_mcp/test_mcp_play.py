@@ -144,6 +144,11 @@ async def test_an_agent_plays_a_simulation_end_to_end(
         bought = next(i for i in revealed["instruments"] if i["alias"] == alias)
         assert bought["symbol"] in INSTRUMENTS
 
+        trained = await call(client, "training_record")
+        assert [r["player"]["name"] for r in trained["players"]] == ["Claude"]
+        horizon = trained["players"][0]["horizons"][0]
+        assert horizon["horizon_months"] == 3 and [s["simulation_id"] for s in horizon["simulations"]] == [sid]
+
         listed = await call(client, "list_simulations")
         assert [(s["id"], s["status"]) for s in listed["simulations"]] == [(sid, "revealed")]
         assert (await call(client, "get_simulation", simulation_id=sid))["status"] == "revealed"
@@ -209,6 +214,9 @@ async def test_an_agent_reaches_only_its_own_simulations(
     async with mcp_client(agent_key) as client:
         assert "not found" in await refused(client, "get_simulation", simulation_id=theirs)
         assert (await call(client, "list_simulations"))["simulations"] == []
+        # A key's Training Record is its own: not the user's, nor another key's.
+        record = await call(client, "training_record")
+        assert [r["player"]["name"] for r in record["players"]] == ["Claude"]
 
 
 async def test_a_pending_radar_is_waited_for(
