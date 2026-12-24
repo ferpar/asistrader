@@ -24,6 +24,7 @@ import { VigorRankingStore } from '../domain/vigor/VigorRankingStore'
 import { VigorThresholdStore } from '../domain/grade/VigorThresholdStore'
 import { ApiKeyStore } from '../domain/apiKey/ApiKeyStore'
 import { SimulationStore } from '../domain/simulation/SimulationStore'
+import { SimulationPlayStore } from '../domain/simulation/SimulationPlayStore'
 
 export interface AppContainer {
   authStore: AuthStore
@@ -52,4 +53,5 @@ export interface AppContainer {
   vigorThresholdStore: VigorThresholdStore
   apiKeyStore: ApiKeyStore
   simulationStore: SimulationStore
+  simulationPlayStore: SimulationPlayStore
 }

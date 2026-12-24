@@ -131,6 +131,8 @@ async def test_an_agent_plays_a_simulation_end_to_end(
         assert sell["status"] == "pending"
 
         await run_jobs()
+        assert "Neither was given" in await refused(client, "advance", simulation_id=sid)
+        assert "not both" in await refused(client, "advance", simulation_id=sid, sessions=5, to_horizon=True)
         ended = await call(client, "advance", simulation_id=sid, to_horizon=True)
         assert ended["status"] == "revealing"
         assert "Horizon" in await refused(client, "advance", simulation_id=sid, to_horizon=True)

@@ -129,6 +129,8 @@ export interface SimulatedPortfolio {
   currency: string
   capital: Decimal
   cash: Decimal
+  /** The Cash pending Buys leave: what a new Buy may spend. */
+  availableCash: Decimal
   totalValue: Decimal
   totalReturnPct: number
   performanceIndex: number

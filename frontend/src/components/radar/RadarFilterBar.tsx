@@ -17,6 +17,7 @@ import {
   type ProximityTarget,
   type SortKey,
   type SortDir,
+  CARD_SORT_KEYS,
 } from '../../domain/radar/filterSort'
 import styles from './RadarFilterBar.module.css'
 
@@ -24,6 +25,11 @@ interface RadarFilterBarProps {
   value: RadarViewState
   onChange: (next: RadarViewState) => void
   onReset: () => void
+  /**
+   * A Radar without Trades (a Simulation's): no activity or trade filters, no
+   * flat view, and only the sort keys that read the card.
+   */
+  withoutTrades?: boolean
 }
 
 interface PillGroupProps<T extends string> {
@@ -133,7 +139,7 @@ const SORT_KEYS: readonly SortKey[] = [
   'convergence',
 ]
 
-export function RadarFilterBar({ value, onChange, onReset }: RadarFilterBarProps) {
+export function RadarFilterBar({ value, onChange, onReset, withoutTrades = false }: RadarFilterBarProps) {
   const patchTicker = (patch: Partial<TickerScope>) =>
     onChange({ ...value, ticker: { ...value.ticker, ...patch } })
   const patchTrade = (patch: Partial<TradeScope>) =>
@@ -185,12 +191,14 @@ export function RadarFilterBar({ value, onChange, onReset }: RadarFilterBarProps
           value={value.ticker.divergence}
           onChange={(divergence) => patchTicker({ divergence })}
         />
-        <PillGroup
-          label="Activity"
-          options={ACTIVITY_OPTIONS}
-          value={value.ticker.activity}
-          onChange={(activity) => patchTicker({ activity })}
-        />
+        {!withoutTrades && (
+          <PillGroup
+            label="Activity"
+            options={ACTIVITY_OPTIONS}
+            value={value.ticker.activity}
+            onChange={(activity) => patchTicker({ activity })}
+          />
+        )}
         <label className={styles.toggle}>
           <input
             type="checkbox"
@@ -204,86 +212,92 @@ export function RadarFilterBar({ value, onChange, onReset }: RadarFilterBarProps
       <hr className={styles.divider} />
 
       <div className={styles.scopeRow}>
-        <span className={styles.scopeLabel}>Trade</span>
-        <PillGroup
-          label="Status"
-          options={STATUS_OPTIONS}
-          value={value.trade.status}
-          onChange={(status) => patchTrade({ status })}
-        />
-        <PillGroup
-          label="PnL"
-          options={PNL_OPTIONS}
-          value={value.trade.pnlSign}
-          onChange={(pnlSign) => patchTrade({ pnlSign })}
-        />
-        <PillGroup
-          label="Drift"
-          options={DRIFT_OPTIONS}
-          value={value.trade.drift}
-          onChange={(drift) => patchTrade({ drift })}
-        />
-        <div className={styles.group}>
-          <span className={styles.groupLabel}>Proximity</span>
-          <div className={styles.proximity}>
+        {!withoutTrades && (
+          <>
+            <span className={styles.scopeLabel}>Trade</span>
+            <PillGroup
+              label="Status"
+              options={STATUS_OPTIONS}
+              value={value.trade.status}
+              onChange={(status) => patchTrade({ status })}
+            />
+            <PillGroup
+              label="PnL"
+              options={PNL_OPTIONS}
+              value={value.trade.pnlSign}
+              onChange={(pnlSign) => patchTrade({ pnlSign })}
+            />
+            <PillGroup
+              label="Drift"
+              options={DRIFT_OPTIONS}
+              value={value.trade.drift}
+              onChange={(drift) => patchTrade({ drift })}
+            />
+            <div className={styles.group}>
+              <span className={styles.groupLabel}>Proximity</span>
+              <div className={styles.proximity}>
+                <label className={styles.toggle}>
+                  <input
+                    type="checkbox"
+                    checked={proximity !== null}
+                    onChange={(e) =>
+                      patchTrade({
+                        proximity: e.target.checked
+                          ? { target: proximityTarget, withinPct: proximityPct }
+                          : null,
+                      })
+                    }
+                    aria-label="Enable proximity filter"
+                  />
+                  on
+                </label>
+                <select
+                  className={styles.proximitySelect}
+                  value={proximityTarget}
+                  disabled={proximity === null}
+                  onChange={(e) =>
+                    proximity &&
+                    patchTrade({ proximity: { ...proximity, target: e.target.value as ProximityTarget } })
+                  }
+                  aria-label="Proximity target"
+                >
+                  <option value="sl">SL</option>
+                  <option value="tp">TP</option>
+                  <option value="pe">PE</option>
+                </select>
+                <input
+                  type="number"
+                  min={1}
+                  max={100}
+                  step={1}
+                  className={styles.proximityInput}
+                  value={proximityPct}
+                  disabled={proximity === null}
+                  onChange={(e) => {
+                    const pct = Number(e.target.value)
+                    if (proximity && Number.isFinite(pct)) {
+                      patchTrade({ proximity: { ...proximity, withinPct: pct } })
+                    }
+                  }}
+                  aria-label="Proximity percentage"
+                />
+                <span className={styles.groupLabel}>%</span>
+              </div>
+            </div>
+          </>
+        )}
+
+        <div className={styles.sortArea}>
+          {!withoutTrades && (
             <label className={styles.toggle}>
               <input
                 type="checkbox"
-                checked={proximity !== null}
-                onChange={(e) =>
-                  patchTrade({
-                    proximity: e.target.checked
-                      ? { target: proximityTarget, withinPct: proximityPct }
-                      : null,
-                  })
-                }
-                aria-label="Enable proximity filter"
+                checked={value.flatView}
+                onChange={(e) => onChange({ ...value, flatView: e.target.checked })}
               />
-              on
+              Flat view
             </label>
-            <select
-              className={styles.proximitySelect}
-              value={proximityTarget}
-              disabled={proximity === null}
-              onChange={(e) =>
-                proximity &&
-                patchTrade({ proximity: { ...proximity, target: e.target.value as ProximityTarget } })
-              }
-              aria-label="Proximity target"
-            >
-              <option value="sl">SL</option>
-              <option value="tp">TP</option>
-              <option value="pe">PE</option>
-            </select>
-            <input
-              type="number"
-              min={1}
-              max={100}
-              step={1}
-              className={styles.proximityInput}
-              value={proximityPct}
-              disabled={proximity === null}
-              onChange={(e) => {
-                const pct = Number(e.target.value)
-                if (proximity && Number.isFinite(pct)) {
-                  patchTrade({ proximity: { ...proximity, withinPct: pct } })
-                }
-              }}
-              aria-label="Proximity percentage"
-            />
-            <span className={styles.groupLabel}>%</span>
-          </div>
-        </div>
-
-        <div className={styles.sortArea}>
-          <label className={styles.toggle}>
-            <input
-              type="checkbox"
-              checked={value.flatView}
-              onChange={(e) => onChange({ ...value, flatView: e.target.checked })}
-            />
-            Flat view
-          </label>
+          )}
           <span className={styles.groupLabel}>Sort</span>
           <select
             className={styles.sortSelect}
@@ -294,7 +308,7 @@ export function RadarFilterBar({ value, onChange, onReset }: RadarFilterBarProps
             }}
             aria-label="Sort by"
           >
-            {SORT_KEYS.map((key) => (
+            {(withoutTrades ? CARD_SORT_KEYS : SORT_KEYS).map((key) => (
               <option key={key} value={key}>
                 {SORT_KEY_LABELS[key]}
               </option>

@@ -217,3 +217,97 @@ export interface TrainingRecordResponse {
     horizons: TrainingRecordHorizonDTO[]
   }[]
 }
+
+// ── Playing a Simulation (#158) ──
+
+export interface SimulationStartRequestDTO {
+  mode: SimulationModeDTO
+  horizon_months: 3 | 6 | 12
+  benchmark?: string
+  currency?: string
+  capital?: number
+  fee?: number
+  /** Named only. */
+  start_date?: string
+}
+
+export interface SimulationPivotDTO {
+  /** Into the served RSI series; negative when before its start. */
+  index: number
+  rsi: number
+  price: number | null
+  /** Null when Blind. */
+  date: string | null
+  /** Sessions back from the card's last close (≤ 0). */
+  session_offset: number
+}
+
+export interface SimulationDivergenceDTO {
+  pivots: SimulationPivotDTO[]
+  rsi_slope: number
+  price_slope_pct: number
+  touch_count: number
+  strength: 'weak' | 'moderate' | 'strong'
+}
+
+export interface SimulationRegressionDTO {
+  slope: number | null
+  slope_pct: number | null
+  annualized_tir: number | null
+  r2: number | null
+}
+
+/** An instrument's or the Benchmark's card on the Simulation Date, as the engine computed it. */
+export interface SimulationCardDTO {
+  /** The Symbol when Named, the alias when Blind ("Instrument 17", "Benchmark A"). */
+  id: string
+  symbol: string | null
+  name: string | null
+  market: string | null
+  exchange: string | null
+  last_close: { close: number | null; date: string | null; session_offset: number } | null
+  sma: {
+    sma5: number | null
+    sma20: number | null
+    sma50: number | null
+    sma200: number | null
+    structure: string | null
+    bullish_score: number | null
+  }
+  sma_proportions: { key: 'P' | '5' | '20' | '50' | '200'; value: number | null; position: number }[]
+  price_changes: {
+    avg_change_50d: number | null
+    avg_change_pct_50d: number | null
+    avg_change_5d: number | null
+    avg_change_pct_5d: number | null
+  }
+  linear_regression: { lr20: SimulationRegressionDTO; lr50: SimulationRegressionDTO; lr200: SimulationRegressionDTO }
+  rsi: {
+    series: (number | null)[]
+    latest: number | null
+    pivots: { highs: SimulationPivotDTO[]; lows: SimulationPivotDTO[] }
+    divergence: { bearish: SimulationDivergenceDTO | null; bullish: SimulationDivergenceDTO | null }
+  }
+  momentum: { r1m: number | null; r3m: number | null; r6m: number | null; r1y: number | null; score: number | null } | null
+  error: string | null
+}
+
+export interface SimulationRadarResponse {
+  simulation_id: number
+  status: 'pending' | 'ready'
+  sessions_elapsed: number
+  date: string | null
+  instruments: SimulationCardDTO[]
+  benchmark: SimulationCardDTO | null
+}
+
+export interface SimulationOrderRequestDTO {
+  side: 'buy' | 'sell'
+  instrument: string
+  amount?: number
+  units?: number
+  fraction?: number
+  rationale?: string
+}
+
+export type SimulationAdvanceRequestDTO = { sessions: number } | { to_horizon: true }

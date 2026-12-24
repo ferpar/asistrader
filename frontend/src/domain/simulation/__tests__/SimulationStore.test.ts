@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { SimulationStore } from '../SimulationStore'
 import { disclosure } from '../disclosure'
 import { InMemorySimulationRepository } from '../testing/InMemorySimulationRepository'
@@ -83,5 +83,51 @@ describe('disclosure', () => {
     expect(d.instrument('Instrument 99')).toBeNull()
     expect(d.date(1)).toBe('2019-06-04')
     expect(d.date(99)).toBeNull()
+  })
+
+  describe('awaiting a Reveal', () => {
+    afterEach(() => {
+      vi.useRealTimers()
+    })
+
+    it('reads a revealing Simulation again until its Reveal is stored, then stops', async () => {
+      vi.useFakeTimers()
+      const repo = new InMemorySimulationRepository([blindStored({ status: 'revealing' })])
+      const store = new SimulationStore(repo, 1000)
+      await store.loadReview(1)
+      expect(store.review$.get()?.reveal).toEqual({ status: 'pending' })
+
+      await vi.advanceTimersByTimeAsync(1000)
+      expect(repo.revealReads).toBe(2)
+      expect(store.reviewLoading$.get()).toBe(false)
+      repo.simulations[0] = { ...repo.simulations[0], simulation: { ...repo.simulations[0].simulation, status: 'revealed' }, reveal: REVEAL }
+      await vi.advanceTimersByTimeAsync(1000)
+      expect(store.review$.get()?.reveal?.status).toBe('ready')
+      expect(store.review$.get()?.simulation.status).toBe('revealed')
+
+      await vi.advanceTimersByTimeAsync(5000)
+      expect(repo.revealReads).toBe(3)
+    })
+
+    it('stops reading again once the page is left', async () => {
+      vi.useFakeTimers()
+      const repo = new InMemorySimulationRepository([blindStored({ status: 'revealing' })])
+      const store = new SimulationStore(repo, 1000)
+      await store.loadReview(1)
+      store.stopReviewPolling()
+
+      await vi.advanceTimersByTimeAsync(5000)
+      expect(repo.revealReads).toBe(1)
+    })
+
+    it("doesn't poll a running or revealed Simulation", async () => {
+      vi.useFakeTimers()
+      const repo = new InMemorySimulationRepository([blindStored(), blindStored({ id: 2, status: 'revealed' }, REVEAL)])
+      const store = new SimulationStore(repo, 1000)
+      await store.loadReview(1)
+      await store.loadReview(2)
+      await vi.advanceTimersByTimeAsync(5000)
+      expect(repo.revealReads).toBe(1)
+    })
   })
 })

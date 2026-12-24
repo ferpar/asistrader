@@ -134,3 +134,7 @@ export function useApiKeyStore() {
 export function useSimulationStore() {
   return useContainer().simulationStore
 }
+
+export function useSimulationPlayStore() {
+  return useContainer().simulationPlayStore
+}

@@ -82,6 +82,7 @@ export function mapPortfolio(dto: SimulationPortfolioResponse): SimulatedPortfol
     currency: dto.currency,
     capital: Decimal.from(dto.capital),
     cash: Decimal.from(dto.cash),
+    availableCash: Decimal.from(dto.available_cash),
     totalValue: Decimal.from(dto.total_value),
     totalReturnPct: dto.total_return_pct,
     performanceIndex: dto.performance_index,

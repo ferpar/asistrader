@@ -131,4 +131,20 @@ describe('RadarFilterBar', () => {
     fireEvent.click(screen.getByRole('button', { name: /reset/i }))
     expect(onReset).toHaveBeenCalledTimes(1)
   })
+
+  it('offers only the card filters and sorts on a Radar without Trades', () => {
+    render(<RadarFilterBar value={DEFAULT_VIEW_STATE} onChange={vi.fn()} onReset={vi.fn()} withoutTrades />)
+
+    expect(screen.getByRole('group', { name: 'Structure' })).toBeTruthy()
+    expect(screen.getByRole('group', { name: 'Divergence' })).toBeTruthy()
+    for (const tradeGroup of ['Activity', 'Status', 'PnL', 'Drift']) {
+      expect(screen.queryByRole('group', { name: tradeGroup })).toBeNull()
+    }
+    expect(screen.queryByLabelText('Enable proximity filter')).toBeNull()
+    expect(screen.queryByText('Flat view')).toBeNull()
+    const sorts = within(screen.getByLabelText('Sort by'))
+      .getAllByRole('option')
+      .map((o) => o.textContent)
+    expect(sorts).toEqual(['Symbol', 'Trend (LR 50d)', 'Momentum Score', 'RSI', 'Divergence strength'])
+  })
 })

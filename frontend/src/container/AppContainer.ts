@@ -39,6 +39,8 @@ import { HttpApiKeyRepository } from '../domain/apiKey/HttpApiKeyRepository'
 import { ApiKeyStore } from '../domain/apiKey/ApiKeyStore'
 import { HttpSimulationRepository } from '../domain/simulation/HttpSimulationRepository'
 import { SimulationStore } from '../domain/simulation/SimulationStore'
+import { HttpSimulationPlayRepository } from '../domain/simulation/HttpSimulationPlayRepository'
+import { SimulationPlayStore } from '../domain/simulation/SimulationPlayStore'
 import { AppContainer } from './types'
 
 export function createAppContainer(): AppContainer {
@@ -86,6 +88,7 @@ export function createAppContainer(): AppContainer {
   const vigorThresholdStore = new VigorThresholdStore(new HttpVigorThresholdRepository(baseUrl, getAccessToken))
   const apiKeyStore = new ApiKeyStore(new HttpApiKeyRepository(baseUrl, getAccessToken))
   const simulationStore = new SimulationStore(new HttpSimulationRepository(baseUrl, getAccessToken))
+  const simulationPlayStore = new SimulationPlayStore(new HttpSimulationPlayRepository(baseUrl, getAccessToken))
   return {
     authStore,
     routerStore,
@@ -113,5 +116,6 @@ export function createAppContainer(): AppContainer {
     vigorThresholdStore,
     apiKeyStore,
     simulationStore,
+    simulationPlayStore,
   }
 }

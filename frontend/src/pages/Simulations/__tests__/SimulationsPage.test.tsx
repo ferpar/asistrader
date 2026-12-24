@@ -108,8 +108,9 @@ describe('a Simulation', () => {
     expect(screen.getByRole('heading', { name: 'Simulation not found' })).toBeTruthy()
   })
 
-  it('shows a running Blind Simulation only as its Player sees it', async () => {
-    const { container, repo } = renderPage('1', [blindStored()])
+  it("shows an agent's running Blind Simulation only as its Player sees it", async () => {
+    // The user's own running Simulations open to be played (SimulationPlayPage.test.tsx).
+    const { container, repo } = renderPage('1', [blindStored({ player: { apiKeyId: 7, name: 'Claude' } })])
 
     await screen.findByRole('heading', { name: 'Holdings' })
     expect(screen.getAllByText('Instrument 17').length).toBeGreaterThan(0)

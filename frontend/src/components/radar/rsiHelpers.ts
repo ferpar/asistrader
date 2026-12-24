@@ -1,5 +1,5 @@
 import { RSI_OVERBOUGHT, RSI_OVERSOLD } from '../../domain/radar/indicators'
-import type { DivergenceSignal } from '../../domain/radar/types'
+import type { DivergenceSignal, RsiPivot } from '../../domain/radar/types'
 import styles from './RadarTickerCard.module.css'
 
 /** Sign-coloring class for an RSI value: bearish in overbought, bullish in
@@ -12,12 +12,25 @@ export function getRsiTone(value: number | null): string {
   return ''
 }
 
+/** A day on a Blind Simulation's card: sessions back from its last close (`offset` ≤ 0). */
+export function sessionsAgoLabel(offset: number): string {
+  const back = Math.abs(offset)
+  if (back === 0) return 'last session'
+  return back === 1 ? '1 session ago' : `${back} sessions ago`
+}
+
+/** A pivot's day: its date, or, where dates are hidden, how many sessions back it was. */
+export function pivotDay(p: RsiPivot): string {
+  if (p.date !== null) return p.date
+  return p.sessionOffset === undefined ? '—' : sessionsAgoLabel(p.sessionOffset)
+}
+
 export function divergenceRange(d: DivergenceSignal): string {
-  return `${d.pivots[0].date} → ${d.pivots[d.pivots.length - 1].date}`
+  return `${pivotDay(d.pivots[0])} → ${pivotDay(d.pivots[d.pivots.length - 1])}`
 }
 
 export function divergenceTitle(d: DivergenceSignal): string {
   return `${d.touchCount} touches · ${d.strength}\nPivots: ${d.pivots
-    .map((p) => p.date)
+    .map(pivotDay)
     .join(', ')}`
 }
