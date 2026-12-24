@@ -37,6 +37,7 @@ from asistrader.models.schemas import (
 from asistrader.services.portfolio_computation_service import PortfolioReplayError
 from asistrader.simulation import clock, orders, portfolio_views, presentation, reveal, service, training_record
 from asistrader.simulation.orders import (
+    BacktestChoiceError,
     ChoiceError,
     OrderNotFoundError,
     OrderNotPendingError,
@@ -126,8 +127,11 @@ def get_simulation_radar(
 
 def _choice_error(e: ChoiceError) -> HTTPException:
     """409 for a choice the Simulation's state refuses now (at its Horizon,
-    Radar not ready, order no longer pending), 422 for one its rules refuse."""
-    conflict = isinstance(e, (SimulationNotActiveError, RadarPendingError, OrderNotPendingError))
+    Radar not ready, order no longer pending, a Backtest's), 422 for one its
+    rules refuse."""
+    conflict = isinstance(
+        e, (SimulationNotActiveError, RadarPendingError, OrderNotPendingError, BacktestChoiceError)
+    )
     return HTTPException(status_code=409 if conflict else 422, detail=str(e))
 
 

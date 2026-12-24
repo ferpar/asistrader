@@ -1151,8 +1151,10 @@ class SimulationStatus(str, PyEnum):
 class Simulation(Base):
     """A Simulation (GLOSSARY.md, ADR 0011): a Player placed on a past date,
     seeing nothing after its Simulation Date. Its settings are fixed when it
-    starts. The Player is the user (`api_key_id` NULL) or one of the user's
-    API keys.
+    starts. The Player is the user (`api_key_id` and `selection_rule_id`
+    NULL), one of the user's API keys, or one of their Selection Rules: a
+    Backtest (#159, `simulation.backtest`; its rule as it ran in
+    `backtest`).
 
     `fee` is a fraction of each fill (0.001 = 0.1%), `capital` the Cash it
     starts with, in `currency`: its Simulated Portfolio's (`portfolio_id`)
@@ -1164,6 +1166,7 @@ class Simulation(Base):
     id = Column(Integer, primary_key=True)
     user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
     api_key_id = Column(Integer, ForeignKey("api_keys.id"), nullable=True, index=True)
+    selection_rule_id = Column(Integer, ForeignKey("selection_rules.id"), nullable=True, index=True)
     mode = Column(
         Enum(SimulationMode, name="simulationmode", values_callable=lambda x: [e.value for e in x]),
         nullable=False,
@@ -1187,6 +1190,8 @@ class Simulation(Base):
     )
 
     api_key_rel = relationship("ApiKey")
+    selection_rule_rel = relationship("SelectionRule")
+    backtest = relationship("SimulationBacktest", uselist=False, cascade="all, delete-orphan", passive_deletes=True)
     portfolio = relationship("Portfolio")
     orders = relationship(
         "SimulationOrder",
@@ -1197,6 +1202,77 @@ class Simulation(Base):
     instruments = relationship(
         "SimulationInstrument", cascade="all, delete-orphan", passive_deletes=True
     )
+
+    __table_args__ = (
+        # A Player is the user, one of their keys, or one of their Selection Rules.
+        CheckConstraint(
+            "api_key_id IS NULL OR selection_rule_id IS NULL", name="ck_simulations_one_player"
+        ),
+    )
+
+    @property
+    def is_backtest(self) -> bool:
+        """A Backtest: its Player is a Selection Rule (GLOSSARY.md)."""
+        return self.selection_rule_id is not None
+
+
+class SelectionRule(Base):
+    """A Selection Rule (GLOSSARY.md, #159): a Radar Preset (`preset_id`),
+    how many of its top instruments to hold (`top_n`, equally weighted) and
+    every how many Benchmark sessions to rebalance (`rebalance_sessions`).
+    Its Backtests (`Simulation.selection_rule_id`) play under its name, so
+    deleting it sets `deleted_at` and keeps the row; a deleted Preset leaves
+    it with none (`preset_id` NULL), unable to run until another is picked."""
+
+    __tablename__ = "selection_rules"
+
+    id = Column(Integer, primary_key=True)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    name = Column(String(100), nullable=False)
+    preset_id = Column(Integer, ForeignKey("radar_preset.id", ondelete="SET NULL"), nullable=True)
+    top_n = Column(Integer, nullable=False)
+    rebalance_sessions = Column(Integer, nullable=False)
+    created_at = Column(
+        DateTime(timezone=True), nullable=False, default=lambda: datetime.now(timezone.utc)
+    )
+    updated_at = Column(
+        DateTime(timezone=True),
+        nullable=False,
+        default=lambda: datetime.now(timezone.utc),
+        onupdate=lambda: datetime.now(timezone.utc),
+    )
+    deleted_at = Column(DateTime(timezone=True), nullable=True)
+
+    preset = relationship("RadarPreset")
+
+    __table_args__ = (
+        # A Player goes by the rule's name, so live rules' names are unique per user.
+        Index(
+            "uq_selection_rules_user_live_name",
+            "user_id",
+            "name",
+            unique=True,
+            postgresql_where=text("deleted_at IS NULL"),
+            sqlite_where=text("deleted_at IS NULL"),
+        ),
+    )
+
+
+class SimulationBacktest(Base):
+    """A Backtest's Selection Rule as it ran (#159): its Preset (name and
+    config), N and cadence, copied when it started, so editing the rule or
+    its Preset later changes no past Backtest. (The Player's name stays the
+    rule's, as a key's does.)"""
+
+    __tablename__ = "simulation_backtests"
+
+    simulation_id = Column(
+        Integer, ForeignKey("simulations.id", ondelete="CASCADE"), primary_key=True
+    )
+    preset_name = Column(String, nullable=False)
+    preset_config = Column(JSON, nullable=False)
+    top_n = Column(Integer, nullable=False)
+    rebalance_sessions = Column(Integer, nullable=False)
 
 
 class SimulationInstrument(Base):

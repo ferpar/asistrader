@@ -122,6 +122,17 @@ class OrderNotFoundError(Exception):
     pass
 
 
+class BacktestChoiceError(ChoiceError):
+    """A Backtest's choices are its Selection Rule's (#159): nobody else
+    places, cancels or advances them."""
+
+
+def ensure_player_choices(simulation: Simulation) -> None:
+    """Refuse a choice made by hand in a Backtest."""
+    if simulation.is_backtest:
+        raise BacktestChoiceError("A Backtest's choices are its Selection Rule's")
+
+
 def locked(db: Session, simulation: Simulation) -> Simulation:
     """`simulation` re-read under a row lock (Postgres), so two steps of one
     Simulation don't interleave."""
@@ -168,6 +179,7 @@ def place_order(db: Session, player: Player, simulation: Simulation, request: Or
     """Place a Buy or Sell on the Simulation Date, pending until the clock
     moves past it. Committed. Raises a `ChoiceError` for one the rules
     refuse."""
+    ensure_player_choices(simulation)
     simulation = locked(db, simulation)
     ensure_active(simulation)
     rationale = (request.rationale or "").strip() or None
@@ -251,6 +263,7 @@ def get_order(simulation: Simulation, order_id: int) -> SimulationOrder:
 
 def cancel_order(db: Session, simulation: Simulation, order_id: int) -> SimulationOrder:
     """Cancel a pending order (before the clock moves past it). Committed."""
+    ensure_player_choices(simulation)
     simulation = locked(db, simulation)
     ensure_active(simulation)
     order = get_order(simulation, order_id)

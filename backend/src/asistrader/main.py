@@ -21,6 +21,7 @@ from asistrader.api.irr import router as irr_router
 from asistrader.api.market_data import router as market_data_router
 from asistrader.api.portfolios import router as portfolios_router
 from asistrader.api.radar_presets import router as radar_presets_router
+from asistrader.api.selection_rules import router as selection_rules_router
 from asistrader.api.simulations import router as simulations_router
 from asistrader.api.strategies import router as strategies_router
 from asistrader.api.tickers import router as tickers_router
@@ -132,6 +133,7 @@ app.include_router(convictions_router)
 app.include_router(vigor_router)
 app.include_router(vigor_thresholds_router)
 app.include_router(simulations_router)
+app.include_router(selection_rules_router)
 
 # The MCP server for AI agents playing Simulations (#156, ADR 0011): a plain
 # route outside FastAPI's dependencies, so it checks API keys itself (keys

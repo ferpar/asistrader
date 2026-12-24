@@ -1,0 +1,38 @@
+.form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.75rem;
+  padding: 0.75rem;
+  margin-bottom: 1rem;
+  border: 1px solid var(--color-border);
+  border-radius: 6px;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  font-size: 0.85rem;
+}
+
+.field input,
+.field select {
+  padding: 0.3rem 0.4rem;
+  font: inherit;
+}
+
+.narrow {
+  width: 6rem;
+}
+
+.actions {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.problem {
+  color: var(--color-error-dark);
+  font-size: 0.85rem;
+  white-space: normal;
+}

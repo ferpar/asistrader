@@ -104,6 +104,8 @@ export const SimulationDetailPage = observer(function SimulationDetailPage({ sim
           </span>{' '}
           · {sessionLabel(simulation.sessionsElapsed).toLowerCase()}
           {simulation.startDate && ` · ${simulation.startDate} to ${simulation.horizonDate}`}
+          {simulation.backtest &&
+            ` · Backtest: top ${simulation.backtest.topN} of ${simulation.backtest.presetName}, rebalanced every ${simulation.backtest.rebalanceSessions} sessions`}
         </span>
       </header>
       <Banner review={review} />

@@ -25,6 +25,7 @@ import { VigorThresholdStore } from '../domain/grade/VigorThresholdStore'
 import { ApiKeyStore } from '../domain/apiKey/ApiKeyStore'
 import { SimulationStore } from '../domain/simulation/SimulationStore'
 import { SimulationPlayStore } from '../domain/simulation/SimulationPlayStore'
+import { SelectionRuleStore } from '../domain/selectionRule/SelectionRuleStore'
 
 export interface AppContainer {
   authStore: AuthStore
@@ -54,4 +55,5 @@ export interface AppContainer {
   apiKeyStore: ApiKeyStore
   simulationStore: SimulationStore
   simulationPlayStore: SimulationPlayStore
+  selectionRuleStore: SelectionRuleStore
 }

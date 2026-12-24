@@ -97,12 +97,13 @@ def test_simulation_jobs_run_on_their_own_queue() -> None:
     radar = queue_app.tasks["asistrader.tasks.compute_simulation_radar"]
     reveal = queue_app.tasks["asistrader.tasks.compute_simulation_reveal"]
     stale = queue_app.tasks["asistrader.tasks.reveal_stale_simulations"]
-    assert radar.queue == reveal.queue == stale.queue == tasks.SIMULATION_QUEUE == "simulation"
-    assert radar.retry_strategy is reveal.retry_strategy is DEFAULT_RETRY
+    step = queue_app.tasks["asistrader.tasks.backtest_step"]
+    assert radar.queue == reveal.queue == stale.queue == step.queue == tasks.SIMULATION_QUEUE == "simulation"
+    assert radar.retry_strategy is reveal.retry_strategy is step.retry_strategy is DEFAULT_RETRY
     assert stale.queueing_lock == "reveal_stale_simulations"
     # Every other task stays on the default worker's queues (procrastinate's
     # own on `builtin`).
-    simulation = {radar.name, reveal.name, stale.name}
+    simulation = {radar.name, reveal.name, stale.name, step.name}
     others = {t.queue for name, t in queue_app.tasks.items() if name not in simulation}
     assert others == {"default", "builtin"}
 

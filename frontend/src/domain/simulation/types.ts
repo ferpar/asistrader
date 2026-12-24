@@ -38,18 +38,37 @@ export const STATUS_LABELS: Record<SimulationStatus, string> = {
 
 export const MODE_LABELS: Record<SimulationMode, string> = { blind: 'Blind', named: 'Named' }
 
-/** Who plays: the user (`apiKeyId` null) or one of their agents, by its key's name. */
+/**
+ * Who plays: the user (`apiKeyId` and `selectionRuleId` null), one of their
+ * agents (by its key's name) or, in a Backtest, one of their Selection Rules
+ * (by the rule's name).
+ */
 export interface SimulationPlayer {
   apiKeyId: number | null
   name: string | null
+  selectionRuleId?: number | null
+}
+
+/** A Backtest's Selection Rule as it ran: its Preset's name, N and cadence (Benchmark sessions). */
+export interface BacktestRule {
+  presetName: string
+  topN: number
+  rebalanceSessions: number
 }
 
 /** A day as a Blind Simulation counts it: Benchmark sessions since the start (0). */
 export const sessionLabel = (session: number) => `Session ${session}`
 
-/** A Player as the record names it: "You", or the key's name. */
-export function playerLabel(player: { name: string | null }): string {
+/** A Player as the record names it: "You", the key's name, or "Rule: " and the Selection Rule's name. */
+export function playerLabel(player: { name: string | null; selectionRuleId?: number | null }): string {
+  if (player.selectionRuleId != null) return `Rule: ${player.name ?? ''}`
   return player.name ?? 'You'
+}
+
+/** A stable key for a Player in a list. */
+export function playerKey(player: { apiKeyId: number | null; selectionRuleId?: number | null }): string {
+  if (player.selectionRuleId != null) return `rule-${player.selectionRuleId}`
+  return player.apiKeyId != null ? `key-${player.apiKeyId}` : 'you'
 }
 
 /** A revealed Simulation's score against one baseline; null when it didn't apply. */
@@ -85,6 +104,8 @@ export interface Simulation {
   horizonDate: string | null
   /** Its scores once revealed; null before, and when the Reveal failed. */
   reveal: RevealSummary | null
+  /** A Backtest's rule as it ran (its Player is the rule); null or absent for a Simulation. */
+  backtest?: BacktestRule | null
 }
 
 /** A Holding on the Simulation Date: an alias, a rebased price and units on that basis when Blind. */

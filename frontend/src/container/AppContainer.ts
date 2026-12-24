@@ -41,6 +41,8 @@ import { HttpSimulationRepository } from '../domain/simulation/HttpSimulationRep
 import { SimulationStore } from '../domain/simulation/SimulationStore'
 import { HttpSimulationPlayRepository } from '../domain/simulation/HttpSimulationPlayRepository'
 import { SimulationPlayStore } from '../domain/simulation/SimulationPlayStore'
+import { HttpSelectionRuleRepository } from '../domain/selectionRule/HttpSelectionRuleRepository'
+import { SelectionRuleStore } from '../domain/selectionRule/SelectionRuleStore'
 import { AppContainer } from './types'
 
 export function createAppContainer(): AppContainer {
@@ -89,6 +91,10 @@ export function createAppContainer(): AppContainer {
   const apiKeyStore = new ApiKeyStore(new HttpApiKeyRepository(baseUrl, getAccessToken))
   const simulationStore = new SimulationStore(new HttpSimulationRepository(baseUrl, getAccessToken))
   const simulationPlayStore = new SimulationPlayStore(new HttpSimulationPlayRepository(baseUrl, getAccessToken))
+  const selectionRuleStore = new SelectionRuleStore(
+    new HttpSelectionRuleRepository(baseUrl, getAccessToken),
+    radarPresetRepo,
+  )
   return {
     authStore,
     routerStore,
@@ -117,5 +123,6 @@ export function createAppContainer(): AppContainer {
     apiKeyStore,
     simulationStore,
     simulationPlayStore,
+    selectionRuleStore,
   }
 }

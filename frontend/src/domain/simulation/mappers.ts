@@ -43,7 +43,11 @@ export function mapSimulation(dto: SimulationDTO): Simulation {
     id: dto.id,
     mode: dto.mode,
     status: dto.status,
-    player: { apiKeyId: dto.player.api_key_id, name: dto.player.name },
+    player: {
+      apiKeyId: dto.player.api_key_id,
+      name: dto.player.name,
+      selectionRuleId: dto.player.selection_rule_id ?? null,
+    },
     horizonMonths: dto.horizon_months,
     benchmark: dto.benchmark,
     currency: dto.currency,
@@ -55,6 +59,13 @@ export function mapSimulation(dto: SimulationDTO): Simulation {
     horizonDate: dto.horizon_date,
     reveal: dto.reveal
       ? { totalReturn: dto.reveal.total_return, baselines: dto.reveal.baselines.map(mapBaselineReturn) }
+      : null,
+    backtest: dto.backtest
+      ? {
+          presetName: dto.backtest.preset_name,
+          topN: dto.backtest.top_n,
+          rebalanceSessions: dto.backtest.rebalance_sessions,
+        }
       : null,
   }
 }
@@ -181,7 +192,12 @@ export function mapReveal(dto: SimulationRevealResponse): Reveal {
 export function mapTrainingRecord(dto: TrainingRecordResponse): TrainingRecord {
   return {
     players: dto.players.map((p) => ({
-      player: { apiKeyId: p.player.api_key_id, name: p.player.name, revoked: p.player.revoked },
+      player: {
+        apiKeyId: p.player.api_key_id,
+        name: p.player.name,
+        revoked: p.player.revoked,
+        selectionRuleId: p.player.selection_rule_id ?? null,
+      },
       horizons: p.horizons.map((h) => ({
         horizonMonths: h.horizon_months,
         methodVersion: h.method_version,

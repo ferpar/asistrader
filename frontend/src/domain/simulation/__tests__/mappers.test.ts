@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { mapPerformance, mapPortfolio, mapReveal, mapSimulation, mapTrainingRecord, mapTransaction } from '../mappers'
 import type { SimulationDTO, SimulationRevealResponse } from '../../../types/simulation'
+import { playerLabel } from '../types'
 
 const simulationDto: SimulationDTO = {
   id: 3,
@@ -81,7 +82,8 @@ const revealDto: SimulationRevealResponse = {
 describe('simulation mappers', () => {
   it('maps a Simulation with its Player and its revealed scores', () => {
     const simulation = mapSimulation(simulationDto)
-    expect(simulation.player).toEqual({ apiKeyId: 7, name: 'Claude' })
+    expect(simulation.player).toEqual({ apiKeyId: 7, name: 'Claude', selectionRuleId: null })
+    expect(simulation.backtest).toBeNull()
     expect(simulation.horizonMonths).toBe(6)
     expect(simulation.capital.toNumber()).toBe(10000)
     expect(simulation.sessionsElapsed).toBe(126)
@@ -189,6 +191,17 @@ describe('simulation mappers', () => {
     expect(mapReveal({ ...empty, status: 'failed', failure: 'No bars' })).toEqual({ status: 'failed', failure: 'No bars' })
   })
 
+  it("maps a Backtest: its Player is its Selection Rule, with the rule as it ran", () => {
+    const simulation = mapSimulation({
+      ...simulationDto,
+      player: { api_key_id: null, name: 'Steepest two', selection_rule_id: 3 },
+      backtest: { preset_name: 'Rising', top_n: 2, rebalance_sessions: 5 },
+    })
+    expect(simulation.player).toEqual({ apiKeyId: null, name: 'Steepest two', selectionRuleId: 3 })
+    expect(simulation.backtest).toEqual({ presetName: 'Rising', topN: 2, rebalanceSessions: 5 })
+    expect(playerLabel(simulation.player)).toBe('Rule: Steepest two')
+  })
+
   it('maps the Training Record per Player and Horizon', () => {
     const record = mapTrainingRecord({
       players: [
@@ -213,7 +226,7 @@ describe('simulation mappers', () => {
       ],
     })
     const [player] = record.players
-    expect(player.player).toEqual({ apiKeyId: 4, name: 'Old agent', revoked: true })
+    expect(player.player).toEqual({ apiKeyId: 4, name: 'Old agent', revoked: true, selectionRuleId: null })
     expect(player.horizons[0].baselines[0]).toEqual({
       kind: 'benchmark',
       measure: 'price_return',

@@ -1,8 +1,9 @@
 """Background tasks run by the worker (ADR 0008): the hourly Vigor history
 refresh, the refresh of the series a write changed, the hourly Split
 Adjustments of live Trades, and queue maintenance. And, on the `simulation`
-queue run by a worker of its own, the Simulations' Radars and Reveals, and
-the daily ride of Simulations left running past their Horizon (ADR 0011).
+queue run by a worker of its own, the Simulations' Radars and Reveals, the
+Backtests' steps (#159), and the daily ride of Simulations left running
+past their Horizon (ADR 0011).
 
 Every Vigor history job shares one procrastinate `lock`, so no two of them
 ever run at once (the hourly run and a write's refresh would otherwise
@@ -298,8 +299,10 @@ def run_stale_simulations(today: date | None = None) -> int:
     since it started) to its Horizon, then queue the Reveal of every
     `revealing` Simulation (those, and any whose job was lost). Returns how
     many rode to their Horizon. A Simulation that can't move now (market
-    data unavailable) is logged and left for the next run."""
-    from asistrader.simulation import clock, reveal
+    data unavailable) is logged and left for the next run. And queue the
+    step of every running Backtest, in case its job was lost (a step
+    already done does nothing)."""
+    from asistrader.simulation import backtest, clock, reveal
 
     db = session_factory()
     try:
@@ -313,12 +316,20 @@ def run_stale_simulations(today: date | None = None) -> int:
                 continue
             moved += 1
         waiting = reveal.awaiting_reveal(db)
+        backtests = backtest.running(db)
     finally:
         db.close()
     for simulation_id in waiting:
         queue_simulation_reveal(simulation_id)
-    if moved or waiting:
-        logger.info("Stale Simulations: %d rode to their Horizon, %d Reveals queued", moved, len(waiting))
+    for simulation_id, day in backtests:
+        queue_backtest_step(simulation_id, day)
+    if moved or waiting or backtests:
+        logger.info(
+            "Stale Simulations: %d rode to their Horizon, %d Reveals queued, %d Backtests' steps queued",
+            moved,
+            len(waiting),
+            len(backtests),
+        )
     return moved
 
 
@@ -328,3 +339,65 @@ async def reveal_stale_simulations(timestamp: int | None = None) -> int:
     """Every started Simulation counts: one left running rides to its
     Horizon once that much calendar time has passed, and is revealed."""
     return await asyncio.to_thread(run_stale_simulations)
+
+
+# --- Backtests (#159) ----------------------------------------------------------
+
+
+def run_backtest_step(simulation_id: int, day: date, last_attempt: bool = False) -> bool:
+    """`backtest.run_step` in a session of its own, then queue what follows:
+    the next date's step, or at the Horizon the Reveal. On the last attempt
+    a failure is final: `backtest.mark_failed` records it instead of
+    raising. Returns whether the step ran."""
+    from asistrader.models.db import SimulationStatus
+    from asistrader.simulation import backtest
+
+    db = session_factory()
+    try:
+        try:
+            simulation = backtest.run_step(db, simulation_id, day)
+        except Exception as e:
+            db.rollback()
+            if not last_attempt:
+                raise
+            logger.exception("Backtest %s failed on %s on its last attempt", simulation_id, day)
+            backtest.mark_failed(db, simulation_id, f"{type(e).__name__}: {e}")
+            return False
+        if simulation is None:
+            return False
+        status, next_day = simulation.status, simulation.simulation_date
+    finally:
+        db.close()
+    if status is SimulationStatus.ACTIVE:
+        queue_backtest_step(simulation_id, next_day)
+    elif status is SimulationStatus.REVEALING:
+        queue_simulation_reveal(simulation_id)
+    return True
+
+
+@app.task(queue=SIMULATION_QUEUE, retry=DEFAULT_RETRY, pass_context=True)
+async def backtest_step(context: JobContext, simulation_id: int, day: str) -> bool:
+    """Rebalance a Backtest on `day` (ISO) and move it to its next
+    rebalance date, then queue the next step or its Reveal; nothing when it
+    isn't due on `day`. Queued by `queue_backtest_step`, one Backtest's
+    steps one at a time (`lock`). Retried on any failure (`DEFAULT_RETRY`);
+    when its last attempt fails too, the Backtest becomes `reveal_failed`."""
+    last = context.job.attempts >= (DEFAULT_RETRY.max_attempts or 0)
+    return await asyncio.to_thread(run_backtest_step, simulation_id, date.fromisoformat(day), last)
+
+
+def queue_backtest_step(simulation_id: int, day: date) -> bool:
+    """Queue `backtest_step` for a Backtest on `day` (call it after the
+    commit), unless that one is already waiting. Returns whether it queued.
+    Never raises: the daily `reveal_stale_simulations` queues it again."""
+    try:
+        backtest_step.configure(
+            queueing_lock=f"backtest_step:{simulation_id}:{day.isoformat()}",
+            lock=f"backtest:{simulation_id}",
+        ).defer(simulation_id=simulation_id, day=day.isoformat())
+    except AlreadyEnqueued:
+        return False
+    except Exception:
+        logger.exception("Couldn't queue Backtest %s's step on %s", simulation_id, day)
+        return False
+    return True

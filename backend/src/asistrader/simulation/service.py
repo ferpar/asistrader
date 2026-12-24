@@ -207,14 +207,43 @@ def start_simulation(
     and the Bars port's unavailable error."""
     if player.api_key is not None and settings.mode is not SimulationMode.BLIND:
         raise AgentsPlayBlindError("An agent always plays Blind")
-    if settings.horizon_months not in HORIZONS:
-        raise SimulationError(f"The Horizon must be one of {HORIZONS} months")
     if settings.start_date is not None and settings.mode is SimulationMode.BLIND:
         raise StartDateNotAllowedError("A Blind Simulation's start date is chosen for it, and hidden")
+    simulation = new_simulation(
+        db,
+        player.user.id,
+        settings,
+        today=today,
+        rng=rng,
+        revealed=reveal.revealed_windows(db, player),
+        api_key_id=player.api_key_id,
+    )
+    db.commit()
+    db.refresh(simulation)
+    return simulation
+
+
+def new_simulation(
+    db: Session,
+    user_id: int,
+    settings: SimulationSettings,
+    *,
+    today: date | None = None,
+    rng: random.Random | None = None,
+    revealed: Collection[tuple[date, date]] = (),
+    api_key_id: int | None = None,
+    selection_rule_id: int | None = None,
+) -> Simulation:
+    """A Simulation with `settings` (defaults filled in) and its Simulated
+    Portfolio, for the user's key or Selection Rule (`api_key_id`,
+    `selection_rule_id`; neither: the user), flushed, not committed. Raises a
+    `SimulationError` for settings it can't start with."""
+    if settings.horizon_months not in HORIZONS:
+        raise SimulationError(f"The Horizon must be one of {HORIZONS} months")
     benchmark = (settings.benchmark or DEFAULT_BENCHMARK).upper()
     if db.get(Benchmark, benchmark) is None:
         raise UnknownBenchmarkError(f"Unknown Benchmark: {benchmark}")
-    currency = settings.currency or default_currency(db, player.user.id)
+    currency = settings.currency or default_currency(db, user_id)
     if currency not in supported_currencies(db):
         raise UnsupportedCurrencyError(f"Unsupported currency: {currency}")
 
@@ -226,11 +255,12 @@ def start_simulation(
         today or date.today(),
         rng or random.SystemRandom(),
         settings.start_date,
-        revealed=reveal.revealed_windows(db, player),
+        revealed=revealed,
     )
     simulation = Simulation(
-        user_id=player.user.id,
-        api_key_id=player.api_key_id,
+        user_id=user_id,
+        api_key_id=api_key_id,
+        selection_rule_id=selection_rule_id,
         mode=settings.mode,
         status=SimulationStatus.ACTIVE,
         horizon_months=settings.horizon_months,
@@ -244,8 +274,6 @@ def start_simulation(
     db.add(simulation)
     db.flush()
     simulated_portfolio.create_portfolio(db, simulation)
-    db.commit()
-    db.refresh(simulation)
     return simulation
 
 
@@ -253,7 +281,11 @@ def _visible(player: Player):
     query = (
         select(Simulation)
         .where(Simulation.user_id == player.user.id)
-        .options(selectinload(Simulation.api_key_rel))
+        .options(
+            selectinload(Simulation.api_key_rel),
+            selectinload(Simulation.selection_rule_rel),
+            selectinload(Simulation.backtest),
+        )
     )
     if player.api_key is not None:
         query = query.where(Simulation.api_key_id == player.api_key.id)

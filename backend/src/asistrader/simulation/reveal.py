@@ -17,7 +17,7 @@ from the start date (100) to the Horizon, for the Simulated Portfolio and
 three baselines: the Benchmark (a price index, so a price return), the
 equal-weight universe of the start date (its stored Radar's instruments, or
 the universe recomputed) and its top N by Vigor on the start date (N the
-distinct instruments the Player bought). Here: the reads, the Player's fills
+distinct instruments the Player bought; a Backtest's rule's N). Here: the reads, the Player's fills
 from its Transactions (their recorded prices and FX rates, which the engine
 falls back on when bars or rates are missing), and each member's Vigor
 `as_of` the start date.
@@ -151,12 +151,14 @@ def compute(db: Session, simulation: Simulation) -> RevealScores:
 
     trades = _trades(transactions_of(db, simulation.portfolio_id))
     bought = tuple(dict.fromkeys(tx.ticker.upper() for tx in trades if tx.kind == TransactionKind.BUY.value))
+    # The top-Vigor baseline's N: a Backtest's rule's, a Player's how many it bought.
+    top_n = simulation.backtest.top_n if simulation.backtest is not None else len(bought)
     currency_of = {s.upper(): c for s, c in radar_store.candidates(db).items()}
     currency_of[benchmark] = benchmark_currency(db, simulation.benchmark)
     # An instrument whose currency is no longer known can't be bought by a
     # baseline (the Player's fills carry their own rates).
     universe = tuple(s for s in universe_on_start(db, simulation) if s.upper() in currency_of)
-    vigor = vigor_on(bars_port, universe, start) if bought else {}
+    vigor = vigor_on(bars_port, universe, start) if top_n else {}
 
     symbols = sorted({*bought, *universe, benchmark})
     currencies = {simulation.currency, *(currency_of[s] for s in symbols if s in currency_of)}
@@ -169,7 +171,7 @@ def compute(db: Session, simulation: Simulation) -> RevealScores:
         capital=float(simulation.capital),
         fee=float(simulation.fee),
     )
-    return engine.score(scoring, player_fills(db, simulation, trades), benchmark, universe, vigor, len(bought))
+    return engine.score(scoring, player_fills(db, simulation, trades), benchmark, universe, vigor, top_n)
 
 
 # --- Storing -------------------------------------------------------------------
@@ -209,27 +211,36 @@ def compute_and_store(db: Session, simulation_id: int) -> bool:
     return stored
 
 
-def mark_failed(db: Session, simulation_id: int, reason: str) -> bool:
-    """Record that a `revealing` Simulation's Reveal can't be computed:
-    `reason` stored, the status `reveal_failed`, for good. Returns whether
-    it did."""
+def mark_failed(
+    db: Session, simulation_id: int, reason: str, from_status: SimulationStatus = SimulationStatus.REVEALING
+) -> bool:
+    """Record that a `revealing` Simulation's Reveal can't be computed (or
+    that an `active` Backtest can't run, `from_status`): `reason` stored, the
+    status `reveal_failed`, for good. Returns whether it did."""
     simulation = db.get(Simulation, simulation_id)
-    if simulation is None or simulation.status is not SimulationStatus.REVEALING:
+    if simulation is None or simulation.status is not from_status:
         return False
     stored = _store(
         db,
         simulation,
         SimulationReveal(simulation_id=simulation.id, method_version=METHOD_VERSION, failure=reason[:MAX_FAILURE]),
         SimulationStatus.REVEAL_FAILED,
+        from_status,
     )
     if stored:
         logger.error("Reveal of Simulation %d failed for good: %s", simulation.id, reason)
     return stored
 
 
-def _store(db: Session, simulation: Simulation, row: SimulationReveal, status: SimulationStatus) -> bool:
+def _store(
+    db: Session,
+    simulation: Simulation,
+    row: SimulationReveal,
+    status: SimulationStatus,
+    from_status: SimulationStatus = SimulationStatus.REVEALING,
+) -> bool:
     simulation = locked(db, simulation)
-    if simulation.status is not SimulationStatus.REVEALING:
+    if simulation.status is not from_status:
         db.rollback()
         return False
     db.add(row)
@@ -272,8 +283,13 @@ def failures_many(db: Session, simulations: Sequence[Simulation]) -> dict[int, S
 
 def stale(db: Session, today: date) -> list[Simulation]:
     """Active Simulations whose Horizon has passed in calendar time since
-    they were started: left running, they ride to it and are revealed."""
-    active = db.scalars(select(Simulation).where(Simulation.status == SimulationStatus.ACTIVE).order_by(Simulation.id))
+    they were started: left running, they ride to it and are revealed.
+    Never a Backtest: its rule's job moves it (`backtest.running`)."""
+    active = db.scalars(
+        select(Simulation)
+        .where(Simulation.status == SimulationStatus.ACTIVE, Simulation.selection_rule_id.is_(None))
+        .order_by(Simulation.id)
+    )
     return [s for s in active if add_months(s.created_at.date(), s.horizon_months) < today]
 
 

@@ -50,6 +50,7 @@ from asistrader.models.schemas import (
     SimulationLastCloseSchema,
     SimulationMomentumSchema,
     SimulationPivotSchema,
+    SimulationBacktestSchema,
     SimulationPlayerSchema,
     SimulationPriceChangesSchema,
     SimulationBaselineReturnSchema,
@@ -152,12 +153,23 @@ def simulation_view(
     revealed (pass none before: nothing about its result shows)."""
     blind = is_blind(simulation)
     key = simulation.api_key_rel
+    rule = simulation.selection_rule_rel
+    backtest = simulation.backtest
     return SimulationSchema(
         id=simulation.id,
         mode=simulation.mode,
         status=simulation.status,
         player=SimulationPlayerSchema(
-            api_key_id=simulation.api_key_id, name=key.name if key is not None else None
+            api_key_id=simulation.api_key_id,
+            name=key.name if key is not None else rule.name if rule is not None else None,
+            selection_rule_id=simulation.selection_rule_id,
+        ),
+        backtest=None
+        if backtest is None
+        else SimulationBacktestSchema(
+            preset_name=backtest.preset_name,
+            top_n=backtest.top_n,
+            rebalance_sessions=backtest.rebalance_sessions,
         ),
         horizon_months=simulation.horizon_months,
         benchmark=BENCHMARK_ALIAS if blind else simulation.benchmark,

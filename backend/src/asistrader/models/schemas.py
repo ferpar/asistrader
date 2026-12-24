@@ -1949,10 +1949,22 @@ class SimulationStartRequest(BaseModel):
 
 
 class SimulationPlayerSchema(BaseModel):
-    """Who plays: the user (`api_key_id` null) or one of their agents."""
+    """Who plays: the user (`api_key_id` and `selection_rule_id` null), one
+    of their agents (its key's name) or, in a Backtest, one of their
+    Selection Rules (its name)."""
 
     api_key_id: int | None
     name: str | None
+    selection_rule_id: int | None = None
+
+
+class SimulationBacktestSchema(BaseModel):
+    """A Backtest's Selection Rule as it ran (#159): its Preset's name, N
+    and cadence (every how many Benchmark sessions it rebalanced)."""
+
+    preset_name: str
+    top_n: int
+    rebalance_sessions: int
 
 
 class SimulationBaselineReturnSchema(BaseModel):
@@ -2001,6 +2013,8 @@ class SimulationSchema(BaseModel):
     radar: Literal["pending", "ready"]
     #: Its scores once `revealed` (#157); null before, and when it failed.
     reveal: SimulationRevealSummarySchema | None = None
+    #: A Backtest's rule as it ran (#159); null for a Simulation.
+    backtest: SimulationBacktestSchema | None = None
 
 
 class SimulationListResponse(BaseModel):
@@ -2435,12 +2449,15 @@ class SimulationPerformanceResponse(BaseModel):
 
 
 class TrainingRecordPlayerSchema(BaseModel):
-    """A Player: the user (`api_key_id` and `name` null) or one of their
-    keys, by name; `revoked` when the key has been."""
+    """A Player: the user (`api_key_id`, `selection_rule_id` and `name`
+    null), one of their keys or one of their Selection Rules (#159, its
+    Backtests), by name; `revoked` when the key has been revoked or the rule
+    deleted."""
 
     api_key_id: int | None
     name: str | None
     revoked: bool
+    selection_rule_id: int | None = None
 
 
 class TrainingRecordBaselineSchema(BaseModel):
@@ -2497,3 +2514,52 @@ class TrainingRecordResponse(BaseModel):
     holds only itself."""
 
     players: list[TrainingRecordPlayerRecordSchema]
+
+
+# --- Selection Rules and Backtests (#159) ----------------------------------------
+
+
+class SelectionRuleRequest(BaseModel):
+    """Create or overwrite a Selection Rule: a Radar Preset of the user's
+    (none filtering on Trades), how many of its top instruments to hold and
+    every how many Benchmark sessions to rebalance (5 to 252)."""
+
+    name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
+    preset_id: int
+    top_n: Annotated[int, Field(ge=1, le=50)]
+    rebalance_sessions: Annotated[int, Field(ge=5, le=252)]
+
+
+class SelectionRuleSchema(BaseModel):
+    """A Selection Rule; `preset_id` and `preset_name` null once its Preset
+    was deleted, and `problem` says what stops it running a Backtest now (its
+    Preset deleted, or since edited to filter on Trades), null when nothing
+    does."""
+
+    id: int
+    name: str
+    preset_id: int | None
+    preset_name: str | None
+    top_n: int
+    rebalance_sessions: int
+    problem: str | None
+    created_at: datetime
+    updated_at: datetime
+
+
+class SelectionRuleListResponse(BaseModel):
+    rules: list[SelectionRuleSchema]
+
+
+class BacktestStartRequest(BaseModel):
+    """Start a Backtest of a Selection Rule from `start_date` (its last
+    Benchmark session on or before it) over a Horizon. Unset settings take
+    a Simulation's defaults: Benchmark `^GSPC`, the user's Portfolio
+    currency (EUR without one), capital 10,000, fee 0.001."""
+
+    start_date: date
+    horizon_months: Literal[3, 6, 12]
+    benchmark: str | None = None
+    currency: Annotated[str, StringConstraints(pattern=r"^[A-Z]{3}$")] | None = None
+    capital: Annotated[Decimal, Field(gt=0, le=Decimal("1000000000"))] | None = None
+    fee: Annotated[Decimal, Field(ge=0, lt=Decimal("0.1"))] | None = None

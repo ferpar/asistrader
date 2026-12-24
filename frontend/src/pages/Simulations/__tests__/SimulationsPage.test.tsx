@@ -9,7 +9,14 @@ import {
   type StoredSimulation,
 } from '../../../domain/simulation/testing/InMemorySimulationRepository'
 import { REVEAL, TRAINING_RECORD, blindStored } from '../../../domain/simulation/testing/fixtures'
+import { SelectionRuleStore } from '../../../domain/selectionRule/SelectionRuleStore'
+import { InMemorySelectionRuleRepository } from '../../../domain/selectionRule/testing/InMemorySelectionRuleRepository'
+import type { IRadarPresetRepository } from '../../../domain/radar/IRadarPresetRepository'
 import { SimulationsPage } from '../SimulationsPage'
+
+const presetRepo = {
+  fetchPresets: async () => [{ id: 1, name: 'Rising', config: {}, createdAt: '', updatedAt: '' }],
+} as unknown as IRadarPresetRepository
 
 const ISO_DATE = /\d{4}-\d{2}-\d{2}/
 
@@ -17,6 +24,7 @@ function renderPage(simulationId: string | null, stored: StoredSimulation[], rec
   const repo = new InMemorySimulationRepository(stored, record)
   const container = {
     simulationStore: new SimulationStore(repo),
+    selectionRuleStore: new SelectionRuleStore(new InMemorySelectionRuleRepository({ 1: 'Rising' }), presetRepo),
     routerStore: new RouterStore(),
   } as unknown as AppContainer
   const view = render(

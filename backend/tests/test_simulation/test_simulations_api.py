@@ -199,7 +199,7 @@ def test_starting_fills_in_the_defaults_and_queues_the_radar(
     assert created["sessions_elapsed"] == 0
     assert created["start_date"] is None and created["simulation_date"] is None
     assert created["radar"] == "pending"
-    assert created["player"] == {"api_key_id": None, "name": None}
+    assert created["player"] == {"api_key_id": None, "name": None, "selection_rule_id": None}
 
     stored = db_session.get(Simulation, created["id"])
     assert stored.benchmark == "^GSPC"
@@ -484,7 +484,7 @@ def test_a_key_plays_as_its_own_player(client: TestClient, auth_headers: dict[st
     mine = start(client, auth_headers)
     theirs = start(client, key["headers"], mode="blind")
 
-    assert theirs["player"] == {"api_key_id": key["id"], "name": "Claude"}
+    assert theirs["player"] == {"api_key_id": key["id"], "name": "Claude", "selection_rule_id": None}
     # A user sees their own Simulations and their keys'; a key only its own.
     assert [s["id"] for s in client.get("/api/simulations", headers=auth_headers).json()["simulations"]] == [
         theirs["id"],

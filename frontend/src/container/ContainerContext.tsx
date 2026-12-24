@@ -138,3 +138,7 @@ export function useSimulationStore() {
 export function useSimulationPlayStore() {
   return useContainer().simulationPlayStore
 }
+
+export function useSelectionRuleStore() {
+  return useContainer().selectionRuleStore
+}
