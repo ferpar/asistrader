@@ -32,9 +32,10 @@ from dataclasses import dataclass, field
 from datetime import date, timedelta
 
 from asistrader.market_data.bars import Bars
+from asistrader.simulation.engine.cards import CARD_WINDOW_DAYS
 
-# The Radar's indicator window, in calendar days ending on the day.
-WINDOW_DAYS = 400
+# The Radar's indicator window, in calendar days ending on the day: a card's own.
+WINDOW_DAYS = CARD_WINDOW_DAYS
 # The closes the 1-year Momentum needs (its 252 returns), within the window.
 MIN_CLOSES = 253
 
