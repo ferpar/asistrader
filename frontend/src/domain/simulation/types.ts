@@ -38,18 +38,42 @@ export const STATUS_LABELS: Record<SimulationStatus, string> = {
 
 export const MODE_LABELS: Record<SimulationMode, string> = { blind: 'Blind', named: 'Named' }
 
-/** Who plays: the user (`apiKeyId` null) or one of their agents, by its key's name. */
+export type PlayerKind = 'user' | 'agent' | 'selection_rule'
+
+/**
+ * Who plays (`kind`): the user, one of their agents (`apiKeyId`, by its key's
+ * name) or, in a Backtest, one of their Selection Rules (`selectionRuleId`, by
+ * the rule's name). `name` is null for the user.
+ */
 export interface SimulationPlayer {
+  kind: PlayerKind
   apiKeyId: number | null
+  selectionRuleId: number | null
   name: string | null
+}
+
+/** A Backtest's Selection Rule as it ran: its Preset's name, N and cadence (Benchmark sessions). */
+export interface BacktestRule {
+  presetName: string
+  topN: number
+  rebalanceSessions: number
 }
 
 /** A day as a Blind Simulation counts it: Benchmark sessions since the start (0). */
 export const sessionLabel = (session: number) => `Session ${session}`
 
-/** A Player as the record names it: "You", or the key's name. */
-export function playerLabel(player: { name: string | null }): string {
-  return player.name ?? 'You'
+/** A Player as the record names it: "You", the key's name, or "Rule: " and the Selection Rule's name. */
+export function playerLabel(player: SimulationPlayer): string {
+  if (player.kind === 'user') return 'You'
+  if (player.kind === 'selection_rule') return `Rule: ${player.name ?? ''}`
+  return player.name ?? ''
+}
+
+/** A stable key for a Player in a list. */
+export function playerKey(player: SimulationPlayer): string {
+  if (player.kind === 'selection_rule') return `rule-${player.selectionRuleId}`
+  if (player.kind === 'agent') return `key-${player.apiKeyId}`
+  return 'you'
 }
 
 /** A revealed Simulation's score against one baseline; null when it didn't apply. */
@@ -85,6 +109,8 @@ export interface Simulation {
   horizonDate: string | null
   /** Its scores once revealed; null before, and when the Reveal failed. */
   reveal: RevealSummary | null
+  /** A Backtest's rule as it ran (its Player is the rule); null or absent for a Simulation. */
+  backtest?: BacktestRule | null
 }
 
 /** A Holding on the Simulation Date: an alias, a rebased price and units on that basis when Blind. */
@@ -253,11 +279,12 @@ export interface TrainingRecordHorizon {
 }
 
 export interface TrainingRecordPlayer {
-  player: SimulationPlayer & { revoked: boolean }
+  /** `revoked`: a revoked key; `deleted`: a deleted Selection Rule. */
+  player: SimulationPlayer & { revoked: boolean; deleted: boolean }
   horizons: TrainingRecordHorizon[]
 }
 
-/** Per Player (the user, then each key, revoked ones marked), grouped by Horizon. */
+/** Per Player (the user, then each key, revoked ones marked, then each Selection Rule, deleted ones marked), grouped by Horizon. */
 export interface TrainingRecord {
   players: TrainingRecordPlayer[]
 }

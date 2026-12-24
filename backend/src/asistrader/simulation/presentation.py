@@ -42,7 +42,7 @@ from datetime import date
 from decimal import Decimal
 
 from asistrader.market_data.splits import Split
-from asistrader.models.db import Simulation, SimulationMode, SimulationOrder
+from asistrader.models.db import SelectionRule, Simulation, SimulationMode, SimulationOrder
 from asistrader.models.schemas import (
     SimulationCardSchema,
     SimulationDivergenceSchema,
@@ -50,7 +50,10 @@ from asistrader.models.schemas import (
     SimulationLastCloseSchema,
     SimulationMomentumSchema,
     SimulationPivotSchema,
+    SelectionRuleSchema,
+    SimulationBacktestSchema,
     SimulationPlayerSchema,
+    TrainingRecordPlayerSchema,
     SimulationPriceChangesSchema,
     SimulationBaselineReturnSchema,
     SimulationRadarResponse,
@@ -70,6 +73,7 @@ from asistrader.models.schemas import (
     SimulationSmaSchema,
 )
 from asistrader.simulation.calendar import horizon_date
+from asistrader.simulation.players import PlayerId
 from asistrader.simulation.split_basis import rebasis
 from asistrader.simulation.engine.cards import RadarCard
 from asistrader.simulation.engine.indicators import DivergenceLine, LinearRegression, RsiPivot
@@ -142,6 +146,38 @@ def blind_id(key: Key, disguise: Disguise) -> str:
     return instrument_alias(disguise.alias) if key[0] == INSTRUMENT else BENCHMARK_ALIAS
 
 
+def player_view(player: PlayerId, name: str | None) -> SimulationPlayerSchema:
+    """A Player as a Simulation names it: its kind, ids and name (none for the user)."""
+    return SimulationPlayerSchema(
+        kind=player.kind,
+        api_key_id=player.api_key_id,
+        selection_rule_id=player.selection_rule_id,
+        name=name,
+    )
+
+
+def record_player_view(
+    player: PlayerId, name: str | None, *, revoked: bool = False, deleted: bool = False
+) -> TrainingRecordPlayerSchema:
+    """A Player as the Training Record names it, a revoked key or a deleted rule marked."""
+    return TrainingRecordPlayerSchema(**player_view(player, name).model_dump(), revoked=revoked, deleted=deleted)
+
+
+def selection_rule_view(rule: SelectionRule, problem: str | None) -> SelectionRuleSchema:
+    """A Selection Rule (#159), with what stops it running a Backtest now."""
+    return SelectionRuleSchema(
+        id=rule.id,
+        name=rule.name,
+        preset_id=rule.preset_id,
+        preset_name=rule.preset.name if rule.preset is not None else None,
+        top_n=rule.top_n,
+        rebalance_sessions=rule.rebalance_sessions,
+        problem=problem,
+        created_at=rule.created_at,
+        updated_at=rule.updated_at,
+    )
+
+
 def simulation_view(
     simulation: Simulation,
     radar_ready: bool,
@@ -152,12 +188,19 @@ def simulation_view(
     revealed (pass none before: nothing about its result shows)."""
     blind = is_blind(simulation)
     key = simulation.api_key_rel
+    rule = simulation.selection_rule_rel
+    backtest = simulation.backtest
     return SimulationSchema(
         id=simulation.id,
         mode=simulation.mode,
         status=simulation.status,
-        player=SimulationPlayerSchema(
-            api_key_id=simulation.api_key_id, name=key.name if key is not None else None
+        player=player_view(PlayerId.of(simulation), key.name if key is not None else rule.name if rule else None),
+        backtest=None
+        if backtest is None
+        else SimulationBacktestSchema(
+            preset_name=backtest.preset_name,
+            top_n=backtest.top_n,
+            rebalance_sessions=backtest.rebalance_sessions,
         ),
         horizon_months=simulation.horizon_months,
         benchmark=BENCHMARK_ALIAS if blind else simulation.benchmark,

@@ -10,7 +10,7 @@ export function simulationFixture(overrides: Partial<Simulation> = {}): Simulati
     id: 1,
     mode: 'blind',
     status: 'active',
-    player: { apiKeyId: null, name: null },
+    player: { kind: 'user', apiKeyId: null, selectionRuleId: null, name: null },
     horizonMonths: 3,
     benchmark: 'Benchmark A',
     currency: 'EUR',
@@ -161,7 +161,7 @@ export const REVEAL: RevealReady = {
 export const TRAINING_RECORD: TrainingRecord = {
   players: [
     {
-      player: { apiKeyId: null, name: null, revoked: false },
+      player: { kind: 'user', apiKeyId: null, selectionRuleId: null, name: null, revoked: false, deleted: false },
       horizons: [
         {
           horizonMonths: 3,
@@ -180,6 +180,9 @@ export const TRAINING_RECORD: TrainingRecord = {
         },
       ],
     },
-    { player: { apiKeyId: 4, name: 'Old agent', revoked: true }, horizons: [] },
+    {
+      player: { kind: 'agent', apiKeyId: 4, selectionRuleId: null, name: 'Old agent', revoked: true, deleted: false },
+      horizons: [],
+    },
   ],
 }

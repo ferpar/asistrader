@@ -39,7 +39,10 @@ export type OrderRequest =
 /** How far to move the clock: a number of sessions, or every one left (a Blind Player can't count them). */
 export type AdvanceStep = number | 'horizon'
 
-/** A Simulation the user plays here: theirs (not an agent's) and still before its Horizon. */
+/**
+ * A Simulation the user plays here: theirs (not an agent's, nor a Backtest,
+ * whose choices are its Selection Rule's) and still before its Horizon.
+ */
 export function isPlayable(simulation: Simulation): boolean {
-  return simulation.status === 'active' && simulation.player.apiKeyId === null
+  return simulation.status === 'active' && simulation.player.kind === 'user' && !simulation.backtest
 }

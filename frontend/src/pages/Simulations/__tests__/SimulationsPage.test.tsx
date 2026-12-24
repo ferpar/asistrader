@@ -9,7 +9,14 @@ import {
   type StoredSimulation,
 } from '../../../domain/simulation/testing/InMemorySimulationRepository'
 import { REVEAL, TRAINING_RECORD, blindStored } from '../../../domain/simulation/testing/fixtures'
+import { SelectionRuleStore } from '../../../domain/selectionRule/SelectionRuleStore'
+import { InMemorySelectionRuleRepository } from '../../../domain/selectionRule/testing/InMemorySelectionRuleRepository'
+import type { IRadarPresetRepository } from '../../../domain/radar/IRadarPresetRepository'
 import { SimulationsPage } from '../SimulationsPage'
+
+const presetRepo = {
+  fetchPresets: async () => [{ id: 1, name: 'Rising', config: {}, createdAt: '', updatedAt: '' }],
+} as unknown as IRadarPresetRepository
 
 const ISO_DATE = /\d{4}-\d{2}-\d{2}/
 
@@ -17,6 +24,7 @@ function renderPage(simulationId: string | null, stored: StoredSimulation[], rec
   const repo = new InMemorySimulationRepository(stored, record)
   const container = {
     simulationStore: new SimulationStore(repo),
+    selectionRuleStore: new SelectionRuleStore(new InMemorySelectionRuleRepository({ 1: 'Rising' }), presetRepo),
     routerStore: new RouterStore(),
   } as unknown as AppContainer
   const view = render(
@@ -33,7 +41,7 @@ const revealed = () =>
       id: 2,
       status: 'revealed',
       sessionsElapsed: 5,
-      player: { apiKeyId: 7, name: 'Claude' },
+      player: { kind: 'agent', apiKeyId: 7, selectionRuleId: null, name: 'Claude' },
       reveal: {
         totalReturn: 0.02,
         baselines: [
@@ -88,6 +96,22 @@ describe('the Simulations list', () => {
     expect(within(you).queryByRole('columnheader', { name: 'Method' })).toBeNull()
   })
 
+  it("records a Selection Rule's Backtests under the rule, a deleted rule marked", async () => {
+    renderPage(null, [], {
+      players: [
+        ...TRAINING_RECORD.players,
+        {
+          player: { kind: 'selection_rule', apiKeyId: null, selectionRuleId: 3, name: 'Steepest two', revoked: false, deleted: true },
+          horizons: [],
+        },
+      ],
+    })
+
+    const rule = await screen.findByTestId('record-Rule: Steepest two')
+    expect(within(rule).getByText('(deleted)')).toBeTruthy()
+    expect(within(rule).queryByText('(revoked)')).toBeNull()
+  })
+
   it('keeps Reveals scored by different methods apart, naming the method', async () => {
     const [you, old] = TRAINING_RECORD.players
     const record = {
@@ -110,7 +134,7 @@ describe('a Simulation', () => {
 
   it("shows an agent's running Blind Simulation only as its Player sees it", async () => {
     // The user's own running Simulations open to be played (SimulationPlayPage.test.tsx).
-    const { container, repo } = renderPage('1', [blindStored({ player: { apiKeyId: 7, name: 'Claude' } })])
+    const { container, repo } = renderPage('1', [blindStored({ player: { kind: 'agent', apiKeyId: 7, selectionRuleId: null, name: 'Claude' } })])
 
     await screen.findByRole('heading', { name: 'Holdings' })
     expect(screen.getAllByText('Instrument 17').length).toBeGreaterThan(0)

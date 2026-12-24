@@ -12,7 +12,7 @@ The web UI's simulated Radar draws the server's cards with the existing card com
 
 This supersedes `docs/mcp-plan.md`'s Node MCP server over a shared TypeScript package for the Simulation's tools, and its rejection of porting derivations to Python, made when the Radar's indicators had no Python twin.
 
-Choices are orders, not instant fills. A Buy or Sell placed on the Simulation Date is filled at the next session's open, and only when the clock moves past that day, so placing an order never reveals a later price. An order that can't fill then (its instrument didn't trade, no FX rate, no Cash) is closed unfilled rather than left to fill later against another day's Cash. A Blind Simulation trades fractional units, and shows them on the rebased basis, so neither its units nor the Cash it has left give away a price level.
+Choices are orders, not instant fills. A Buy or Sell placed on the Simulation Date is filled at the next session's open, and only when the clock moves past that day, so placing an order never reveals a later price. An order that can't fill then (its instrument didn't trade, no FX rate, no Cash) is closed unfilled rather than left to fill later against another day's Cash. A Blind Simulation trades fractional units, and shows them on the rebased basis, so neither its units nor the Cash it has left give away a price level. A Backtest trades fractional units too: it has no human Player for whom whole units would be realistic, and it is compared with baselines bought in fractional units, so at a large N a costly instrument would otherwise go unbought and its share sit in Cash. Its Sells still close whole positions.
 
 ## Considered Options
 

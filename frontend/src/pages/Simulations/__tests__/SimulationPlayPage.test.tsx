@@ -20,6 +20,10 @@ import { InMemorySimulationRepository } from '../../../domain/simulation/testing
 import { blindCardDTO, cardDTO, radarDTO } from '../../../domain/simulation/testing/cardFixtures'
 import { REVEAL, blindStored, simulationFixture } from '../../../domain/simulation/testing/fixtures'
 import type { Simulation } from '../../../domain/simulation/types'
+import { isPlayable } from '../../../domain/simulation/play'
+import { SelectionRuleStore } from '../../../domain/selectionRule/SelectionRuleStore'
+import { InMemorySelectionRuleRepository } from '../../../domain/selectionRule/testing/InMemorySelectionRuleRepository'
+import type { IRadarPresetRepository } from '../../../domain/radar/IRadarPresetRepository'
 import { SimulationsPage } from '../SimulationsPage'
 
 const ISO_DATE = /\d{4}-\d{2}-\d{2}/
@@ -94,6 +98,9 @@ function renderPlay(played: PlayedSimulation, page: string | null = String(playe
     routerStore: router,
     radarStore: { presets$: observable(PRESETS), loadPresets: async () => undefined },
     benchmarkStore: new BenchmarkStore(benchmarkRepo),
+    selectionRuleStore: new SelectionRuleStore(new InMemorySelectionRuleRepository(), {
+      fetchPresets: async () => PRESETS,
+    } as unknown as IRadarPresetRepository),
   } as unknown as AppContainer
   const view = render(
     <ContainerProvider container={container}>
@@ -257,10 +264,30 @@ describe('playing a Simulation', () => {
   })
 
   it("only reviews an agent's running Simulation", async () => {
-    renderPlay(blindPlayed({ simulation: simulationFixture({ player: { apiKeyId: 7, name: 'Claude' } }) }))
+    renderPlay(
+      blindPlayed({
+        simulation: simulationFixture({ player: { kind: 'agent', apiKeyId: 7, selectionRuleId: null, name: 'Claude' } }),
+      }),
+    )
 
     expect(await screen.findByText(/shown exactly as Claude sees it/)).toBeTruthy()
     expect(screen.queryByRole('button', { name: 'Advance' })).toBeNull()
+  })
+
+  it("never plays a Backtest: its choices are its Selection Rule's", async () => {
+    const backtest = simulationFixture({
+      mode: 'named',
+      player: { kind: 'selection_rule', apiKeyId: null, selectionRuleId: 3, name: 'Steepest two' },
+      backtest: { presetName: 'Rising', topN: 2, rebalanceSessions: 5 },
+    })
+    expect(isPlayable(backtest)).toBe(false)
+    expect(isPlayable({ ...backtest, player: { ...backtest.player, kind: 'user', selectionRuleId: null } })).toBe(false)
+
+    renderPlay(blindPlayed({ simulation: backtest }))
+
+    expect(await screen.findByText(/Backtest: top 2 of Rising/)).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Advance' })).toBeNull()
+    expect(screen.queryByRole('button', { name: /Buy/ })).toBeNull()
   })
 })
 

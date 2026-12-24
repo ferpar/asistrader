@@ -13,6 +13,7 @@ import {
 } from '../../domain/simulation/types'
 import { TrainingRecordSummary } from './TrainingRecordSummary'
 import { StartSimulationForm } from './StartSimulationForm'
+import { SelectionRulesPanel } from './SelectionRulesPanel'
 import { fmtReturn, horizonLabel } from './format'
 import styles from './Simulations.module.css'
 
@@ -126,6 +127,8 @@ export const SimulationListPage = observer(function SimulationListPage() {
           </div>
         )}
       </div>
+
+      <SelectionRulesPanel />
 
       <TrainingRecordSummary record={store.trainingRecord$.get()} error={store.recordError$.get()} />
     </section>

@@ -25,7 +25,7 @@ the live Radar without Trades:
 
 So the result also reports the trade settings it dropped
 (`PresetRows.ignored_trade_settings`), for a caller (a Selection Rule) to
-refuse or warn on a Preset that filters on Trades.
+refuse a Preset with trade settings (`selection.refused_trade_settings`).
 
 The Radar applies Presets to instrument cards only (Benchmarks are drawn
 apart, unfiltered); a Benchmark card given here has no Momentum Score.

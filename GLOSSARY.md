@@ -164,11 +164,11 @@ A Radar Preset, how many of its top instruments to hold (equally weighted), and 
 _Avoid_: Strategy (reserved for Trades)
 
 **Backtest**:
-A Selection Rule applied over a past period, with no human choices.
+A Selection Rule applied over a past period, with no human choices. It buys fractions of a unit, as the baselines it is compared with do, so a costly instrument still gets its equal share.
 _Avoid_: Simulation (reserved for human choices)
 
 **Player**:
-Who makes a Simulation's choices: the user, or one of the user's AI agents, each recorded on its own.
+Who makes a Simulation's choices: the user, or one of the user's AI agents, each recorded on its own. A Backtest's Player is its Selection Rule.
 _Avoid_: Bot, account
 
 **Order**:

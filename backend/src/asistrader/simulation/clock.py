@@ -26,7 +26,7 @@ from asistrader import market_data
 from asistrader.models.db import Simulation, SimulationStatus
 from asistrader.simulation import presentation
 from asistrader.simulation.calendar import benchmark_sessions, horizon_date
-from asistrader.simulation.orders import ChoiceError, ensure_active, fill_pending, locked
+from asistrader.simulation.orders import ChoiceError, ensure_active, ensure_player_choices, fill_pending, locked
 
 #: The fewest Benchmark sessions an advance moves (a week), unless fewer are
 #: left to the Horizon.
@@ -52,7 +52,15 @@ def advance(db: Session, simulation: Simulation, sessions: int) -> Simulation:
     closing every pending order; at the Horizon the Simulation becomes
     `revealing`. Committed. Raises `AdvanceError` for fewer than
     `MIN_ADVANCE` sessions (unless that is all that is left) or past the
-    Horizon."""
+    Horizon, and `BacktestChoiceError` for a Backtest (its rule's job moves
+    it: `move`)."""
+    ensure_player_choices(simulation)
+    return move(db, simulation, sessions)
+
+
+def move(db: Session, simulation: Simulation, sessions: int) -> Simulation:
+    """`advance` for whoever makes the Simulation's choices: a Player's
+    request, or a Backtest's job (#159)."""
     simulation = locked(db, simulation)
     ensure_active(simulation)
     ahead = sessions_to_horizon(db, simulation)
@@ -72,7 +80,8 @@ def advance_to_horizon(db: Session, simulation: Simulation) -> Simulation:
     """Move the clock to the Horizon, every session left at once, as its
     Player asks (a Blind one can't count them), over REST or MCP. Committed;
     raises `SimulationNotActiveError` when it isn't active (checked under
-    the lock)."""
+    the lock), `BacktestChoiceError` for a Backtest."""
+    ensure_player_choices(simulation)
     simulation = locked(db, simulation)
     ensure_active(simulation)
     return _to_horizon(db, simulation)
