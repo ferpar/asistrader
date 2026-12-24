@@ -134,7 +134,7 @@ describe('a Simulation', () => {
 
   it("shows an agent's running Blind Simulation only as its Player sees it", async () => {
     // The user's own running Simulations open to be played (SimulationPlayPage.test.tsx).
-    const { container, repo } = renderPage('1', [blindStored({ player: { apiKeyId: 7, name: 'Claude' } })])
+    const { container, repo } = renderPage('1', [blindStored({ player: { kind: 'agent', apiKeyId: 7, selectionRuleId: null, name: 'Claude' } })])
 
     await screen.findByRole('heading', { name: 'Holdings' })
     expect(screen.getAllByText('Instrument 17').length).toBeGreaterThan(0)

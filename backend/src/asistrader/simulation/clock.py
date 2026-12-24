@@ -80,7 +80,8 @@ def advance_to_horizon(db: Session, simulation: Simulation) -> Simulation:
     """Move the clock to the Horizon, every session left at once, as its
     Player asks (a Blind one can't count them), over REST or MCP. Committed;
     raises `SimulationNotActiveError` when it isn't active (checked under
-    the lock)."""
+    the lock), `BacktestChoiceError` for a Backtest."""
+    ensure_player_choices(simulation)
     simulation = locked(db, simulation)
     ensure_active(simulation)
     return _to_horizon(db, simulation)

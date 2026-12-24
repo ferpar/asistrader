@@ -438,8 +438,9 @@ def test_nobody_makes_a_backtests_choices_by_hand(client: TestClient, auth_heade
 
     buy = client.post(f"{url}/orders", json={"side": "buy", "instrument": "AAA", "amount": 100}, headers=auth_headers)
     advance = client.post(f"{url}/advance", json={"sessions": 5}, headers=auth_headers)
+    to_horizon = client.post(f"{url}/advance", json={"to_horizon": True}, headers=auth_headers)
 
-    assert buy.status_code == advance.status_code == 409
+    assert buy.status_code == advance.status_code == to_horizon.status_code == 409
     assert "Selection Rule" in buy.json()["detail"]
 
 
