@@ -6,15 +6,12 @@
  * The fixture (`../__fixtures__/vigorParity.json`) is written from these by
  * `frontend/scripts/generateVigorParity.ts`, and checked by
  * `../__tests__/vigorParity.test.ts` here and by
- * `backend/tests/test_services/test_vigor_parity.py` against the port. The
- * same file also records whole Radar cards (`cards`), for the backend's
- * simulation engine.
+ * `backend/tests/test_services/test_vigor_parity.py` against the port.
  */
 import { buildTickerIndicators } from '../../radar/indicatorBuild'
 import { annualizedTir, computeRsiSeries, findRsiPivots } from '../../radar/indicators'
 import { technicalMetrics } from '../../screening/screeningScore'
 import type { DivergenceStrength } from '../../radar/types'
-import type { CardParityCase } from '../../radar/testing/cardParity'
 
 export interface ParityExpected {
   sma: { sma5: number | null; sma20: number | null; sma50: number | null; sma200: number | null }
@@ -46,8 +43,6 @@ export interface ParityCase {
 export interface ParityFixture {
   note: string
   cases: ParityCase[]
-  /** Whole Radar cards on dated series, for the simulation engine (`../../radar/testing/cardParity.ts`). */
-  cards: CardParityCase[]
 }
 
 /** The radar's indicators of `closes` (oldest first), as the fixture records them. */

@@ -5,8 +5,9 @@ anything about Trades: the Last Close, the SMA structure and its proportion
 strip, the average daily changes, the 20/50/200-day regressions, RSI(14) with
 its pivots and divergence lines, and (instruments only) the Momentum Score.
 It mirrors the frontend's `buildTickerIndicators` and the card components,
-and is checked against them on the shared parity fixture
-(`backend/tests/test_simulation/test_card_parity.py`).
+and is checked against them on a shared parity fixture
+(`frontend/src/domain/radar/__fixtures__/cardParity.json`, checked by
+`backend/tests/test_simulation/test_card_parity.py`).
 
 A card stands on a day and sees nothing after it: it is computed from the
 closes in the Radar's window ending that day (`CARD_WINDOW_DAYS`), whatever

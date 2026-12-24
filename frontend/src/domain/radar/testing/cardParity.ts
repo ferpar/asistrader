@@ -4,8 +4,8 @@
  * shape the backend's simulation engine returns it
  * (`backend/src/asistrader/simulation/engine/cards.py`, camelCased).
  *
- * The fixture (`../../vigor/__fixtures__/vigorParity.json`, its `cards`) is
- * written from these by `frontend/scripts/generateVigorParity.ts`, and checked
+ * The fixture (`../__fixtures__/cardParity.json`) is written from these by
+ * `frontend/scripts/generateVigorParity.ts`, and checked
  * by `../__tests__/cardParity.test.ts` here and by
  * `backend/tests/test_simulation/test_card_parity.py` against the engine.
  */
@@ -13,6 +13,7 @@ import { buildTickerIndicators } from '../indicatorBuild'
 import { buildBenchmarkIndicators } from '../RadarStore'
 import { annualizedTir, computeSmaProportions } from '../indicators'
 import { lastClose } from '../lastClose'
+import { INDICATOR_WINDOW_DAYS } from '../../shared/marketDataWindow'
 import type {
   LinearRegressionResult,
   MomentumScore,
@@ -22,12 +23,6 @@ import type {
   SmaStructure,
   TickerIndicators,
 } from '../types'
-
-/**
- * Calendar days of series behind a card, ending on its day: the Radar's
- * indicator window (`../../shared/marketDataWindow.ts`), from a past day.
- */
-export const CARD_WINDOW_DAYS = 400
 
 export interface CardParityInput {
   /** Instrument cards carry a Momentum Score; Benchmark cards don't. */
@@ -63,6 +58,11 @@ export interface CardParityCase {
   expected: RadarCardExpected
 }
 
+export interface CardParityFixture {
+  note: string
+  cards: CardParityCase[]
+}
+
 /** `day` minus `days` calendar days, both YYYY-MM-DD. */
 function daysBefore(day: string, days: number): string {
   const d = new Date(`${day}T00:00:00Z`)
@@ -77,10 +77,10 @@ const withTir = (lr: LinearRegressionResult): CardLinearRegression => ({
 
 /**
  * The card the Radar would have drawn on `asOf`: its pipeline (ticker or
- * Benchmark) over the closes in the window ending that day.
+ * Benchmark) over the closes in its indicator window ending that day.
  */
 export function radarCardExpected(input: CardParityInput): RadarCardExpected {
-  const start = daysBefore(input.asOf, CARD_WINDOW_DAYS)
+  const start = daysBefore(input.asOf, INDICATOR_WINDOW_DAYS)
   const rows = input.dates
     .map((date, i) => ({ date, close: input.closes[i], adjClose: input.adjCloses[i] }))
     .filter((r) => r.date >= start && r.date <= input.asOf)

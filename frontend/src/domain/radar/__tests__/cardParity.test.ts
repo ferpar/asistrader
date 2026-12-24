@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import fixture from '../../vigor/__fixtures__/vigorParity.json'
-import type { ParityFixture } from '../../vigor/testing/parity'
-import { radarCardExpected } from '../testing/cardParity'
+import fixture from '../__fixtures__/cardParity.json'
+import { radarCardExpected, type CardParityFixture } from '../testing/cardParity'
 
 /**
  * The Radar still draws the cards the parity fixture records. The backend's
@@ -11,7 +10,7 @@ import { radarCardExpected } from '../testing/cardParity'
  * card parity test until the engine follows.
  */
 describe('Radar card parity fixture', () => {
-  const { cards } = fixture as ParityFixture
+  const { cards } = fixture as CardParityFixture
 
   it('covers instrument and Benchmark cards, divergence lines and Momentum Scores', () => {
     const kinds = new Set(cards.map((c) => c.input.kind))

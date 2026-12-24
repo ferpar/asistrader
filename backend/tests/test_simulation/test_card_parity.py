@@ -1,6 +1,6 @@
 """The simulation engine's Radar cards equal the frontend's, field by field.
 
-`frontend/src/domain/vigor/__fixtures__/vigorParity.json` (its `cards`) holds
+`frontend/src/domain/radar/__fixtures__/cardParity.json` holds
 dated series, the day each card stands on, and the card the Radar's
 TypeScript draws from the series cut off at that day (written by
 `frontend/scripts/generateVigorParity.ts` through
@@ -22,7 +22,7 @@ from asistrader.simulation.engine.cards import radar_card
 
 FIXTURE = (
     Path(__file__).resolve().parents[3]
-    / "frontend/src/domain/vigor/__fixtures__/vigorParity.json"
+    / "frontend/src/domain/radar/__fixtures__/cardParity.json"
 )
 CARDS = json.loads(FIXTURE.read_text())["cards"]
 

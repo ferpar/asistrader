@@ -6,10 +6,11 @@ regression, Wilder RSI, RSI pivots and divergence lines, and the Momentum
 Score. The Radar card (`cards`) is built from these, and Vigor's technical
 metrics (`asistrader.services.vigor.indicators`) too.
 
-The two sides are kept in step by a shared fixture
-(`frontend/src/domain/vigor/__fixtures__/vigorParity.json`) that both test
-suites check: change one side and the other's parity test fails until the
-fixture is regenerated and the other side follows.
+The two sides are kept in step by shared fixtures that both test suites
+check: Vigor's (`frontend/src/domain/vigor/__fixtures__/vigorParity.json`)
+and the Radar cards' (`frontend/src/domain/radar/__fixtures__/cardParity.json`).
+Change one side and the other's parity test fails until the fixtures are
+regenerated and the other side follows.
 
 Sums are plain left-to-right loops, as in the TypeScript: Python's `sum()`
 compensates floating-point error since 3.12, which would drift from the

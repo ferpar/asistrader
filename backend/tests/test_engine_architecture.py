@@ -15,8 +15,17 @@ any import of AsisTrader code other than:
     or that capability's `port` module.
 
 So no models, services, API, database, auth, the market-data package root
-(its wiring opens database sessions) or any adapter. Third-party and standard
-library imports aren't checked.
+(its wiring opens database sessions) or any adapter, however it's named
+(`from asistrader.market_data.bars import yahoo` too). Third-party and
+standard library imports aren't checked.
+
+Known limitation, for the later extraction: the rule covers the engine's own
+imports, not what Python loads on the way. Importing a port runs its parent
+package, `asistrader/market_data/__init__.py`, whose wiring imports FastAPI,
+SQLAlchemy, `asistrader.db.database` and, through the Yahoo adapters,
+`asistrader.models.db` and yfinance. So `import asistrader.simulation.engine`
+loads all of them at runtime. Extracting the engine will need the ports out
+of that package (or its `__init__` made import-light) first.
 """
 
 import ast
@@ -27,7 +36,8 @@ import pytest
 
 import asistrader
 
-ENGINE = Path(asistrader.__file__).parent / "simulation" / "engine"
+SRC = Path(asistrader.__file__).parent
+ENGINE = SRC / "simulation" / "engine"
 ENGINE_PACKAGE = "asistrader.simulation.engine"
 PORTS = frozenset(
     f"asistrader.market_data.{capability}{suffix}"
@@ -51,6 +61,15 @@ class Violation:
 
     def __str__(self) -> str:
         return f"{self.path}:{self.line}: imports {self.module}"
+
+
+def _is_submodule(module: str) -> bool:
+    """Whether `module` (dotted) is a module or package under `src/asistrader/`."""
+    parts = module.split(".")
+    if parts[0] != "asistrader":
+        return False
+    path = SRC.joinpath(*parts[1:])
+    return path.with_suffix(".py").is_file() or (path / "__init__.py").is_file()
 
 
 def _package_of(relpath: str) -> list[str]:
@@ -80,12 +99,14 @@ def find_violations(source: str, relpath: str) -> list[Violation]:
                 module = ".".join([*base, node.module] if node.module else base)
             else:
                 module = node.module or ""
-            if allowed(module):
-                continue
             # `from asistrader.market_data import bars` names a port module;
-            # `from asistrader.market_data import Bars` reaches the package root.
+            # `from asistrader.market_data import Bars` reaches the package
+            # root; `from asistrader.market_data.bars import yahoo` imports an
+            # adapter from an allowed port package.
             for alias in node.names:
                 full = f"{module}.{alias.name}"
+                if allowed(module) and not _is_submodule(full):
+                    continue
                 if not allowed(full):
                     found.append(Violation(relpath, node.lineno, full))
         elif isinstance(node, ast.Call):
@@ -144,6 +165,12 @@ def test_the_engine_imports_only_the_market_data_ports_and_itself() -> None:
         "from asistrader.market_data.instruments import Instruments\n",
         "from asistrader.market_data.coverage import Coverage\n",
         "from asistrader.market_data import wiring\n",
+        "from asistrader.market_data.bars import yahoo\n",
+        "from asistrader.market_data.bars import service\n",
+        "from asistrader.market_data.bars import fake\n",
+        "from asistrader.market_data.bars import Bars, yahoo\n",
+        "from asistrader.market_data.fx import yahoo\n",
+        "from asistrader.market_data.splits import service as tickbase\n",
         "from ...services import vigor\n",
         "from ... import models\n",
         "def f():\n    from asistrader.models.db import Ticker\n",
@@ -161,6 +188,7 @@ def test_a_reach_outside_the_ports_is_a_violation(source: str) -> None:
         "import math\n",
         "from asistrader.market_data.bars import Bars, CloseSeries\n",
         "from asistrader.market_data.bars.port import Bar\n",
+        "from asistrader.market_data.bars import port\n",
         "from asistrader.market_data.fx import FxRateTable\n",
         "from asistrader.market_data.splits import Split, Splits\n",
         "from asistrader.market_data import bars, fx, splits\n",
