@@ -35,10 +35,11 @@ and dates on a Named card are on or before it.
 from __future__ import annotations
 
 from bisect import bisect_right
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date
 
+from asistrader.market_data.splits import Split
 from asistrader.models.db import Simulation, SimulationMode
 from asistrader.models.schemas import (
     SimulationCardSchema,
@@ -91,6 +92,21 @@ class Disguise:
 
     alias: int | None
     scale: float | None
+
+
+def scale_on(base: float | None, base_day: date, day: date, splits: Iterable[Split]) -> float | None:
+    """The factor a Blind Simulation multiplies an instrument's prices as
+    traded on `day` by: 100 / its `base` (a close as traded on `base_day`)
+    brought to `day`'s Split basis. None without a base."""
+    if not base:
+        return None
+    factor = 1.0
+    for split in splits:
+        if base_day < split.date <= day:
+            factor *= float(split.ratio)
+        elif day < split.date <= base_day:
+            factor /= float(split.ratio)
+    return REBASED_TO * factor / base
 
 
 def is_blind(simulation: Simulation) -> bool:

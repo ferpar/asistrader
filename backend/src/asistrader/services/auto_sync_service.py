@@ -47,7 +47,7 @@ def _user_ticker_symbols(db: Session, user_id: int) -> list[str]:
     portfolio_rows = (
         db.query(PortfolioTransaction.ticker)
         .join(Portfolio, Portfolio.id == PortfolioTransaction.portfolio_id)
-        .filter(Portfolio.user_id == user_id)
+        .filter(Portfolio.user_id == user_id, Portfolio.simulated.is_(False))
         .distinct()
         .all()
     )
@@ -71,7 +71,7 @@ def _user_oldest_date(db: Session, user_id: int) -> date:
     earliest_transaction = (
         db.query(func.min(PortfolioTransaction.date))
         .join(Portfolio, Portfolio.id == PortfolioTransaction.portfolio_id)
-        .filter(Portfolio.user_id == user_id)
+        .filter(Portfolio.user_id == user_id, Portfolio.simulated.is_(False))
         .scalar()
     )
     candidates = [

@@ -159,13 +159,17 @@ def ensure_rates_for_user(db: Session, user_id: int) -> dict:
         db.query(Ticker.currency)
         .join(PortfolioTransaction, PortfolioTransaction.ticker == Ticker.symbol)
         .join(Portfolio, Portfolio.id == PortfolioTransaction.portfolio_id)
-        .filter(Portfolio.user_id == user_id, Ticker.currency.isnot(None))
+        .filter(
+            Portfolio.user_id == user_id,
+            Portfolio.simulated.is_(False),
+            Ticker.currency.isnot(None),
+        )
         .distinct()
         .all()
     )
     portfolio_currency_rows = (
         db.query(Portfolio.currency)
-        .filter(Portfolio.user_id == user_id)
+        .filter(Portfolio.user_id == user_id, Portfolio.simulated.is_(False))
         .distinct()
         .all()
     )
@@ -201,7 +205,7 @@ def ensure_rates_for_user(db: Session, user_id: int) -> dict:
     earliest_transaction = (
         db.query(func.min(PortfolioTransaction.date))
         .join(Portfolio, Portfolio.id == PortfolioTransaction.portfolio_id)
-        .filter(Portfolio.user_id == user_id)
+        .filter(Portfolio.user_id == user_id, Portfolio.simulated.is_(False))
         .scalar()
     )
     candidates = [
