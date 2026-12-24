@@ -4,8 +4,8 @@ Adds `history_backfill_items`, one row per instrument or currency the
 backfill (`python -m asistrader.cli.simulation_history backfill`) has tracked
 through Coverage, so a rerun resumes where it stopped.
 
-Revision ID: 042
-Revises: 041
+Revision ID: 043
+Revises: 042
 """
 
 from typing import Sequence, Union
@@ -13,8 +13,8 @@ from typing import Sequence, Union
 import sqlalchemy as sa
 from alembic import op
 
-revision: str = "042"
-down_revision: Union[str, None] = "041"
+revision: str = "043"
+down_revision: Union[str, None] = "042"
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 
