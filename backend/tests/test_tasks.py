@@ -77,6 +77,8 @@ def test_the_worker_knows_the_periodic_tasks() -> None:
         "asistrader.tasks.apply_split_adjustments": "45 * * * *",
         # Every hour, at a quarter past.
         "asistrader.tasks.refresh_vigor_history": "15 * * * *",
+        # Daily: Simulations left running past their Horizon (#155).
+        "asistrader.tasks.reveal_stale_simulations": "0 4 * * *",
     }
 
 
@@ -90,14 +92,18 @@ def test_vigor_history_jobs_never_overlap() -> None:
     assert series.retry_strategy is DEFAULT_RETRY
 
 
-def test_simulation_radars_run_on_their_own_queue() -> None:
+def test_simulation_jobs_run_on_their_own_queue() -> None:
     queue_app.perform_import_paths()
     radar = queue_app.tasks["asistrader.tasks.compute_simulation_radar"]
-    assert radar.queue == tasks.SIMULATION_QUEUE == "simulation"
-    assert radar.retry_strategy is DEFAULT_RETRY
+    reveal = queue_app.tasks["asistrader.tasks.compute_simulation_reveal"]
+    stale = queue_app.tasks["asistrader.tasks.reveal_stale_simulations"]
+    assert radar.queue == reveal.queue == stale.queue == tasks.SIMULATION_QUEUE == "simulation"
+    assert radar.retry_strategy is reveal.retry_strategy is DEFAULT_RETRY
+    assert stale.queueing_lock == "reveal_stale_simulations"
     # Every other task stays on the default worker's queues (procrastinate's
     # own on `builtin`).
-    others = {t.queue for name, t in queue_app.tasks.items() if name != radar.name}
+    simulation = {radar.name, reveal.name, stale.name}
+    others = {t.queue for name, t in queue_app.tasks.items() if name not in simulation}
     assert others == {"default", "builtin"}
 
 

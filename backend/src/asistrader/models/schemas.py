@@ -2261,3 +2261,96 @@ class SimulationAdvanceRequest(BaseModel):
     past the Horizon."""
 
     sessions: Annotated[int, Field(ge=1, le=400)]
+
+
+# --- The Reveal (#155) --------------------------------------------------------
+#
+# Only a `revealed` Simulation's Reveal discloses anything: until then it is
+# `pending`, with no dates, names or scores.
+
+
+class SimulationRevealSessionSchema(BaseModel):
+    """A Benchmark session counted from the start (0), and its date."""
+
+    session: int
+    date: date
+
+
+class SimulationRevealInstrumentSchema(BaseModel):
+    """An instrument (or the Benchmark) disclosed: its `alias` as a Blind
+    Simulation showed it ("Instrument 17", "Benchmark A"; null when Named),
+    its Symbol and name."""
+
+    alias: str | None
+    symbol: str
+    name: str | None
+
+
+class SimulationRevealScoreSchema(BaseModel):
+    """A total return and its daily index (100 on the start date), one
+    value per session in `sessions`."""
+
+    total_return: float
+    index: list[float]
+
+
+class SimulationRevealBaselineSchema(BaseModel):
+    """One baseline: `benchmark` (all the capital in the Benchmark),
+    `equal_weight_universe` (equally in every instrument eligible on the
+    start date) or `top_vigor` (equally in the top N by Vigor on the start
+    date, N the instruments the Player bought; not `applicable` when it
+    bought none). Each bought at its next session's open after the start
+    date, with the Simulation's fee and capital, and held to the Horizon.
+    `excess_return` is the Player's total return less the baseline's."""
+
+    kind: Literal["benchmark", "equal_weight_universe", "top_vigor"]
+    applicable: bool
+    instruments: list[str]
+    score: SimulationRevealScoreSchema | None
+    excess_return: float | None
+
+
+class SimulationRevealOrderSchema(BaseModel):
+    """A Player's order disclosed: the real instrument and dates, and a
+    fill's units and price as traded then (the price in the Simulation's
+    currency), its fee and total, with its Rationale."""
+
+    id: int
+    side: Literal["buy", "sell"]
+    status: Literal["pending", "filled", "cancelled", "unfilled"]
+    instrument: SimulationRevealInstrumentSchema
+    placed_session: int
+    placed_date: date
+    filled_date: date | None
+    amount: float | None
+    units: float | None
+    price: float | None
+    fees: float | None
+    total: float | None
+    rationale: str | None
+    note: str | None
+
+
+class SimulationRevealResponse(BaseModel):
+    """A Simulation's Reveal: `pending` until the worker stores it, then its
+    Simulated Portfolio's total return against the baselines (`scored_on`
+    and `statements` say how it is scored and on which universe), with what
+    a Blind Simulation hid: the dates (`sessions`), the Benchmark, the
+    instruments behind the aliases, and the orders as they really were."""
+
+    simulation_id: int
+    status: Literal["pending", "ready"]
+    mode: SimulationMode
+    scored_on: Literal["total_return"]
+    statements: list[str]
+    currency: str
+    capital: float
+    fee: float
+    start_date: date | None
+    end_date: date | None
+    benchmark: SimulationRevealInstrumentSchema | None
+    sessions: list[SimulationRevealSessionSchema]
+    player: SimulationRevealScoreSchema | None
+    baselines: list[SimulationRevealBaselineSchema]
+    instruments: list[SimulationRevealInstrumentSchema]
+    orders: list[SimulationRevealOrderSchema]

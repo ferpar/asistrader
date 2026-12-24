@@ -1136,11 +1136,12 @@ class SimulationMode(str, PyEnum):
 class SimulationStatus(str, PyEnum):
     """Where a Simulation stands: `active` (running: its Player makes
     choices and advances the clock) until its Simulation Date reaches the
-    Horizon, then `revealing` (no more choices; its Reveal is computed,
-    #155)."""
+    Horizon, then `revealing` (no more choices; its Reveal is being
+    computed), then `revealed` (its Reveal is stored, #155)."""
 
     ACTIVE = "active"
     REVEALING = "revealing"
+    REVEALED = "revealed"
 
 
 class Simulation(Base):
@@ -1298,3 +1299,19 @@ class SimulationRadar(Base):
     )
 
     __table_args__ = (UniqueConstraint("day", "currency", name="uq_simulation_radars_day_currency"),)
+
+
+class SimulationReveal(Base):
+    """A Simulation's Reveal (#155, `simulation.reveal`): its scores against
+    the baselines, computed once by the `simulation` worker when it reached
+    its Horizon, as JSON. Stored together with the `revealed` status."""
+
+    __tablename__ = "simulation_reveals"
+
+    simulation_id = Column(
+        Integer, ForeignKey("simulations.id", ondelete="CASCADE"), primary_key=True
+    )
+    scores = Column(JSON, nullable=False)
+    computed_at = Column(
+        DateTime(timezone=True), nullable=False, default=lambda: datetime.now(timezone.utc)
+    )
