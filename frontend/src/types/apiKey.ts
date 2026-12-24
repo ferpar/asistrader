@@ -1,7 +1,9 @@
+import type { ApiKeyScope } from '../domain/apiKey/types'
+
 export interface ApiKeyDTO {
   id: number
   name: string
-  scope: string
+  scope: ApiKeyScope
   created_at: string
   last_used_at: string | null
 }

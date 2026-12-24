@@ -3,11 +3,13 @@
  * under the key's name (GLOSSARY.md). The key itself is shown once, when
  * created; after that only its name, scope and dates are readable.
  */
+/** What a key may reach. `simulation`: only the Simulation's endpoints. */
+export type ApiKeyScope = 'simulation'
+
 export interface ApiKey {
   id: number
   name: string
-  /** What the key may reach. `simulation`: only the Simulation's endpoints. */
-  scope: string
+  scope: ApiKeyScope
   createdAt: Date
   lastUsedAt: Date | null
 }

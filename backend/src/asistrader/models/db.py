@@ -3,7 +3,7 @@
 from datetime import date, datetime, timezone
 from enum import Enum as PyEnum
 
-from sqlalchemy import JSON, Boolean, CheckConstraint, Column, Date, DateTime, Enum, Float, ForeignKey, Index, Integer, Numeric, SmallInteger, String, Text, UniqueConstraint
+from sqlalchemy import JSON, Boolean, CheckConstraint, Column, Date, DateTime, Enum, Float, ForeignKey, Index, Integer, Numeric, SmallInteger, String, Text, UniqueConstraint, text
 from sqlalchemy.orm import DeclarativeBase, relationship
 
 
@@ -178,7 +178,10 @@ class ApiKey(Base):
     user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
     name = Column(String(100), nullable=False)
     key_hash = Column(String(64), unique=True, nullable=False, index=True)
-    scope = Column(String(32), nullable=False)
+    scope = Column(
+        Enum(ApiKeyScope, name="apikeyscope", values_callable=lambda x: [e.value for e in x]),
+        nullable=False,
+    )
     created_at = Column(
         DateTime(timezone=True), nullable=False, default=lambda: datetime.now(timezone.utc)
     )
@@ -186,6 +189,18 @@ class ApiKey(Base):
     revoked_at = Column(DateTime(timezone=True), nullable=True)
 
     user_rel = relationship("User", back_populates="api_keys")
+
+    __table_args__ = (
+        # A Player goes by its key's name, so live keys' names are unique per user.
+        Index(
+            "uq_api_keys_user_live_name",
+            "user_id",
+            "name",
+            unique=True,
+            postgresql_where=text("revoked_at IS NULL"),
+            sqlite_where=text("revoked_at IS NULL"),
+        ),
+    )
 
 
 class Strategy(Base):

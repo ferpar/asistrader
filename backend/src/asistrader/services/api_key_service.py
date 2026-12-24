@@ -51,7 +51,7 @@ def create_api_key(
     if _live(db, user_id).filter(ApiKey.name == name).first() is not None:
         raise ApiKeyNameTakenError(f"You already have an API key named '{name}'")
     key = API_KEY_PREFIX + secrets.token_urlsafe(32)
-    api_key = ApiKey(user_id=user_id, name=name, key_hash=hash_api_key(key), scope=scope.value)
+    api_key = ApiKey(user_id=user_id, name=name, key_hash=hash_api_key(key), scope=scope)
     db.add(api_key)
     db.commit()
     db.refresh(api_key)

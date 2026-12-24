@@ -111,7 +111,7 @@ def get_player(
         api_key = authenticate_api_key(db, token)
     except InvalidApiKeyError as e:
         raise _unauthorized(str(e))
-    if api_key.scope != ApiKeyScope.SIMULATION.value:
+    if api_key.scope is not ApiKeyScope.SIMULATION:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=KEY_REFUSED)
     return Player(user=api_key.user_rel, api_key=api_key)
 

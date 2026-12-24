@@ -10,6 +10,8 @@ import re
 from collections.abc import Generator
 
 import pytest
+from sqlalchemy.exc import IntegrityError
+from starlette.routing import Route
 from fastapi import Depends
 from fastapi.routing import APIRoute
 from fastapi.testclient import TestClient
@@ -17,7 +19,7 @@ from sqlalchemy.orm import Session
 
 from asistrader.auth.dependencies import Player, get_player
 from asistrader.main import app
-from asistrader.models.db import ApiKey, User
+from asistrader.models.db import ApiKey, ApiKeyScope, User
 
 
 def _create(client: TestClient, auth_headers: dict[str, str], name: str = "Claude") -> dict:
@@ -75,7 +77,7 @@ def test_listing_shows_only_the_users_live_keys(
 ) -> None:
     other = User(id=2, email="other@example.com", hashed_password="x", is_active=True)
     db_session.add(other)
-    db_session.add(ApiKey(user_id=2, name="Theirs", key_hash="h" * 64, scope="simulation"))
+    db_session.add(ApiKey(user_id=2, name="Theirs", key_hash="h" * 64, scope=ApiKeyScope.SIMULATION))
     db_session.commit()
     kept = _create(client, auth_headers, "Kept")
     revoked = _create(client, auth_headers, "Revoked")
@@ -90,7 +92,7 @@ def test_revoking_another_users_key_is_not_found(
     client: TestClient, auth_headers: dict[str, str], db_session: Session
 ) -> None:
     db_session.add(User(id=2, email="other@example.com", hashed_password="x", is_active=True))
-    theirs = ApiKey(user_id=2, name="Theirs", key_hash="h" * 64, scope="simulation")
+    theirs = ApiKey(user_id=2, name="Theirs", key_hash="h" * 64, scope=ApiKeyScope.SIMULATION)
     db_session.add(theirs)
     db_session.commit()
 
@@ -99,6 +101,27 @@ def test_revoking_another_users_key_is_not_found(
     assert response.status_code == 404
     db_session.refresh(theirs)
     assert theirs.revoked_at is None
+
+
+def test_the_database_holds_live_names_unique(
+    sample_user: User, db_session: Session
+) -> None:
+    def key(n: int, revoked: bool = False) -> ApiKey:
+        return ApiKey(
+            user_id=1,
+            name="Claude",
+            key_hash=str(n) * 64,
+            scope=ApiKeyScope.SIMULATION,
+            revoked_at=sample_user.created_at if revoked else None,
+        )
+
+    db_session.add_all([key(1, revoked=True), key(2, revoked=True), key(3)])
+    db_session.commit()
+
+    db_session.add(key(4))
+    with pytest.raises(IntegrityError):
+        db_session.commit()
+    db_session.rollback()
 
 
 def test_a_key_cannot_manage_keys(client: TestClient, auth_headers: dict[str, str]) -> None:
@@ -198,19 +221,6 @@ def test_an_inactive_users_key_is_refused(
     assert response.status_code == 401
 
 
-@pytest.mark.usefixtures("player_route")
-def test_a_key_of_another_scope_is_refused(
-    client: TestClient, auth_headers: dict[str, str], db_session: Session
-) -> None:
-    created = _create(client, auth_headers)
-    db_session.query(ApiKey).update({ApiKey.scope: "something-else"})
-    db_session.commit()
-
-    response = client.get(PLAYER_PATH, headers=_bearer(created["key"]))
-
-    assert response.status_code == 403
-
-
 # --- Default deny: a simulation key reaches no other endpoint ---
 
 
@@ -225,6 +235,20 @@ def _every_endpoint() -> list[tuple[str, str]]:
 
 
 ENDPOINTS = _every_endpoint()
+
+# FastAPI's own docs pages: plain Starlette routes, serving no data.
+DOCS_PATHS = {"/openapi.json", "/docs", "/docs/oauth2-redirect", "/redoc"}
+
+
+def test_every_route_is_swept() -> None:
+    """The sweep (and `refuse_api_keys`) only reach `APIRoute`s. A Mount, a
+    sub-app, a websocket or static route (the planned /mcp server, #156) is
+    outside both, so it fails here until it's handled on purpose: a Mount must
+    enforce key scope itself."""
+    for route in app.routes:
+        if isinstance(route, APIRoute):
+            continue
+        assert type(route) is Route and route.path in DOCS_PATHS, route
 
 
 def test_the_sweep_covers_the_whole_app() -> None:

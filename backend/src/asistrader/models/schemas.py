@@ -9,6 +9,7 @@ from pydantic import BaseModel, EmailStr, Field, StringConstraints, model_valida
 
 from asistrader.market_data.instruments import STOCK, InstrumentMatch
 from asistrader.models.basket_style import STYLES, BasketStyle
+from asistrader.models.db import ApiKeyScope
 
 
 class TradeStatus(str, Enum):
@@ -1138,7 +1139,7 @@ class ApiKeySchema(BaseModel):
 
     id: int
     name: str
-    scope: str
+    scope: ApiKeyScope
     created_at: datetime
     last_used_at: datetime | None
 

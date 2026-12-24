@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { observer } from '@legendapp/state/react'
 import { useAuthStore, useRouterStore } from '../container/ContainerContext'
+import { API_KEYS_ROUTE } from '../domain/router/RouterStore'
 import styles from './UserHeader.module.css'
 
 export const UserHeader = observer(function UserHeader() {
@@ -23,7 +24,7 @@ export const UserHeader = observer(function UserHeader() {
   return (
     <div className={styles.userHeader}>
       <span className={styles.userEmail}>{user.email}</span>
-      <button type="button" onClick={() => routerStore.navigate('api-keys')} className={styles.logoutButton}>
+      <button type="button" onClick={() => routerStore.navigate(API_KEYS_ROUTE)} className={styles.settingsButton}>
         API keys
       </button>
       <button
