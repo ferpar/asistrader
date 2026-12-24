@@ -1,11 +1,12 @@
-"""A Simulation's Radar through a Radar Preset (#156, ADR 0011): the cards
-the Radar would show under the Preset's filters, in its order.
+"""A Blind Simulation's Radar through a Radar Preset (#156, ADR 0011): the
+cards the Radar would show under the Preset's filters, in its order. Only
+an agent reads it, and an agent always plays Blind.
 
 The cards are the Simulation Date's as the Player sees them
 (`service.radar_response`), filtered and sorted by the engine
-(`engine.presets.preset_rows`), which works on the engine's cards. A Blind
-Simulation's are handed to it as the Player knows them, or the order and
-the search would leak who is who:
+(`engine.presets.preset_rows`), which works on the engine's cards. They are
+handed to it as the Player knows them, or the order and the search would
+leak who is who:
 
   * labelled with their aliases ("Instrument 17"), so the symbol sort, the
     tie-breaks and the search go by alias, never by Symbol;
@@ -31,7 +32,15 @@ from asistrader.models.schemas import SimulationCardSchema
 from asistrader.simulation import presentation, radar_store, service
 from asistrader.simulation.engine.cards import LinearRegressions, RadarCard
 from asistrader.simulation.engine.indicators import LinearRegression
-from asistrader.simulation.engine.presets import preset_rows
+from asistrader.simulation.engine.presets import (
+    DivergenceFilter,
+    MomentumFilter,
+    RsiZoneFilter,
+    SortDir,
+    StructureFilter,
+    TrendSignFilter,
+    preset_rows,
+)
 from asistrader.simulation.presentation import INSTRUMENT, instrument_alias
 
 
@@ -69,30 +78,67 @@ def blind_card(card: RadarCard, alias: str, scale: float | None) -> RadarCard:
     )
 
 
+@dataclass(frozen=True)
+class InlineFilters:
+    """Radar filters and sort given inline, each set over a Preset's (None
+    leaves the Preset's, or the Radar's default)."""
+
+    structure: StructureFilter | None = None
+    trend_sign: TrendSignFilter | None = None
+    momentum: MomentumFilter | None = None
+    rsi_zone: RsiZoneFilter | None = None
+    divergence: DivergenceFilter | None = None
+    search: str | None = None
+    sort_key: str | None = None
+    sort_dir: SortDir | None = None
+
+
+def preset_config(base: Any, inline: InlineFilters) -> dict[str, Any]:
+    """A Preset config (`base`: a stored Preset's, or None) with `inline`
+    set over it, in the config's own shape (`engine.presets`)."""
+    config = dict(base) if isinstance(base, dict) else {}
+    ticker = dict(config.get("ticker") or {})
+    for key, value in (
+        ("structure", inline.structure),
+        ("trendSign", inline.trend_sign),
+        ("momentum", inline.momentum),
+        ("rsiZone", inline.rsi_zone),
+        ("divergence", inline.divergence),
+        ("search", inline.search),
+    ):
+        if value is not None:
+            ticker[key] = value
+    config["ticker"] = ticker
+    sort = dict(config.get("sort") or {})
+    if inline.sort_key is not None:
+        sort["key"] = inline.sort_key
+    if inline.sort_dir is not None:
+        sort["dir"] = inline.sort_dir
+    if sort:
+        config["sort"] = sort
+    return config
+
+
 def preset_radar(
     db: Session, simulation: Simulation, config: Any, rng: random.Random | None = None
 ) -> RadarRows:
-    """The Simulation Date's Radar under the Preset `config` (a stored
-    Preset's config, or one built from inline filters)."""
+    """A Blind Simulation's Radar on its Simulation Date under the Preset
+    `config` (a stored Preset's, or one with inline filters,
+    `preset_config`)."""
+    if not presentation.is_blind(simulation):
+        raise ValueError("Only a Blind Simulation's Radar is served through a Preset")
     rng = rng or random.SystemRandom()
     response = service.radar_response(db, simulation, rng)
     radar = radar_store.stored(db, simulation.simulation_date, simulation.currency)
     if response.status == "pending" or radar is None:
         return RadarRows("pending", response.sessions_elapsed, [], None, 0, {})
 
-    if presentation.is_blind(simulation):
-        disguised = service.disguises(db, simulation, radar, rng)
-        cards = []
-        for symbol, entry in radar.instruments.items():
-            d = disguised[(INSTRUMENT, symbol)]
-            cards.append(blind_card(entry.card, instrument_alias(d.alias), d.scale))
-        names: dict[str, str | None] = {}
-    else:
-        cards = [entry.card for entry in radar.instruments.values()]
-        facts = service.instrument_facts(db, simulation, radar)
-        names = {symbol: f.name for (kind, symbol), f in facts.items() if kind == INSTRUMENT}
-
-    picked = preset_rows(config, cards, names)
+    disguised = service.disguises(db, simulation, radar, rng)
+    cards = [
+        blind_card(entry.card, instrument_alias(disguised[(INSTRUMENT, s)].alias), disguised[(INSTRUMENT, s)].scale)
+        for s, entry in radar.instruments.items()
+    ]
+    picked = preset_rows(config, cards)
     shown = {card.id: card for card in response.instruments}
     return RadarRows(
         status="ready",

@@ -132,13 +132,9 @@ def _choice_error(e: ChoiceError) -> HTTPException:
 
 
 def _replay_error(simulation: Simulation, e: PortfolioReplayError, status_code: int) -> HTTPException:
-    """The Simulated Portfolio can't be replayed or valued (a missing FX
-    rate, say). Its message names Symbols and dates, so a Blind Simulation
-    gets a generic one."""
-    detail = str(e)
-    if presentation.is_blind(simulation):
-        detail = "The Simulated Portfolio can't be valued right now"
-    return HTTPException(status_code=status_code, detail=detail)
+    """The Simulated Portfolio can't be replayed or valued
+    (`presentation.replay_failure`: generic when Blind)."""
+    return HTTPException(status_code=status_code, detail=presentation.replay_failure(simulation, e))
 
 
 @router.post(

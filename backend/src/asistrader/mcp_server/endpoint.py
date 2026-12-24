@@ -10,8 +10,10 @@ access token, is 401; an unknown or revoked key, or an inactive user's, is
 here. The authenticated key's id goes on the request's scope
 (`server.API_KEY_SCOPE`), where the tools find their Player.
 
-The MCP SDK's session manager runs for the app's lifetime (`running`, in
-the app's lifespan); a new one each time, since one can run only once.
+Requests go to the MCP SDK's streamable HTTP app (`MCPServer.streamable_http_app`,
+which serves `PATH` too), whose lifespan runs its session manager: it runs
+for the app's lifetime (`running`, in the app's lifespan), a new one each
+time, since a session manager runs only once.
 """
 
 from __future__ import annotations
@@ -21,8 +23,8 @@ from contextlib import asynccontextmanager
 
 import anyio.to_thread
 from fastapi import HTTPException
-from mcp.server.streamable_http_manager import StreamableHTTPSessionManager
 from mcp.server.transport_security import TransportSecuritySettings
+from starlette.applications import Starlette
 from starlette.datastructures import Headers
 from starlette.responses import JSONResponse
 from starlette.types import Receive, Scope, Send
@@ -40,7 +42,8 @@ def _authenticate(key: str) -> int:
     db = tools.session_factory()
     try:
         player = player_from_api_key(key, db)
-        assert player.api_key is not None
+        if player.api_key is None:
+            raise HTTPException(status_code=401, detail=KEY_REQUIRED, headers={"WWW-Authenticate": "Bearer"})
         return player.api_key.id
     finally:
         db.close()
@@ -50,26 +53,26 @@ class McpEndpoint:
     """The ASGI app served at `PATH`."""
 
     def __init__(self) -> None:
-        self._manager: StreamableHTTPSessionManager | None = None
+        self._app: Starlette | None = None
 
     @asynccontextmanager
     async def running(self) -> AsyncIterator[None]:
         """Serve MCP requests while this is entered (the app's lifespan)."""
-        # Every request carries a key, so the SDK's DNS rebinding check (a
-        # guard for unauthenticated local servers) would only refuse the
-        # deployed host.
-        tools.server.streamable_http_app(
+        mcp_app = tools.server.streamable_http_app(
+            streamable_http_path=PATH,
             stateless_http=True,
             json_response=True,
+            # Every request carries a key, so the SDK's DNS rebinding check (a
+            # guard for unauthenticated local servers) would only refuse the
+            # deployed host.
             transport_security=TransportSecuritySettings(enable_dns_rebinding_protection=False),
         )
-        manager = tools.server.session_manager
-        async with manager.run():
-            self._manager = manager
+        async with mcp_app.router.lifespan_context(mcp_app):
+            self._app = mcp_app
             try:
                 yield
             finally:
-                self._manager = None
+                self._app = None
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         token = bearer_token(Headers(scope=scope).get("authorization"))
@@ -82,10 +85,10 @@ class McpEndpoint:
         except HTTPException as e:
             await JSONResponse({"detail": e.detail}, status_code=e.status_code, headers=e.headers)(scope, receive, send)
             return
-        if self._manager is None:
+        if self._app is None:
             await JSONResponse({"detail": "The MCP server isn't running"}, status_code=503)(scope, receive, send)
             return
-        await self._manager.handle_request({**scope, tools.API_KEY_SCOPE: key_id}, receive, send)
+        await self._app({**scope, tools.API_KEY_SCOPE: key_id}, receive, send)
 
 
 endpoint = McpEndpoint()

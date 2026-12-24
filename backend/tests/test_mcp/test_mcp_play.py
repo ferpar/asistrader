@@ -107,7 +107,7 @@ async def test_an_agent_plays_a_simulation_end_to_end(
         assert card["id"] == alias and len(card["rsi"]["series"]) == 253
         assert_blind(card)
         bars = await call(client, "get_bars", simulation_id=sid, alias=alias, days=30)
-        assert len(bars["closes"]) == 30 and bars["first_session_offset"] == -29 and bars["dates"] is None
+        assert len(bars["closes"]) == 30 and bars["first_session_offset"] == -29
         assert bars["closes"][-1] == pytest.approx(card["last_close"]["close"], rel=1e-6)
 
         assert "rationale" in await refused(client, "place_buy", simulation_id=sid, alias=alias, amount=5000)
@@ -133,6 +133,7 @@ async def test_an_agent_plays_a_simulation_end_to_end(
         await run_jobs()
         ended = await call(client, "advance", simulation_id=sid, to_horizon=True)
         assert ended["status"] == "revealing"
+        assert "Horizon" in await refused(client, "advance", simulation_id=sid, to_horizon=True)
         assert (await call(client, "get_reveal", simulation_id=sid))["status"] == "pending"
 
         await run_jobs()
@@ -148,10 +149,17 @@ async def test_an_agent_plays_a_simulation_end_to_end(
         assert (await call(client, "get_simulation", simulation_id=sid))["status"] == "revealed"
 
 
-async def test_an_agent_cant_start_a_named_simulation(agent_key: str, db_session: Session) -> None:
+async def test_an_agent_cant_start_a_named_simulation_or_name_the_benchmark(
+    agent_key: str, db_session: Session
+) -> None:
     async with mcp_client(agent_key) as client:
-        assert "Blind" in await refused(client, "start_simulation", horizon_months=3, mode="named")
-    assert db_session.query(Simulation).count() == 0
+        start = next(t for t in (await client.list_tools()).tools if t.name == "start_simulation")
+        assert set(start.input_schema["properties"]) == {"horizon_months", "currency", "capital", "fee"}
+        assert_blind(start.model_dump(mode="json"))
+        await call(client, "start_simulation", horizon_months=3, mode="named", start_date="2019-06-03")
+    # Whatever it sends, an agent's Simulation is Blind, on a date of the server's choosing.
+    simulation = db_session.query(Simulation).one()
+    assert simulation.mode is SimulationMode.BLIND
 
 
 async def test_a_sell_needs_a_rationale_too(agent_key: str, run_jobs) -> None:
@@ -226,9 +234,13 @@ async def test_a_pending_radar_is_waited_for(
     monkeypatch.setattr(server.radar_rows, "preset_radar", preset_radar)
     async with mcp_client(agent_key) as client:
         sid = (await call(client, "start_simulation", horizon_months=3, currency="USD"))["id"]
+        queued = []
+        monkeypatch.setattr(server.tasks, "queue_simulation_radar", lambda day, ccy: queued.append(day))
         radar = await call(client, "get_radar", simulation_id=sid)
 
     assert radar["status"] == "ready" and reads == 3
+    # Queued again once, on the first pending read, not on every poll.
+    assert len(queued) == 1
 
 
 async def test_a_reveal_before_the_horizon_is_refused(agent_key: str) -> None:

@@ -14,6 +14,7 @@ import pytest
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from asistrader import market_data
 from asistrader.auth.dependencies import Player
 from asistrader.models.db import Simulation, SimulationInstrument, SimulationMode, User
 from asistrader.simulation import closes, radar_rows, radar_store, service
@@ -81,17 +82,30 @@ def test_a_blind_slope_sort_reads_rebased_slopes(db_session: Session, sample_use
     assert [by_symbol[card.id] for card in shown.rows] == ["CRUX", "ACME", "BOLT"]
 
 
-def test_a_named_radar_searches_names_and_reports_trade_settings(db_session: Session, sample_user: User) -> None:
-    simulation = simulation_on(db_session, sample_user, SimulationMode.NAMED)
+def test_a_preset_reports_its_trade_settings_and_inline_filters_override_it(
+    db_session: Session, sample_user: User
+) -> None:
+    simulation = simulation_on(db_session, sample_user, SimulationMode.BLIND)
+    stored = {"ticker": {"search": "nothing"}, "trade": {"status": "open"}, "sort": {"key": "rsi"}}
 
-    found = radar_rows.preset_radar(
-        db_session, simulation, {"ticker": {"search": "bolt ind"}, "trade": {"status": "open"}}
-    )
+    config = radar_rows.preset_config(stored, radar_rows.InlineFilters(search="instrument 3", sort_dir="asc"))
+    found = radar_rows.preset_radar(db_session, simulation, config)
 
-    assert [card.id for card in found.rows] == ["BOLT"]
+    assert config["ticker"] == {"search": "instrument 3"} and config["sort"] == {"key": "rsi", "dir": "asc"}
+    assert stored["ticker"] == {"search": "nothing"}
+    assert [card.id for card in found.rows] == ["Instrument 3"]
     assert found.total == 3
     assert found.ignored_trade_settings == {"trade.status": "open"}
-    assert found.benchmark is not None and found.benchmark.id == "^GSPC"
+    assert found.benchmark is not None and found.benchmark.id == "Benchmark A"
+
+
+def test_only_blind_simulations_are_read_here(db_session: Session, sample_user: User) -> None:
+    simulation = simulation_on(db_session, sample_user, SimulationMode.NAMED)
+
+    with pytest.raises(ValueError):
+        radar_rows.preset_radar(db_session, simulation, {})
+    with pytest.raises(ValueError):
+        closes.card_closes(db_session, simulation, "ACME", 10)
 
 
 def test_a_pending_radar_has_no_rows(db_session: Session, sample_user: User) -> None:
@@ -103,26 +117,31 @@ def test_a_pending_radar_has_no_rows(db_session: Session, sample_user: User) -> 
     assert closes.card_closes(db_session, simulation, "Instrument 1", 10) is None
 
 
-def test_named_closes_are_on_the_benchmarks_sessions_up_to_the_simulation_date(
-    db_session: Session, sample_user: User
-) -> None:
-    simulation = simulation_on(db_session, sample_user, SimulationMode.NAMED)
+def test_the_stored_radar_keeps_each_cards_closes(db_session: Session, sample_user: User) -> None:
+    simulation_on(db_session, sample_user, SimulationMode.BLIND)
 
-    found = closes.card_closes(db_session, simulation, "acme", 20)
+    entry = radar_store.stored(db_session, DAY, "USD").instruments["ACME"]
 
     i = DAYS.index(DAY)
-    assert found.id == "ACME"
-    assert found.dates == DAYS[i - 19 : i + 1]
-    assert found.closes == pytest.approx([price(*INSTRUMENTS["ACME"][:2], j) for j in range(i - 19, i + 1)])
+    assert entry.dates[-1] == DAY and len(entry.closes) == len(entry.dates)
+    assert entry.closes[-20:] == pytest.approx([price(*INSTRUMENTS["ACME"][:2], j) for j in range(i - 19, i + 1)])
 
 
-def test_blind_closes_are_rebased_like_the_card(db_session: Session, sample_user: User) -> None:
+def test_blind_closes_are_rebased_like_the_card_from_the_stored_radar(
+    db_session: Session, sample_user: User, monkeypatch: pytest.MonkeyPatch
+) -> None:
     simulation = simulation_on(db_session, sample_user, SimulationMode.BLIND)
     radar = service.radar_response(db_session, simulation)
 
+    def unreachable(*args, **kwargs):
+        raise AssertionError("closes are read from the stored Radar, never from market data")
+
+    for port in ("bars", "fx", "splits"):
+        monkeypatch.setattr(market_data, port, unreachable)
+
     for card in [*radar.instruments, radar.benchmark]:
-        found = closes.card_closes(db_session, simulation, card.id, closes.MAX_SESSIONS)
-        assert found.dates is None and len(found.closes) == closes.MAX_SESSIONS
+        found = closes.card_closes(db_session, simulation, card.id.upper(), closes.MAX_SESSIONS)
+        assert found.id == card.id and len(found.closes) == closes.MAX_SESSIONS
         assert found.closes[-1] == pytest.approx(card.last_close.close)
 
     with pytest.raises(closes.UnknownCardError):
