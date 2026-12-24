@@ -37,6 +37,7 @@ from asistrader.models.db import (
 from asistrader.market_data import catch_up
 from asistrader import tasks
 from asistrader.queue import app as queue_app
+from asistrader.mcp_server import server as mcp_server
 
 # Use in-memory SQLite for tests
 SQLALCHEMY_DATABASE_URL = "sqlite:///:memory:"
@@ -83,6 +84,12 @@ def queue_connector(monkeypatch: pytest.MonkeyPatch) -> Generator[InMemoryConnec
     connector = InMemoryConnector()
     with queue_app.replace_connector(connector):
         yield connector
+
+
+@pytest.fixture(autouse=True)
+def mcp_sessions(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The MCP server's tools and key checks (#156) use the test database."""
+    monkeypatch.setattr(mcp_server, "session_factory", TestingSessionLocal)
 
 
 @pytest.fixture(autouse=True)

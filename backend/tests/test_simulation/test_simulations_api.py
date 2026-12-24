@@ -470,6 +470,16 @@ def key(client: TestClient, auth_headers: dict[str, str]) -> Generator[dict, Non
     yield {"id": created["api_key"]["id"], "headers": {"Authorization": f"Bearer {created['key']}"}}
 
 
+def test_an_agent_always_plays_blind(client: TestClient, key: dict) -> None:
+    response = client.post(
+        "/api/simulations", json={"mode": "named", "horizon_months": 3}, headers=key["headers"]
+    )
+
+    assert response.status_code == 422
+    assert "Blind" in response.json()["detail"]
+    assert client.get("/api/simulations", headers=key["headers"]).json()["simulations"] == []
+
+
 def test_a_key_plays_as_its_own_player(client: TestClient, auth_headers: dict[str, str], key: dict) -> None:
     mine = start(client, auth_headers)
     theirs = start(client, key["headers"], mode="blind")

@@ -23,6 +23,8 @@ dependencies = [
     "python-jose[cryptography]==3.5.0",
     "bcrypt==5.0.0",
     "email-validator==2.3.0",
+    # The MCP server at /mcp for AI agents playing Simulations (#156, ADR 0011).
+    "mcp==2.4.1",
 ]
 
 [project.optional-dependencies]

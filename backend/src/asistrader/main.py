@@ -35,6 +35,7 @@ from asistrader.market_data.instruments import InstrumentsUnavailableError
 from asistrader.market_data.splits import SplitsUnavailableError
 from asistrader.memory import MemoryWatchMiddleware
 from asistrader.market_data import catch_up
+from asistrader.mcp_server import endpoint as mcp
 from asistrader.queue import app as queue_app
 
 # ── Worker threadpool ──
@@ -75,12 +76,15 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     back to Yahoo (`market_data.catch_up`, ADR 0005).
 
     Then open the job queue (ADR 0008), synchronously: the routes run in
-    threads and defer their jobs from there (`tasks.queue_vigor_refresh`)."""
+    threads and defer their jobs from there (`tasks.queue_vigor_refresh`).
+
+    Then run the MCP server at /mcp (#156)."""
     anyio.to_thread.current_default_thread_limiter().total_tokens = THREADPOOL_SIZE
     await anyio.to_thread.run_sync(catch_up.on_app_startup)
     await anyio.to_thread.run_sync(queue_app.open)
     try:
-        yield
+        async with mcp.endpoint.running():
+            yield
     finally:
         await anyio.to_thread.run_sync(queue_app.close)
 
@@ -128,6 +132,11 @@ app.include_router(convictions_router)
 app.include_router(vigor_router)
 app.include_router(vigor_thresholds_router)
 app.include_router(simulations_router)
+
+# The MCP server for AI agents playing Simulations (#156, ADR 0011): a plain
+# route outside FastAPI's dependencies, so it checks API keys itself (keys
+# only, `simulation` scope).
+app.router.add_route(mcp.PATH, mcp.endpoint, include_in_schema=False)
 
 
 @app.exception_handler(InstrumentsUnavailableError)

@@ -23,6 +23,9 @@ Deposit (`simulated_portfolio.create_portfolio`; its Buys and Sells are
 `orders`'s, its clock `clock`'s). The route queues the start date's Radar once it commits
 (`tasks.queue_simulation_radar`).
 
+An agent (an API key) always plays Blind (#156): it knows market history
+far better than a user, so names and dates would be worth more to it.
+
 A user sees their own Simulations and their keys'; a key only its own.
 
 What a Player sees is mapped by `presentation`, from what this reads for it
@@ -94,6 +97,10 @@ class UnsupportedCurrencyError(SimulationError):
 
 class StartDateNotAllowedError(SimulationError):
     pass
+
+
+class AgentsPlayBlindError(SimulationError):
+    """An agent (an API key) asked for a Named Simulation."""
 
 
 class NoStartDateError(SimulationError):
@@ -198,6 +205,8 @@ def start_simulation(
     """Start a Simulation for `player` with `settings` (defaults filled in),
     committed. Raises a `SimulationError` for settings it can't start with,
     and the Bars port's unavailable error."""
+    if player.api_key is not None and settings.mode is not SimulationMode.BLIND:
+        raise AgentsPlayBlindError("An agent always plays Blind")
     if settings.horizon_months not in HORIZONS:
         raise SimulationError(f"The Horizon must be one of {HORIZONS} months")
     if settings.start_date is not None and settings.mode is SimulationMode.BLIND:

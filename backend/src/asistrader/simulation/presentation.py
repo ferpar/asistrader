@@ -178,11 +178,17 @@ class _Grid:
     def series(self, values: Sequence[float | None], dates: Sequence[date]) -> list[float | None]:
         """`values` (on `dates`) read on each served session, carrying the
         last one; None before the first."""
-        out: list[float | None] = []
-        for session in self.served:
-            i = bisect_right(dates, session) - 1
-            out.append(values[i] if i >= 0 else None)
-        return out
+        return carried(values, dates, self.served)
+
+
+def carried(values: Sequence[float | None], dates: Sequence[date], sessions: Iterable[date]) -> list[float | None]:
+    """`values` (on `dates`) read on each of `sessions`, carrying the last
+    one over a session it lacks; None before the first."""
+    out: list[float | None] = []
+    for session in sessions:
+        i = bisect_right(dates, session) - 1
+        out.append(values[i] if i >= 0 else None)
+    return out
 
 
 @dataclass(frozen=True)
@@ -299,7 +305,9 @@ def shown_cards(simulation: Simulation, radar: SimulationRadar) -> dict[Key, Sim
     return shown
 
 
-def _blind_grid(simulation: Simulation, radar: SimulationRadar) -> _Grid:
+def blind_grid(simulation: Simulation, radar: SimulationRadar) -> _Grid:
+    """The sessions a Blind Simulation serves `radar`'s series on: its
+    Benchmark's (`_Grid.sessions`, the card window's)."""
     entry = radar.benchmarks.get(simulation.benchmark)
     if entry is not None and entry.dates:
         return _Grid(entry.dates)
@@ -324,7 +332,7 @@ def radar_view(
     if radar is not None:
         shown = shown_cards(simulation, radar)
         if blind:
-            grid = _blind_grid(simulation, radar)
+            grid = blind_grid(simulation, radar)
             disguised = disguises or {}
 
             def look(key: Key) -> _Look:

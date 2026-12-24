@@ -19,6 +19,7 @@ from sqlalchemy.orm import Session
 
 from asistrader.auth.dependencies import Player, admits_players, get_player
 from asistrader.main import app
+from asistrader.mcp_server import endpoint as mcp
 from asistrader.models.db import ApiKey, ApiKeyScope, User
 
 
@@ -243,11 +244,15 @@ DOCS_PATHS = {"/openapi.json", "/docs", "/docs/oauth2-redirect", "/redoc"}
 
 def test_every_route_is_swept() -> None:
     """The sweep (and `refuse_api_keys`) only reach `APIRoute`s. A Mount, a
-    sub-app, a websocket or static route (the planned /mcp server, #156) is
-    outside both, so it fails here until it's handled on purpose: a Mount must
-    enforce key scope itself."""
+    sub-app, a websocket or static route is outside both, so it fails here
+    until it's handled on purpose: it must enforce key scope itself. The one
+    such route is the MCP server's (#156), which takes `simulation` keys
+    only (`tests/test_mcp/test_mcp_endpoint.py`)."""
     for route in app.routes:
         if isinstance(route, APIRoute):
+            continue
+        if route.path == mcp.PATH:
+            assert type(route) is Route and route.endpoint is mcp.endpoint, route
             continue
         assert type(route) is Route and route.path in DOCS_PATHS, route
 
