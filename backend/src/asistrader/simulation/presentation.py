@@ -60,6 +60,7 @@ from asistrader.models.schemas import (
     SimulationSmaSchema,
 )
 from asistrader.simulation.calendar import horizon_date
+from asistrader.simulation.split_basis import rebasis
 from asistrader.simulation.engine.cards import RadarCard
 from asistrader.simulation.engine.indicators import DivergenceLine, LinearRegression, RsiPivot
 from asistrader.simulation.engine.radar import SimulationCard, SimulationRadar
@@ -100,13 +101,7 @@ def scale_on(base: float | None, base_day: date, day: date, splits: Iterable[Spl
     brought to `day`'s Split basis. None without a base."""
     if not base:
         return None
-    factor = 1.0
-    for split in splits:
-        if base_day < split.date <= day:
-            factor *= float(split.ratio)
-        elif day < split.date <= base_day:
-            factor /= float(split.ratio)
-    return REBASED_TO * factor / base
+    return REBASED_TO * float(rebasis(splits, base_day, day)) / base
 
 
 def is_blind(simulation: Simulation) -> bool:

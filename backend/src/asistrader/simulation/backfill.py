@@ -99,13 +99,13 @@ def instruments(db: Session) -> list[str]:
 
 def currencies(db: Session) -> list[str]:
     """Every currency the universe trades in (its tickers' and Benchmarks'),
-    every Portfolio's and EUR, canonical (pence are pounds) and without USD,
-    the anchor; sorted."""
+    every Portfolio's (not a Simulated Portfolio's) and EUR, canonical
+    (pence are pounds) and without USD, the anchor; sorted."""
     held = {
         SIMULATION_CURRENCY,
         *db.scalars(select(Ticker.currency)),
         *db.scalars(select(Benchmark.currency)),
-        *db.scalars(select(Portfolio.currency)),
+        *db.scalars(select(Portfolio.currency).where(Portfolio.simulated.is_(False))),
     }
     return sorted(pairs_for(c for c in held if c))
 

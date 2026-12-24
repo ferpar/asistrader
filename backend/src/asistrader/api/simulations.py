@@ -28,7 +28,8 @@ from asistrader.models.schemas import (
     SimulationStartRequest,
     SimulationTransactionListResponse,
 )
-from asistrader.simulation import orders, portfolio, service
+from asistrader.services.portfolio_computation_service import PortfolioReplayError
+from asistrader.simulation import clock, orders, portfolio_views, presentation, service
 from asistrader.simulation.orders import (
     ChoiceError,
     OrderNotFoundError,
@@ -113,6 +114,16 @@ def _choice_error(e: ChoiceError) -> HTTPException:
     return HTTPException(status_code=409 if conflict else 422, detail=str(e))
 
 
+def _replay_error(simulation: Simulation, e: PortfolioReplayError, status_code: int) -> HTTPException:
+    """The Simulated Portfolio can't be replayed or valued (a missing FX
+    rate, say). Its message names Symbols and dates, so a Blind Simulation
+    gets a generic one."""
+    detail = str(e)
+    if presentation.is_blind(simulation):
+        detail = "The Simulated Portfolio can't be valued right now"
+    return HTTPException(status_code=status_code, detail=detail)
+
+
 @router.post(
     "/{simulation_id}/orders", response_model=SimulationOrderSchema, status_code=status.HTTP_201_CREATED
 )
@@ -122,8 +133,8 @@ def place_order(
     db: Session = Depends(get_db),
     player: Player = Depends(get_player),
 ) -> SimulationOrderSchema:
-    """Place a Buy (an amount, fee included) or a Sell (units held) on the
-    Simulation Date, with a Rationale (required of an agent). It is
+    """Place a Buy (an amount, fee included) or a Sell (units held when
+    Named, a fraction of the holding when Blind) on the Simulation Date, with a Rationale (required of an agent). It is
     pending until the clock moves past the day, then fills at the next
     session's open."""
     simulation = _simulation(db, player, simulation_id)
@@ -137,12 +148,15 @@ def place_order(
                 instrument=request.instrument,
                 amount=request.amount,
                 units=request.units,
+                fraction=request.fraction,
                 rationale=request.rationale,
             ),
         )
     except ChoiceError as e:
         raise _choice_error(e)
-    return portfolio.order_views(db, simulation, [order])[0]
+    except PortfolioReplayError as e:
+        raise _replay_error(simulation, e, 422)
+    return portfolio_views.order_views(db, simulation, [order])[0]
 
 
 @router.post("/{simulation_id}/orders/{order_id}/cancel", response_model=SimulationOrderSchema)
@@ -160,7 +174,7 @@ def cancel_order(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e))
     except ChoiceError as e:
         raise _choice_error(e)
-    return portfolio.order_views(db, simulation, [order])[0]
+    return portfolio_views.order_views(db, simulation, [order])[0]
 
 
 @router.get("/{simulation_id}/orders", response_model=SimulationOrderListResponse)
@@ -170,7 +184,7 @@ def list_orders(
     """Every order placed, oldest first: pending, filled (with its fill),
     unfilled or cancelled."""
     simulation = _simulation(db, player, simulation_id)
-    return SimulationOrderListResponse(orders=portfolio.order_views(db, simulation, list(simulation.orders)))
+    return SimulationOrderListResponse(orders=portfolio_views.order_views(db, simulation, list(simulation.orders)))
 
 
 @router.get("/{simulation_id}/transactions", response_model=SimulationTransactionListResponse)
@@ -180,7 +194,7 @@ def list_transactions(
     """The Simulated Portfolio's Transactions (the capital's Deposit, then
     the fills), each Buy and Sell with its Rationale."""
     simulation = _simulation(db, player, simulation_id)
-    return SimulationTransactionListResponse(transactions=portfolio.transaction_views(db, simulation))
+    return SimulationTransactionListResponse(transactions=portfolio_views.transaction_views(db, simulation))
 
 
 @router.get("/{simulation_id}/portfolio", response_model=SimulationPortfolioResponse)
@@ -190,7 +204,10 @@ def get_portfolio(
     """The Simulated Portfolio as of the Simulation Date: Holdings, Cash,
     Total Value, Gains, Performance Index, and the pending orders."""
     simulation = _simulation(db, player, simulation_id)
-    return portfolio.portfolio_view(db, simulation)
+    try:
+        return portfolio_views.portfolio_view(db, simulation)
+    except PortfolioReplayError as e:
+        raise _replay_error(simulation, e, 503)
 
 
 @router.post("/{simulation_id}/advance", response_model=SimulationSchema)
@@ -205,8 +222,10 @@ def advance(
     the new date's Radar. At the Horizon the Simulation is `revealing`."""
     simulation = _simulation(db, player, simulation_id)
     try:
-        simulation = orders.advance(db, simulation, request.sessions)
+        simulation = clock.advance(db, simulation, request.sessions)
     except ChoiceError as e:
         raise _choice_error(e)
+    except PortfolioReplayError as e:
+        raise _replay_error(simulation, e, 422)
     tasks.queue_simulation_radar(simulation.simulation_date, simulation.currency)
     return _view(db, simulation)

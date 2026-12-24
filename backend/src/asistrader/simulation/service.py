@@ -17,8 +17,8 @@ Its settings are fixed when it starts:
     one's stays hidden.
 
 Starting also creates its Simulated Portfolio, the capital as its one
-Deposit (`orders.create_portfolio`; its Buys, Sells and clock are
-`orders`'s). The route queues the start date's Radar once it commits
+Deposit (`simulated_portfolio.create_portfolio`; its Buys and Sells are
+`orders`'s, its clock `clock`'s). The route queues the start date's Radar once it commits
 (`tasks.queue_simulation_radar`).
 
 A user sees their own Simulations and their keys'; a key only its own.
@@ -57,7 +57,7 @@ from asistrader.models.db import (
     Ticker,
 )
 from asistrader.models.schemas import SimulationRadarResponse, SimulationSchema
-from asistrader.simulation import backfill, orders, presentation, radar_store
+from asistrader.simulation import backfill, presentation, radar_store, simulated_portfolio
 from asistrader.simulation.calendar import add_months
 from asistrader.simulation.engine.radar import SimulationRadar
 from asistrader.simulation.engine.universe import eligible_universe
@@ -220,7 +220,7 @@ def start_simulation(
     )
     db.add(simulation)
     db.flush()
-    orders.create_portfolio(db, simulation)
+    simulated_portfolio.create_portfolio(db, simulation)
     db.commit()
     db.refresh(simulation)
     return simulation

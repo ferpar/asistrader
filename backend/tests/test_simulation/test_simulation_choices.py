@@ -34,6 +34,8 @@ from asistrader.models.db import (
     PortfolioTransaction,
     Simulation,
     SimulationOrder,
+    SimulationOrderSide,
+    SimulationOrderStatus,
     SimulationStatus,
     Ticker,
     User,
@@ -400,7 +402,12 @@ def test_a_buy_the_cash_can_no_longer_pay_for_is_reduced_to_fit(
     # Recorded past the placing rules: more than the Cash left.
     db_session.add(
         SimulationOrder(
-            simulation_id=created["id"], side="buy", symbol="EURO", amount=6006, status="pending", placed_on=DAY
+            simulation_id=created["id"],
+            side=SimulationOrderSide.BUY,
+            symbol="EURO",
+            amount=6006,
+            status=SimulationOrderStatus.PENDING,
+            placed_on=DAY,
         )
     )
     db_session.commit()
@@ -413,7 +420,7 @@ def test_a_buy_the_cash_can_no_longer_pay_for_is_reduced_to_fit(
     assert (second["status"], second["fill"]["units"], second["note"]) == (
         "filled",
         133,
-        "Reduced to the units the Cash left could buy",
+        "Reduced to what the Cash left could buy",
     )
     assert get(client, auth_headers, created, "/portfolio")["cash"] == pytest.approx(10_000 - 333 * 30.03)
 
@@ -446,6 +453,8 @@ def test_a_sell_of_more_units_than_held_is_rejected(
         {"side": "buy", "instrument": "ACME", "units": 1},
         {"side": "buy", "instrument": "ACME", "amount": 0},
         {"side": "sell", "instrument": "ACME", "amount": 100},
+        {"side": "sell", "instrument": "ACME", "units": 1, "fraction": 0.5},
+        {"side": "sell", "instrument": "ACME", "fraction": 0.5},  # Named sells units
     ],
 )
 def test_orders_the_rules_refuse(client: TestClient, auth_headers: dict[str, str], run_jobs, body: dict) -> None:
@@ -536,6 +545,11 @@ def test_reaching_the_horizon_ends_the_choices(
     assert advance(client, auth_headers, created, len(AHEAD) - 3).status_code == 200
     # Fewer than a week left: the last step takes them all, and only them.
     assert advance(client, auth_headers, created, 2).status_code == 422
+    run_jobs()
+    buy = placed(client, auth_headers, created, side="buy", instrument="EURO", amount=100)
+    never = placed(client, auth_headers, created, side="buy", instrument="ACME", amount=100)
+    db_session.query(Ticker).filter_by(symbol="ACME").update({"currency": None})  # can't fill
+    db_session.commit()
 
     last = advance(client, auth_headers, created, 3)
 
@@ -543,9 +557,13 @@ def test_reaching_the_horizon_ends_the_choices(
     assert last.json()["status"] == "revealing"
     assert last.json()["simulation_date"] == AHEAD[-1].isoformat()
     assert db_session.get(Simulation, created["id"]).status is SimulationStatus.REVEALING
+    # No order is left pending: #155 sees a final state.
+    statuses = {o["id"]: o["status"] for o in get(client, auth_headers, created, "/orders")["orders"]}
+    assert statuses == {buy["id"]: "filled", never["id"]: "unfilled"}
     run_jobs()
     assert advance(client, auth_headers, created, 5).status_code == 409
-    assert order(client, auth_headers, created, side="buy", instrument="ACME", amount=100).status_code == 409
+    assert order(client, auth_headers, created, side="buy", instrument="EURO", amount=100).status_code == 409
+    assert client.post(url(created, f"/orders/{buy['id']}/cancel"), headers=auth_headers).status_code == 409
 
 
 def test_a_simulation_cannot_be_deleted(client: TestClient, auth_headers: dict[str, str]) -> None:
@@ -554,10 +572,86 @@ def test_a_simulation_cannot_be_deleted(client: TestClient, auth_headers: dict[s
     assert client.delete(url(created), headers=auth_headers).status_code == 405
 
 
+def test_an_order_that_cannot_fill_at_the_next_session_is_closed_unfilled(
+    client: TestClient, auth_headers: dict[str, str], run_jobs, market
+) -> None:
+    bars, _, _ = market
+    created = start(client, auth_headers)
+    run_jobs()
+    # EURO doesn't trade over the next 5 sessions (a halt), then does again.
+    for d in AHEAD[:5]:
+        bars._bars["EURO"].pop(d)
+    placed(client, auth_headers, created, side="buy", instrument="EURO", amount=6000)
+    assert get(client, auth_headers, created, "/portfolio")["available_cash"] == 4000
+
+    advance(client, auth_headers, created, 5)
+
+    [closed] = get(client, auth_headers, created, "/orders")["orders"]
+    assert (closed["status"], closed["fill"]) == ("unfilled", None)
+    assert closed["note"] == "EURO didn't trade by the new Simulation Date"
+    # Its Cash is free again, and it never fills later against other Cash.
+    assert get(client, auth_headers, created, "/portfolio")["available_cash"] == 10_000
+    run_jobs()
+    advance(client, auth_headers, created, 5)
+    assert get(client, auth_headers, created, "/transactions")["transactions"][1:] == []
+
+
+def test_a_blind_simulation_is_told_less_about_what_cannot_be_done(
+    client: TestClient, auth_headers: dict[str, str], run_jobs, db_session: Session, market
+) -> None:
+    bars, _, _ = market
+    created = start_blind(client, auth_headers, db_session)
+    run_jobs()
+    alias = get(client, auth_headers, created, "/radar")["instruments"][0]["id"]
+    for symbol in ("ACME", "EURO"):
+        for d in AHEAD[:5]:
+            bars._bars[symbol].pop(d)
+    placed(client, auth_headers, created, side="buy", instrument=alias, amount=100)
+
+    past = advance(client, auth_headers, created, len(AHEAD) + 1)
+    assert past.status_code == 422 and str(len(AHEAD)) not in past.json()["detail"]
+    advance(client, auth_headers, created, 5)
+
+    [closed] = get(client, auth_headers, created, "/orders")["orders"]
+    assert (closed["status"], closed["note"]) == ("unfilled", "Couldn't be filled at the instrument's next session")
+
+
+@pytest.mark.parametrize("mode", ["named", "blind"])
+def test_a_portfolio_that_cannot_be_valued_is_unavailable_not_an_error(
+    client: TestClient, auth_headers: dict[str, str], run_jobs, db_session: Session, market, mode: str
+) -> None:
+    created = start(client, auth_headers) if mode == "named" else start_blind(client, auth_headers, db_session)
+    run_jobs()
+    cards = get(client, auth_headers, created, "/radar")["instruments"]
+    placed(client, auth_headers, created, side="buy", instrument=cards[0]["id"], amount=1000)
+    placed(client, auth_headers, created, side="buy", instrument=cards[1]["id"], amount=1000)
+    advance(client, auth_headers, created, 5)
+    _, fx, _ = market
+    fx._rates.clear()  # no EUR rate at all: the USD Holding can't be valued
+
+    response = client.get(url(created, "/portfolio"), headers=auth_headers)
+
+    assert response.status_code == 503
+    if mode == "blind":
+        assert ISO_DATE.search(response.text) is None and "ACME" not in response.text
+
+
+def test_an_unknown_symbol_and_one_off_the_radar_are_refused_alike(
+    client: TestClient, auth_headers: dict[str, str], run_jobs
+) -> None:
+    created = start(client, auth_headers)
+    run_jobs()
+
+    unknown = order(client, auth_headers, created, side="buy", instrument="NOPE", amount=100).json()["detail"]
+    off = order(client, auth_headers, created, side="buy", instrument="LATE", amount=100).json()["detail"]
+
+    assert unknown.replace("NOPE", "X") == off.replace("LATE", "X")
+
+
 # --- Blind -------------------------------------------------------------------
 
 
-def test_a_blind_simulation_trades_and_values_by_alias(
+def test_a_blind_simulation_trades_and_values_by_alias_with_no_price_level(
     client: TestClient, auth_headers: dict[str, str], run_jobs, db_session: Session
 ) -> None:
     created = start_blind(client, auth_headers, db_session)
@@ -572,6 +666,7 @@ def test_a_blind_simulation_trades_and_values_by_alias(
         for alias, c in cards.items()
         if c["last_close"]["close"] == pytest.approx(100 * before("ACME", DAYS.index(DAY)) / before("ACME", first))
     )
+    scale = 100 / acme_base
 
     assert order(client, auth_headers, created, side="buy", instrument="ACME", amount=1000).status_code == 422
     placed(client, auth_headers, created, side="buy", instrument=acme, amount=1000, rationale="Strong")
@@ -582,23 +677,41 @@ def test_a_blind_simulation_trades_and_values_by_alias(
     view, orders, transactions = responses
     hidden = {"ACME", "EURO", "^GSPC", "Acme Corp", "USD", "US", "NASDAQ"}
     assert hidden.isdisjoint(strings(responses))
+    assert ISO_DATE.search(json.dumps(responses)) is None
     assert view["date"] is None and view["sessions_elapsed"] == 5
+    # Fractional units: the whole 1000 is spent, so the Cash left bounds no price.
+    real_units = 1000 / 48.048
+    assert view["cash"] == pytest.approx(9000, abs=1e-6)
     [holding] = view["holdings"]
     assert (holding["instrument"], holding["symbol"], holding["name"], holding["price_date"]) == (acme, None, None, None)
-    assert holding["units"] == 20
-    # Rebased like the Radar: 57.6 EUR against its base.
-    assert holding["price"] == pytest.approx(100 * 57.6 / acme_base)
-    assert holding["value"] == pytest.approx(1152)  # amounts in EUR are shown
-    fill = orders["orders"][0]["fill"]
-    assert (orders["orders"][0]["instrument"], fill["date"], fill["session"]) == (acme, None, 1)
-    assert fill["price"] == pytest.approx(100 * 48 / acme_base)
-    assert orders["orders"][0]["placed_date"] is None
-    assert [t["date"] for t in transactions["transactions"]] == [None, None]
-    assert transactions["transactions"][1]["instrument"] == acme
-    assert transactions["transactions"][1]["rationale"] == "Strong"
+    # Rebased like the Radar (57.6 EUR against its base), units on that basis.
+    assert holding["price"] == pytest.approx(57.6 * scale)
+    assert holding["value"] == pytest.approx(real_units * 57.6)  # amounts in EUR are shown
+    assert holding["value"] / holding["units"] == pytest.approx(holding["price"])
+    order_shown = orders["orders"][0]
+    fill = order_shown["fill"]
+    assert (order_shown["instrument"], order_shown["placed_date"], fill["date"], fill["session"]) == (acme, None, None, 1)
+    assert fill["total"] == pytest.approx(1000)
+    assert fill["price"] == pytest.approx(48 * scale)
+    assert (fill["total"] - fill["fees"]) / fill["units"] == pytest.approx(fill["price"])
+    bought = transactions["transactions"][1]
+    assert (bought["instrument"], bought["rationale"]) == (acme, "Strong")
+    assert (bought["amount"] - bought["fees"]) / bought["units"] == pytest.approx(bought["price"])
+    # No real price level (in USD or EUR, as traded or stored) or unit count shows.
+    real = {48.0, 52.8, 57.6, 60.0, 66.0, 72.0, 30.0, 33.0, 36.0, round(real_units, 6)}
+    assert real.isdisjoint(round(n, 6) for n in numbers(responses))
     # The Radar shows the same rebased close.
     shown = next(c for c in get(client, auth_headers, created, "/radar")["instruments"] if c["id"] == acme)
     assert shown["last_close"]["close"] == pytest.approx(holding["price"])
+
+    # Sells are a fraction of a holding.
+    assert order(client, auth_headers, created, side="sell", instrument=acme, units=1).status_code == 422
+    sell = placed(client, auth_headers, created, side="sell", instrument=acme, fraction=0.5, rationale="Half")
+    assert (sell["fraction"], sell["units"]) == (0.5, None)
+    assert order(client, auth_headers, created, side="sell", instrument=acme, fraction=0.6).status_code == 422
+    advance(client, auth_headers, created, 5)
+    [half] = get(client, auth_headers, created, "/portfolio")["holdings"]
+    assert half["units"] == pytest.approx(holding["units"] / 2)
 
 
 # --- Nothing after the Simulation Date ----------------------------------------

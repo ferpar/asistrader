@@ -2120,50 +2120,56 @@ class SimulationOrderRequest(BaseModel):
     """Place a Buy or a Sell on the Simulation Date. `instrument` is a
     Radar card's `id`: its alias when Blind ("Instrument 17"), its Symbol
     when Named. A Buy is an `amount` in the Simulation's currency, fee
-    included; a Sell is `units` held (as of the Simulation Date). The
-    Rationale is optional for a user and required of an agent (an API key)."""
+    included. A Sell is `units` held (as traded on the Simulation Date) when
+    Named, a `fraction` of the holding (0 < f ≤ 1) when Blind. The Rationale
+    is optional for a user and required of an agent (an API key)."""
 
     side: Literal["buy", "sell"]
     instrument: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=64)]
     amount: Annotated[Decimal, Field(gt=0, le=Decimal("1000000000"))] | None = None
     units: Annotated[Decimal, Field(gt=0, le=Decimal("1000000000"))] | None = None
+    fraction: Annotated[Decimal, Field(gt=0, le=1)] | None = None
     rationale: Annotated[str, StringConstraints(strip_whitespace=True, max_length=2000)] | None = None
 
     @model_validator(mode="after")
-    def _amount_or_units(self) -> "SimulationOrderRequest":
-        if self.side == "buy" and (self.amount is None or self.units is not None):
-            raise ValueError("A Buy is an amount (no units)")
-        if self.side == "sell" and (self.units is None or self.amount is not None):
-            raise ValueError("A Sell is units (no amount)")
+    def _what_it_trades(self) -> "SimulationOrderRequest":
+        if self.side == "buy" and (self.amount is None or self.units is not None or self.fraction is not None):
+            raise ValueError("A Buy is an amount (no units or fraction)")
+        if self.side == "sell" and (self.amount is not None or (self.units is None) == (self.fraction is None)):
+            raise ValueError("A Sell is units (Named) or a fraction of the holding (Blind), no amount")
         return self
 
 
 class SimulationFillSchema(BaseModel):
     """How an order filled: `units` and `price` as traded on the fill
-    session (the price in the Simulation's currency; rebased like the Radar
-    when Blind), the fee and the `total` paid (a Buy, fee included) or
-    received (a Sell, net of the fee), in the Simulation's currency.
+    session (the price in the Simulation's currency; when Blind, rebased like
+    the Radar and the units on that basis, so units × price is the fill's
+    value), the fee and the `total` paid (a Buy, fee included) or received
+    (a Sell, net of the fee), in the Simulation's currency.
     `session` counts the Benchmark's sessions from the start; `date` is
     null when Blind."""
 
     session: int
     date: date | None
-    units: float
+    units: float | None
     price: float | None
     fees: float
     total: float
 
 
 class SimulationOrderSchema(BaseModel):
-    """A Buy or Sell placed on the Simulation Date `placed_session` (and
+    """A Buy (`amount`) or Sell (`units` when Named, `fraction` of the
+    holding when Blind) placed on the Simulation Date `placed_session` (and
     `placed_date`, null when Blind). `pending` until the clock moves past
-    it, then `filled` (with its `fill`) or `unfilled`; or `cancelled`."""
+    it, then `filled` (with its `fill`) or `unfilled` (`note` says why); or
+    `cancelled`."""
 
     id: int
     side: Literal["buy", "sell"]
     instrument: str
     amount: float | None
     units: float | None
+    fraction: float | None
     rationale: str | None
     status: Literal["pending", "filled", "cancelled", "unfilled"]
     placed_session: int
@@ -2204,14 +2210,15 @@ class SimulationTransactionListResponse(BaseModel):
 class SimulationHoldingSchema(BaseModel):
     """One instrument the Simulated Portfolio holds on the Simulation Date:
     its units and unit price as traded that day (the price in the
-    Simulation's currency, rebased like the Radar when Blind), with cost and
-    value in the Simulation's currency. `symbol`, `name` and `price_date`
-    only when Named."""
+    Simulation's currency; when Blind, rebased like the Radar and the units
+    on that basis, so units × price is its value), with cost and value in
+    the Simulation's currency. `symbol`, `name` and `price_date` only when
+    Named."""
 
     instrument: str
     symbol: str | None
     name: str | None
-    units: float
+    units: float | None
     price: float | None
     price_date: date | None
     cost: float

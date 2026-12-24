@@ -172,7 +172,7 @@ Who makes a Simulation's choices: the user, or one of the user's AI agents, each
 _Avoid_: Bot, account
 
 **Order**:
-A Player's Buy (an amount) or Sell (units) placed on the Simulation Date. It is pending, and can be cancelled, until the clock moves past that day; then it fills at the next session's open as a Transaction of the Simulated Portfolio.
+A Player's Buy or Sell in a Simulation, placed on the Simulation Date and filled later as a Transaction of the Simulated Portfolio.
 _Avoid_: Calling a Transaction an order
 
 **Rationale**:

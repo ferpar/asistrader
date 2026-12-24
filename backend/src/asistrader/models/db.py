@@ -1225,9 +1225,9 @@ class SimulationOrderSide(str, PyEnum):
 
 class SimulationOrderStatus(str, PyEnum):
     """An order is `pending` until the clock moves past the day it was
-    placed on; then `filled` (a Transaction), or `unfilled` (a Buy whose
-    amount, or the Cash left, buys no whole unit). The Player may cancel a
-    pending one (`cancelled`)."""
+    placed on; then `filled` (a Transaction), or `unfilled` (it couldn't
+    fill at the instrument's next session: `note` says why). The Player may
+    cancel a pending one (`cancelled`)."""
 
     PENDING = "pending"
     FILLED = "filled"
@@ -1237,12 +1237,14 @@ class SimulationOrderStatus(str, PyEnum):
 
 class SimulationOrder(Base):
     """A Player's Buy (an `amount` in the Simulation's currency, fee
-    included) or Sell (`units`, as traded on `placed_on`) of one instrument
-    in a Simulation, placed on the Simulation Date `placed_on`, with its
-    Rationale. It fills at the instrument's first open after `placed_on`
-    once the clock passes it, as the Simulated Portfolio's Transaction
-    `transaction_id` (dated `filled_on`): the Rationale stays here, beside
-    it. `note` says why a fill was reduced or didn't happen."""
+    included) or Sell of one instrument in a Simulation, placed on the
+    Simulation Date `placed_on`, with its Rationale. A Sell's `units` are as
+    traded on `placed_on`: given when Named, a `fraction` of the holding
+    when Blind. When the clock passes `placed_on` it fills at the
+    instrument's next session's open, as the Simulated Portfolio's
+    Transaction `transaction_id` (dated `filled_on`; the Rationale stays
+    here, beside it), or is closed `unfilled`. `note` says why a fill was
+    reduced or didn't happen."""
 
     __tablename__ = "simulation_orders"
 
@@ -1250,12 +1252,21 @@ class SimulationOrder(Base):
     simulation_id = Column(
         Integer, ForeignKey("simulations.id", ondelete="CASCADE"), nullable=False, index=True
     )
-    side = Column(String(8), nullable=False)
+    side = Column(
+        Enum(SimulationOrderSide, name="simulationorderside", values_callable=lambda x: [e.value for e in x]),
+        nullable=False,
+    )
     symbol = Column(String, ForeignKey("tickers.symbol"), nullable=False)
     amount = Column(Numeric(28, 10), nullable=True)
     units = Column(Numeric(28, 10), nullable=True)
+    fraction = Column(Numeric(12, 10), nullable=True)
     rationale = Column(Text, nullable=True)
-    status = Column(String(16), nullable=False, default=SimulationOrderStatus.PENDING.value)
+    status = Column(
+        Enum(SimulationOrderStatus, name="simulationorderstatus", values_callable=lambda x: [e.value for e in x]),
+        nullable=False,
+        default=SimulationOrderStatus.PENDING,
+        server_default=SimulationOrderStatus.PENDING.value,
+    )
     placed_on = Column(Date, nullable=False)
     filled_on = Column(Date, nullable=True)
     transaction_id = Column(

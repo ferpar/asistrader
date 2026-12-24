@@ -29,6 +29,9 @@ down_revision: Union[str, None] = "044"
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 
+order_side = sa.Enum("buy", "sell", name="simulationorderside")
+order_status = sa.Enum("pending", "filled", "cancelled", "unfilled", name="simulationorderstatus")
+
 
 def upgrade() -> None:
     bind = op.get_bind()
@@ -63,12 +66,13 @@ def upgrade() -> None:
             sa.ForeignKey("simulations.id", ondelete="CASCADE"),
             nullable=False,
         ),
-        sa.Column("side", sa.String(8), nullable=False),
+        sa.Column("side", order_side, nullable=False),
         sa.Column("symbol", sa.String(), sa.ForeignKey("tickers.symbol"), nullable=False),
         sa.Column("amount", sa.Numeric(28, 10), nullable=True),
         sa.Column("units", sa.Numeric(28, 10), nullable=True),
+        sa.Column("fraction", sa.Numeric(12, 10), nullable=True),
         sa.Column("rationale", sa.Text(), nullable=True),
-        sa.Column("status", sa.String(16), nullable=False),
+        sa.Column("status", order_status, nullable=False, server_default="pending"),
         sa.Column("placed_on", sa.Date(), nullable=False),
         sa.Column("filled_on", sa.Date(), nullable=True),
         sa.Column(
@@ -156,6 +160,8 @@ def _give_started_simulations_their_portfolio(bind) -> None:
 def downgrade() -> None:
     op.drop_index("ix_simulation_orders_simulation_id", table_name="simulation_orders")
     op.drop_table("simulation_orders")
+    order_status.drop(op.get_bind(), checkfirst=True)
+    order_side.drop(op.get_bind(), checkfirst=True)
     op.execute("UPDATE simulations SET status = 'active' WHERE status = 'revealing'")
     op.drop_constraint("uq_simulations_portfolio_id", "simulations", type_="unique")
     op.drop_column("simulations", "portfolio_id")

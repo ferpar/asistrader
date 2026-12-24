@@ -12,6 +12,8 @@ The web UI's simulated Radar draws the server's cards with the existing card com
 
 This supersedes `docs/mcp-plan.md`'s Node MCP server over a shared TypeScript package for the Simulation's tools, and its rejection of porting derivations to Python, made when the Radar's indicators had no Python twin.
 
+Choices are orders, not instant fills. A Buy or Sell placed on the Simulation Date is filled at the next session's open, and only when the clock moves past that day, so placing an order never reveals a later price. An order that can't fill then (its instrument didn't trade, no FX rate, no Cash) is closed unfilled rather than left to fill later against another day's Cash. A Blind Simulation trades fractional units, and shows them on the rebased basis, so neither its units nor the Cash it has left give away a price level.
+
 ## Considered Options
 
 - **Local Node MCP over the shared TypeScript package** (`docs/mcp-plan.md`), computing cards from cut-off series the backend serves. One implementation of the indicators for interactive play, but Backtests would still need the Python port, or run in a client. Every agent's machine needs Node and a checkout, and the package extraction (never committed) rewrites the imports of about 80 frontend files.
