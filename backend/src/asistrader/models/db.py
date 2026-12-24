@@ -1041,6 +1041,28 @@ class MarketDataState(Base):
     catch_up_attempts = Column(Integer, nullable=False, default=0, server_default="0")
 
 
+class HistoryBackfillItem(Base):
+    """One instrument or currency of the Simulations' history backfill
+    (`simulation.backfill`, #149): when tracking it through Coverage from
+    `since` last succeeded, so a rerun skips it.
+
+    `kind` is "symbol" (a ticker or Benchmark) or "currency" (canonical, as
+    the FX port keys it). `tracked_at` is NULL while it keeps failing, with
+    the reason in `last_error`; `attempts` counts every try, throttled ones
+    excepted. Done for a backfill from day D when `tracked_at` is set and
+    `since` <= D.
+    """
+
+    __tablename__ = "history_backfill_items"
+
+    kind = Column(String(16), primary_key=True)
+    key = Column(String(64), primary_key=True)
+    since = Column(Date, nullable=False)
+    tracked_at = Column(DateTime, nullable=True)
+    last_error = Column(Text, nullable=True)
+    attempts = Column(Integer, nullable=False, default=0, server_default="0")
+
+
 class VigorSeries(Base):
     """One series of the Vigor history (ADR 0006) and what its stored
     snapshots were computed from.
