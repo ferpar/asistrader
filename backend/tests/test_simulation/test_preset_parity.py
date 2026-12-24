@@ -55,6 +55,6 @@ def preset(request: pytest.FixtureRequest) -> dict:
 
 
 def test_the_rows_match_the_radar_in_order(preset: dict) -> None:
-    rows = preset_rows(preset["config"], CARDS, NAMES)
+    rows = preset_rows(preset["config"], CARDS, NAMES).rows
 
     assert [c.symbol for c in rows] == preset["expected"]

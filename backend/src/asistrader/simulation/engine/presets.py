@@ -12,68 +12,115 @@ against it on a shared parity fixture
 Trades have no meaning on a past date, so everything about them is ignored:
 the activity filter, the trade filters (status, P&L, drift, proximity), the
 flat view (a list of Trades) and the trade sort keys (activeCount, closest*,
-biggest*, oldest*, worstDriftToTP, convergence). A trade sort key falls back
-to the default sort, symbol ascending, whatever its direction: the order the
-Radar shows for that key when there are no Trades, since every card's key is
-then empty (or 0 for activeCount) and ties go by symbol ascending.
+biggest*, oldest*, worstDriftToTP, convergence). The two halves differ from
+the live Radar without Trades:
+
+* A trade sort key falls back to the default sort, symbol ascending,
+  whatever its direction. That is exactly the order the Radar gives it
+  without Trades: every card's key is then empty (or 0 for activeCount), and
+  ties go by symbol ascending.
+* A trade filter is dropped, so it passes every card, whereas the Radar
+  without Trades would show none (activity "hasOpen" there yields no rows;
+  here it yields them all).
+
+So the result also reports the trade settings it dropped
+(`PresetRows.ignored_trade_settings`), for a caller (a Selection Rule) to
+refuse or warn on a Preset that filters on Trades.
 
 The Radar applies Presets to instrument cards only (Benchmarks are drawn
 apart, unfiltered); a Benchmark card given here has no Momentum Score.
+
+Blind Simulations: the sort breaks ties by Symbol and the search matches
+Symbols and names, so a caller hiding identities must relabel the cards with
+their aliases first (`dataclasses.replace(card, symbol=alias)`) and pass no
+real names, or the order and the search leak who is who.
+
+Symbols are collated with ICU's root collation, as `localeCompare` does in
+the browser. The browser actually uses the user's locale, but locales only
+differ from root beyond ASCII, which Symbols don't reach.
 """
 
-from collections.abc import Iterable, Mapping
-from dataclasses import dataclass
-from functools import cmp_to_key
-from typing import Any, Literal
+from collections.abc import Callable, Iterable, Mapping
+from dataclasses import dataclass, field
+from math import isfinite
+from typing import Any, Literal, NamedTuple, get_args
 
 from asistrader.simulation.engine.cards import RadarCard
 from asistrader.simulation.engine.indicators import RSI_OVERBOUGHT, RSI_OVERSOLD
 
 SortDir = Literal["asc", "desc"]
+StructureFilter = Literal["any", "bullish", "bearish", "mixed"]
+TrendSignFilter = Literal["any", "up", "down"]
+#: Sign of the Momentum Score; an empty score matches only "any".
+MomentumFilter = Literal["any", "positive", "negative"]
+RsiZoneFilter = Literal["any", "overbought", "oversold", "neutral"]
+DivergenceFilter = Literal["any", "present", "bullish", "bearish", "none"]
 
-#: Every sort key the Radar knows, with its default direction
-#: (`SORT_KEY_DEFAULT_DIR` in `filterSort/types.ts`).
-SORT_KEY_DEFAULT_DIR: dict[str, SortDir] = {
-    "symbol": "asc",
-    "activeCount": "desc",
-    "lrSlope50": "desc",
-    "momentum": "desc",
-    "rsi": "desc",
-    "divergenceStrength": "desc",
-    "closestToSL": "desc",
-    "closestToTP": "desc",
-    "closestToPE": "asc",
-    "biggestWinner": "desc",
-    "biggestLoser": "asc",
-    "worstDriftToTP": "desc",
-    "oldestOpenAge": "desc",
-    "oldestPlanAge": "desc",
-    "convergence": "desc",
+# The trade settings a Preset may carry, with the values that filter
+# something (`filterSort/types.ts`); "any" is their default.
+_TRADE_FILTERS = {
+    ("ticker", "activity"): ("hasOpen", "hasPlan", "hasActive", "hasNone"),
+    ("trade", "status"): ("plan", "ordered", "open"),
+    ("trade", "pnlSign"): ("winning", "losing"),
+    ("trade", "drift"): ("ahead", "behind", "on-pace"),
 }
+TRADE_SORT_KEYS = frozenset(
+    {
+        "activeCount",
+        "closestToSL",
+        "closestToTP",
+        "closestToPE",
+        "biggestWinner",
+        "biggestLoser",
+        "worstDriftToTP",
+        "oldestOpenAge",
+        "oldestPlanAge",
+        "convergence",
+    }
+)
 
-#: The sort keys that read only the card; the others read Trades.
-CARD_SORT_KEYS = frozenset({"symbol", "lrSlope50", "momentum", "rsi", "divergenceStrength"})
 
-DEFAULT_SORT: tuple[str, SortDir] = ("symbol", "asc")
+def _divergence_score(card: RadarCard) -> int | None:
+    """The strongest divergence's touch count, across both directions."""
+    lines = (card.rsi.divergence.bearish, card.rsi.divergence.bullish)
+    counts = [line.touch_count for line in lines if line is not None]
+    return max(counts) if counts else None
 
-_ALLOWED = {
-    "structure": ("any", "bullish", "bearish", "mixed"),
-    "trendSign": ("any", "up", "down"),
-    "momentum": ("any", "positive", "negative"),
-    "rsiZone": ("any", "overbought", "oversold", "neutral"),
-    "divergence": ("any", "present", "bullish", "bearish", "none"),
+
+def _momentum_score(card: RadarCard) -> float | None:
+    return card.momentum.score if card.momentum else None
+
+
+#: The sort keys that read only the card: each one's value on a card
+#: (`tickerSortKeyValue`; None for symbol, sorted apart) and its default
+#: direction (`SORT_KEY_DEFAULT_DIR`).
+_CARD_SORTS: dict[str, tuple[Callable[[RadarCard], float | None] | None, SortDir]] = {
+    "symbol": (None, "asc"),
+    "lrSlope50": (lambda c: c.linear_regression.lr50.slope, "desc"),
+    "momentum": (_momentum_score, "desc"),
+    "rsi": (lambda c: c.rsi.latest, "desc"),
+    "divergenceStrength": (_divergence_score, "desc"),
 }
+CARD_SORT_KEYS = frozenset(_CARD_SORTS)
+
+
+class Sort(NamedTuple):
+    key: str
+    dir: SortDir
+
+
+DEFAULT_SORT = Sort("symbol", "asc")
 
 
 @dataclass(frozen=True)
 class TickerScope:
     """The Preset's card filters, merged onto the Radar's defaults."""
 
-    structure: str = "any"
-    trend_sign: str = "any"
-    momentum: str = "any"
-    rsi_zone: str = "any"
-    divergence: str = "any"
+    structure: StructureFilter = "any"
+    trend_sign: TrendSignFilter = "any"
+    momentum: MomentumFilter = "any"
+    rsi_zone: RsiZoneFilter = "any"
+    divergence: DivergenceFilter = "any"
     search: str = ""
     hide_errored: bool = False
 
@@ -81,49 +128,97 @@ class TickerScope:
 @dataclass(frozen=True)
 class PresetView:
     """What of a Preset applies on a past date: its card filters and a sort
-    by a card key, as `(key, direction)`."""
+    by a card key. `ignored_trade_settings` holds the trade settings it set
+    that were dropped, by path (`"ticker.activity"`, `"trade.proximity"`,
+    `"flatView"`, `"sort.key"`...), with their values."""
 
     ticker: TickerScope
-    sort: tuple[str, SortDir]
+    sort: Sort
+    ignored_trade_settings: dict[str, Any] = field(default_factory=dict)
 
 
-def _enum(raw: Mapping[str, Any], field: str) -> str:
-    value = raw.get(field)
-    return value if isinstance(value, str) and value in _ALLOWED[field] else "any"
+@dataclass(frozen=True)
+class PresetRows:
+    """The cards the Radar would show, in its order, and the Preset's trade
+    settings that were dropped to get them (see `PresetView`)."""
+
+    rows: list[RadarCard]
+    ignored_trade_settings: dict[str, Any]
+
+
+def _enum(raw: Mapping[str, Any], name: str, allowed: Any) -> Any:
+    value = raw.get(name)
+    return value if isinstance(value, str) and value in get_args(allowed) else "any"
+
+
+def _as_dict(raw: Any) -> dict[str, Any]:
+    return raw if isinstance(raw, dict) else {}
 
 
 def _merge_ticker(raw: Any) -> TickerScope:
-    t = raw if isinstance(raw, dict) else {}
+    t = _as_dict(raw)
     search = t.get("search")
     hide_errored = t.get("hideErrored")
     return TickerScope(
-        structure=_enum(t, "structure"),
-        trend_sign=_enum(t, "trendSign"),
-        momentum=_enum(t, "momentum"),
-        rsi_zone=_enum(t, "rsiZone"),
-        divergence=_enum(t, "divergence"),
+        structure=_enum(t, "structure", StructureFilter),
+        trend_sign=_enum(t, "trendSign", TrendSignFilter),
+        momentum=_enum(t, "momentum", MomentumFilter),
+        rsi_zone=_enum(t, "rsiZone", RsiZoneFilter),
+        divergence=_enum(t, "divergence", DivergenceFilter),
         search=search if isinstance(search, str) else "",
         hide_errored=hide_errored if isinstance(hide_errored, bool) else False,
     )
 
 
-def _merge_sort(raw: Any) -> tuple[str, SortDir]:
-    if not isinstance(raw, dict):
-        return DEFAULT_SORT
-    key = raw.get("key")
+def _merge_sort(raw: Any) -> Sort:
+    s = _as_dict(raw)
+    key = s.get("key")
     if not isinstance(key, str) or key not in CARD_SORT_KEYS:
         # Unknown, invalid or about Trades: the default sort (see the module).
         return DEFAULT_SORT
-    direction = raw.get("dir")
-    return key, direction if direction in ("asc", "desc") else SORT_KEY_DEFAULT_DIR[key]
+    direction = s.get("dir")
+    return Sort(key, direction if direction in ("asc", "desc") else _CARD_SORTS[key][1])
+
+
+def _valid_proximity(raw: Any) -> bool:
+    """Whether the Radar would keep this proximity filter (`mergeProximity`)."""
+    if not isinstance(raw, dict) or raw.get("target") not in ("sl", "tp", "pe"):
+        return False
+    try:
+        pct = float(raw.get("withinPct"))  # type: ignore[arg-type]
+    except (TypeError, ValueError):
+        return False
+    return isfinite(pct) and 1 <= pct <= 100
+
+
+def _trade_settings(config: Mapping[str, Any]) -> dict[str, Any]:
+    """The trade settings that would filter or sort something on the Radar."""
+    found: dict[str, Any] = {}
+    for (section, name), active in _TRADE_FILTERS.items():
+        value = _as_dict(config.get(section)).get(name)
+        if isinstance(value, str) and value in active:
+            found[f"{section}.{name}"] = value
+    proximity = _as_dict(config.get("trade")).get("proximity")
+    if _valid_proximity(proximity):
+        found["trade.proximity"] = proximity
+    if config.get("flatView") is True:
+        found["flatView"] = True
+    key = _as_dict(config.get("sort")).get("key")
+    if key in TRADE_SORT_KEYS:
+        found["sort.key"] = key
+    return found
 
 
 def preset_view(config: Any) -> PresetView:
     """A stored Preset config resolved onto the Radar's defaults, as the
     frontend's `mergeWithDefault` does: absent or invalid settings take their
     default, unknown ones are ignored, and so is everything about Trades."""
-    c = config if isinstance(config, dict) else {}
-    return PresetView(ticker=_merge_ticker(c.get("ticker")), sort=_merge_sort(c.get("sort")))
+    c = _as_dict(config)
+    return PresetView(
+        ticker=_merge_ticker(c.get("ticker")),
+        sort=_merge_sort(c.get("sort")),
+        ignored_trade_settings=_trade_settings(c),
+    )
 
 
 # --- Filters ----------------------------------------------------------------
@@ -149,16 +244,14 @@ def classify_rsi_zone(latest: float | None) -> str | None:
     return "neutral"
 
 
-def _momentum_score(card: RadarCard) -> float | None:
-    return card.momentum.score if card.momentum else None
-
-
-def _signed(value: float | None, wanted: str, positive: str) -> bool:
+def _signed(value: float | None, wanted: str, above_zero: str) -> bool:
+    """A sign filter: `wanted` is "any", `above_zero` (value > 0) or the
+    other sign (value < 0); an empty value matches only "any"."""
     if wanted == "any":
         return True
     if value is None:
         return False
-    return value > 0 if wanted == positive else value < 0
+    return value > 0 if wanted == above_zero else value < 0
 
 
 def _matches_divergence(card: RadarCard, wanted: str) -> bool:
@@ -202,9 +295,9 @@ def _passes(card: RadarCard, scope: TickerScope, name: str | None) -> bool:
 
 # --- Sorts ------------------------------------------------------------------
 
-# JavaScript's `localeCompare` (ICU's root collation) on printable ASCII:
-# whitespace, then punctuation, then symbols, then digits, then letters with
-# the case set aside; the case breaks ties, lowercase first.
+# ICU's root collation on printable ASCII: whitespace, then punctuation, then
+# symbols, then digits, then letters with the case set aside; the case breaks
+# ties, lowercase first.
 _ASCII_ORDER = " _-,;:!?.'\"()[]{}@*/\\&#%`^+<=>|~$0123456789abcdefghijklmnopqrstuvwxyz"
 _PRIMARY = {ch: i for i, ch in enumerate(_ASCII_ORDER)}
 
@@ -215,74 +308,48 @@ def symbol_collation_key(symbol: str) -> tuple[tuple[int, ...], tuple[int, ...]]
     Exact for printable ASCII, which Symbols are; any other character sorts
     after it by code point.
     """
-    primary = tuple(
-        _PRIMARY.get(ch.lower(), len(_ASCII_ORDER) + ord(ch)) for ch in symbol
-    )
+    primary = tuple(_PRIMARY.get(ch.lower(), len(_ASCII_ORDER) + ord(ch)) for ch in symbol)
     tertiary = tuple(1 if ch.isupper() else 0 for ch in symbol)
     return primary, tertiary
 
 
-def _compare_symbols(a: str, b: str) -> int:
-    ka, kb = symbol_collation_key(a), symbol_collation_key(b)
-    return (ka > kb) - (ka < kb)
-
-
-def _divergence_score(card: RadarCard) -> int | None:
-    lines = [card.rsi.divergence.bearish, card.rsi.divergence.bullish]
-    counts = [line.touch_count for line in lines if line is not None]
-    return max(counts) if counts else None
-
-
 def sort_key_value(key: str, card: RadarCard) -> float | None:
     """A card's value for a card sort key (`tickerSortKeyValue`)."""
-    if key == "lrSlope50":
-        return card.linear_regression.lr50.slope
-    if key == "momentum":
-        return _momentum_score(card)
-    if key == "rsi":
-        return card.rsi.latest
-    if key == "divergenceStrength":
-        return _divergence_score(card)
-    return None
+    value = _CARD_SORTS.get(key, (None, "asc"))[0]
+    return value(card) if value else None
 
 
-def _sorted(cards: list[RadarCard], key: str, direction: SortDir) -> list[RadarCard]:
-    if key == "symbol":
-        sign = 1 if direction == "asc" else -1
-        return sorted(
-            cards, key=cmp_to_key(lambda a, b: sign * _compare_symbols(a.symbol, b.symbol))
-        )
-    factor = 1 if direction == "asc" else -1
-    keyed = [(sort_key_value(key, c), c) for c in cards]
+def _by_symbol(card: RadarCard) -> tuple[tuple[int, ...], tuple[int, ...]]:
+    return symbol_collation_key(card.symbol)
 
+
+def _sorted(cards: list[RadarCard], sort: Sort) -> list[RadarCard]:
+    if sort.key == "symbol":
+        return sorted(cards, key=_by_symbol, reverse=sort.dir == "desc")
     # `compareKeys`: empty values last and ties by symbol ascending, in
     # either direction.
-    def compare(a: tuple[float | None, RadarCard], b: tuple[float | None, RadarCard]) -> int:
-        (ka, ca), (kb, cb) = a, b
-        if ka is None and kb is None:
-            return _compare_symbols(ca.symbol, cb.symbol)
-        if ka is None:
-            return 1
-        if kb is None:
-            return -1
-        if ka == kb:
-            return _compare_symbols(ca.symbol, cb.symbol)
-        return 1 if (ka - kb) * factor > 0 else -1
-
-    return [c for _, c in sorted(keyed, key=cmp_to_key(compare))]
+    sign = 1 if sort.dir == "asc" else -1
+    keyed = [(sort_key_value(sort.key, c), c) for c in cards]
+    valued = sorted(
+        ((v, c) for v, c in keyed if v is not None),
+        key=lambda vc: (sign * vc[0], _by_symbol(vc[1])),
+    )
+    empty = sorted((c for v, c in keyed if v is None), key=_by_symbol)
+    return [c for _, c in valued] + empty
 
 
 def preset_rows(
     config: Any,
     cards: Iterable[RadarCard],
     names: Mapping[str, str | None] | None = None,
-) -> list[RadarCard]:
-    """The cards the Radar would show under the Preset `config`, in its order.
+) -> PresetRows:
+    """The cards the Radar would show under the Preset `config`, in its
+    order, and the Preset's trade settings dropped on the way.
 
-    `names` maps a card's Symbol to its instrument's name, which the search
-    matches too.
+    `names` maps a card's Symbol (any case) to its instrument's name, which
+    the search matches too.
     """
     view = preset_view(config)
-    names = names or {}
-    passing = [c for c in cards if _passes(c, view.ticker, names.get(c.symbol))]
-    return _sorted(passing, *view.sort)
+    by_symbol = {s.upper(): n for s, n in (names or {}).items()}
+    passing = [c for c in cards if _passes(c, view.ticker, by_symbol.get(c.symbol.upper()))]
+    return PresetRows(_sorted(passing, view.sort), view.ignored_trade_settings)

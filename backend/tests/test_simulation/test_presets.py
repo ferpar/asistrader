@@ -19,7 +19,9 @@ from asistrader.simulation.engine.indicators import (
 )
 from asistrader.simulation.engine.presets import (
     DEFAULT_SORT,
+    PresetRows,
     PresetView,
+    Sort,
     TickerScope,
     preset_rows,
     preset_view,
@@ -64,8 +66,8 @@ def card(
     )
 
 
-def symbols(rows: list[RadarCard]) -> list[str]:
-    return [c.symbol for c in rows]
+def symbols(result: PresetRows) -> list[str]:
+    return [c.symbol for c in result.rows]
 
 
 # --- Default-merging --------------------------------------------------------
@@ -83,8 +85,9 @@ def test_an_empty_config_is_the_radar_default() -> None:
             hide_errored=False,
         ),
         sort=DEFAULT_SORT,
+        ignored_trade_settings={},
     )
-    assert DEFAULT_SORT == ("symbol", "asc")
+    assert DEFAULT_SORT == Sort(key="symbol", dir="asc")
 
 
 @pytest.mark.parametrize("config", [None, [], "bullish", 3])
@@ -134,9 +137,53 @@ def test_trade_filters_and_the_flat_view_are_ignored() -> None:
         },
         "flatView": True,
     }
-    assert preset_view(config) == preset_view({})
+    view = preset_view(config)
+    assert (view.ticker, view.sort) == (TickerScope(), DEFAULT_SORT)
     cards = [card("B"), card("A")]
     assert symbols(preset_rows(config, cards)) == ["A", "B"]
+
+
+def test_the_trade_settings_dropped_are_reported_with_their_values() -> None:
+    config = {
+        "ticker": {"activity": "hasOpen", "structure": "bullish"},
+        "trade": {
+            "status": "open",
+            "pnlSign": "winning",
+            "drift": "behind",
+            "proximity": {"target": "sl", "withinPct": 10},
+        },
+        "flatView": True,
+        "sort": {"key": "closestToSL", "dir": "asc"},
+    }
+    expected = {
+        "ticker.activity": "hasOpen",
+        "trade.status": "open",
+        "trade.pnlSign": "winning",
+        "trade.drift": "behind",
+        "trade.proximity": {"target": "sl", "withinPct": 10},
+        "flatView": True,
+        "sort.key": "closestToSL",
+    }
+    assert preset_view(config).ignored_trade_settings == expected
+    assert preset_rows(config, [card("A")]).ignored_trade_settings == expected
+
+
+@pytest.mark.parametrize(
+    "config",
+    [
+        {},
+        {"ticker": {"activity": "any"}, "trade": {"status": "any", "proximity": None}},
+        {"ticker": {"activity": "hasLots"}, "trade": {"drift": 3, "pnlSign": "up"}},
+        {"trade": {"proximity": {"target": "sl", "withinPct": 0}}},
+        {"trade": {"proximity": {"target": "far", "withinPct": 10}}},
+        {"trade": "open", "flatView": "yes"},
+        {"flatView": False, "sort": {"key": "nope"}},
+        {"sort": {"key": "rsi", "dir": "asc"}},
+    ],
+)
+def test_defaults_and_invalid_trade_settings_are_not_reported(config: dict) -> None:
+    # They resolve to the Radar's defaults, which filter nothing.
+    assert preset_view(config).ignored_trade_settings == {}
 
 
 @pytest.mark.parametrize(
@@ -207,7 +254,7 @@ def test_divergence_filters() -> None:
 
 def test_search_matches_the_symbol_or_the_name_case_insensitively() -> None:
     cards = [card("ACME"), card("BRK-B"), card("SAN.MC")]
-    names = {"ACME": "Acme Corp", "BRK-B": None}
+    names = {"acme": "Acme Corp", "BRK-B": None}
 
     def rows(query: str) -> list[str]:
         return symbols(preset_rows({"ticker": {"search": query}}, cards, names))
