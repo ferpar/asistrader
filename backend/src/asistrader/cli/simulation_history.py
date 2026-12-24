@@ -5,7 +5,8 @@ Usage:
     python -m asistrader.cli.simulation_history backfill [--since YYYY-MM-DD]
         [--chunk-size N] [--delay SECONDS] [--max-waits N]
     python -m asistrader.cli.simulation_history report [--since YYYY-MM-DD]
-        [--today YYYY-MM-DD] [--every-months N] [--min-bars N] [--share S ...]
+        [--today YYYY-MM-DD] [--every-months N] [--min-closes N] [--window-days N]
+        [--share S ...]
 
 `backfill` tracks every ticker and Benchmark, then every currency the
 universe trades in and every Portfolio's, through Coverage from `--since`
@@ -17,11 +18,16 @@ waited out with backoff; `--max-waits 0` stops at the first throttle
 instead. Exits 0 when nothing is left, 1 when something failed, 2 when a
 throttle stopped it.
 
+It refuses to start while the market-data catch-up is owed (running or
+waiting out a throttle, in Yahoo mode), so the two never pace against Yahoo
+at once: exit 3.
+
 `report` says how far the backfill got, how many tickers are eligible for a
-Simulation (at least `--min-bars` bars before the day) on days from
-2016-01-01 to today, the earliest day on which each `--share` of them is,
-and each currency's first FX rate since `--since`. Exits 1 when market data
-is unavailable.
+Simulation (at least `--min-closes` closes in the `--window-days` calendar
+days ending on the day, its own included) on days from 2016-01-01 to today,
+the earliest day on which each `--share` of them is at once, and each
+currency's first FX rate since `--since`. Exits 1 when market data is
+unavailable.
 
 Uses the configured DATABASE_URL and MARKET_DATA_* adapters.
 """
@@ -32,14 +38,16 @@ import argparse
 import logging
 from datetime import date, timedelta
 
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from asistrader import market_data
 from asistrader.db.database import SessionLocal
 from asistrader.market_data.bars import BarsUnavailableError
 from asistrader.market_data.fx.port import MAX_FALLBACK_DAYS, FxUnavailableError
+from asistrader.models.db import Ticker
 from asistrader.simulation import backfill
-from asistrader.simulation.engine.universe import MIN_BARS, Eligibility
+from asistrader.simulation.engine.universe import MIN_CLOSES, WINDOW_DAYS, Eligibility
 
 FIRST_SIMULATION_DAY = date(2016, 1, 1)
 DEFAULT_SHARES = (0.5, 0.75, 0.9, 1.0)
@@ -62,7 +70,8 @@ def _parser() -> argparse.ArgumentParser:
     report.add_argument("--since", type=date.fromisoformat, default=backfill.SINCE)
     report.add_argument("--today", type=date.fromisoformat, default=None)
     report.add_argument("--every-months", type=int, default=3)
-    report.add_argument("--min-bars", type=int, default=MIN_BARS)
+    report.add_argument("--min-closes", type=int, default=MIN_CLOSES)
+    report.add_argument("--window-days", type=int, default=WINDOW_DAYS)
     report.add_argument("--share", type=float, nargs="+", default=list(DEFAULT_SHARES))
     return parser
 
@@ -84,10 +93,20 @@ def report_days(first: date, today: date, every_months: int) -> list[date]:
     return days
 
 
+def universe_candidates(db: Session) -> list[str]:
+    """The instruments a Simulation may choose from: every ticker, sorted.
+    Benchmarks that aren't tickers are indexes, for the baselines only."""
+    return sorted(db.scalars(select(Ticker.symbol)))
+
+
 def _backfill(db: Session, args: argparse.Namespace) -> int:
-    result = backfill.run(
-        db, since=args.since, chunk_size=args.chunk_size, delay=args.delay, max_waits=args.max_waits
-    )
+    try:
+        result = backfill.run(
+            db, since=args.since, chunk_size=args.chunk_size, delay=args.delay, max_waits=args.max_waits
+        )
+    except backfill.CatchUpOwedError as e:
+        print(f"Not started: {e}.")
+        return 3
     print(
         f"Backfill: {len(result.tracked)} tracked from {result.since}, "
         f"{result.already_done} already done, {result.left} left"
@@ -110,19 +129,24 @@ def _report(db: Session, args: argparse.Namespace) -> int:
     for name, reason in progress.failed.items():
         print(f"  {name}: {reason}")
 
-    candidates = backfill.universe_candidates(db)
+    candidates = universe_candidates(db)
     try:
-        eligibility = Eligibility.read(market_data.bars(db), candidates, min_bars=args.min_bars)
+        eligibility = Eligibility.read(
+            market_data.bars(db), candidates, min_closes=args.min_closes, window_days=args.window_days
+        )
     except BarsUnavailableError as e:
         print(f"Market data unavailable: {e}")
         return 1
     total = len(eligibility.symbols)
-    print(f"Eligible (at least {args.min_bars} bars before the day), of {total} tickers:")
+    print(
+        f"Eligible (at least {args.min_closes} closes in the {args.window_days} days to the day), "
+        f"of {total} tickers:"
+    )
     for day in report_days(FIRST_SIMULATION_DAY, today, args.every_months):
         count = eligibility.count_on(day)
         print(f"  {day.isoformat()}  {count:5d}  {(count / total if total else 0):4.0%}")
     if total:
-        print("Earliest day with")
+        print("Earliest day with, at once,")
         for share in args.share:
             earliest = eligibility.earliest_with_share(share)
             needed = eligibility.count_for_share(share)

@@ -108,7 +108,7 @@ SessionFactory = Callable[[], Session]
 Runner = Callable[[Callable[[], None]], None]
 
 
-def _now() -> datetime:
+def utc_now() -> datetime:
     return datetime.now(timezone.utc).replace(tzinfo=None)
 
 
@@ -169,7 +169,7 @@ def record_coverage_adapter(db: Session, adapter: str) -> bool:
     sees the switch. Switching away from Yahoo drops an unfinished catch-up
     (keeping its last outcome): the next switch back owes a fresh one.
     """
-    now = _now()
+    now = utc_now()
     state = MarketDataState.__table__
     if adapter == YAHOO:
         switched = db.execute(
@@ -283,7 +283,7 @@ def on_startup(
     adapter: str,
     runner: Runner = start_in_background,
     sleep: Sleep = time.sleep,
-    clock: Clock = _now,
+    clock: Clock = utc_now,
 ) -> bool:
     """Record the Coverage adapter and, if a catch-up is owed, hand it to
     `runner`, returning straight away. Returns whether one was handed over."""
@@ -319,9 +319,15 @@ def _show_progress_logs() -> None:
 # ── The catch-up ──
 
 
+# An `Item`'s kinds.
+SYMBOL = "symbol"
+CURRENCY = "currency"
+
+
 @dataclass(frozen=True)
 class Item:
-    """One instrument (`kind` "symbol") or currency to track, from `since`."""
+    """One instrument (`kind` SYMBOL) or currency (CURRENCY) to track, from
+    `since`."""
 
     kind: str
     key: str
@@ -337,7 +343,7 @@ class Item:
 
 
 def _order(kind: str, key: str) -> tuple[int, str]:
-    return (0 if kind == "symbol" else 1, key)
+    return (0 if kind == SYMBOL else 1, key)
 
 
 def catch_up_items(db: Session) -> list[Item]:
@@ -353,14 +359,14 @@ def catch_up_items(db: Session) -> list[Item]:
     )
     bounds = market_data.bars(db).get_bounds(symbols) if symbols else {}
     fallback = finished_bars.today() - timedelta(days=DEFAULT_LOOKBACK_DAYS)
-    items = [Item("symbol", s, bounds[s.upper()].earliest or fallback) for s in symbols]
+    items = [Item(SYMBOL, s, bounds[s.upper()].earliest or fallback) for s in symbols]
     first_rates = yahoo_fx.first_dates(db)
-    items += [Item("currency", c, since) for c, since in sorted(first_rates.items())]
+    items += [Item(CURRENCY, c, since) for c, since in sorted(first_rates.items())]
     return items
 
 
 @dataclass(frozen=True)
-class _Chunk:
+class ChunkResult:
     """What tracking a chunk did: rows stored, failures, and the first
     throttle (if the source throttled, the chunk didn't complete)."""
 
@@ -369,7 +375,7 @@ class _Chunk:
     throttle: str | None
 
 
-def _track_chunk(db: Session, chunk: Sequence[Item]) -> _Chunk:
+def track_chunk(db: Session, chunk: Sequence[Item]) -> ChunkResult:
     """Track a chunk, one `track` call per (kind, since), stopping at the
     first call the source throttles."""
     groups: dict[tuple[str, date], list[str]] = {}
@@ -379,17 +385,17 @@ def _track_chunk(db: Session, chunk: Sequence[Item]) -> _Chunk:
     stored = 0
     errors: dict[str, str] = {}
     for (kind, since), keys in groups.items():
-        if kind == "symbol":
+        if kind == SYMBOL:
             report = coverage.track(keys, [], since)
         else:
             report = coverage.track([], keys, since)
         statuses = {**report.symbols, **report.currencies}
         throttled = [f"{key}: {s.error}" for key, s in statuses.items() if s.throttled]
         if throttled:
-            return _Chunk(stored, errors, throttled[0])
+            return ChunkResult(stored, errors, throttled[0])
         stored += sum(s.stored for s in statuses.values())
         errors.update(report.errors)
-    return _Chunk(stored, errors, None)
+    return ChunkResult(stored, errors, None)
 
 
 @dataclass(frozen=True)
@@ -454,7 +460,7 @@ def run_catch_up(
     sleep: Sleep = time.sleep,
     chunk_size: int = CHUNK_SIZE,
     delay: float = CHUNK_DELAY_SECONDS,
-    clock: Clock = _now,
+    clock: Clock = utc_now,
 ) -> bool:
     """Run the owed catch-up to the end, resuming after its cursor. Returns
     whether this call finished it (False when nothing was owed, or it
@@ -535,7 +541,7 @@ def _run_pass(
             if n > 1:
                 sleep(delay)
             with session_factory() as db:
-                result = _track_chunk(db, chunk)
+                result = track_chunk(db, chunk)
                 if result.throttle is not None:
                     throttles += 1
                     wait = backoff(throttles)

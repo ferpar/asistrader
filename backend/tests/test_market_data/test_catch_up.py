@@ -351,7 +351,7 @@ def test_a_second_worker_waits_while_the_catch_up_runs_elsewhere(
     start_("yahoo")
     # Another process holds a fresh lease...
     db_session.query(MarketDataState).update(
-        {MarketDataState.catch_up_heartbeat_at: catch_up_service._now()}
+        {MarketDataState.catch_up_heartbeat_at: catch_up_service.utc_now()}
     )
     db_session.commit()
 

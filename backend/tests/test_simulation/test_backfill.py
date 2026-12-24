@@ -18,9 +18,17 @@ from asistrader.market_data.coverage.fake import FakeCoverage
 from asistrader.market_data.coverage.service import ServiceCoverage
 from asistrader.market_data.fx.service import ServiceFx
 from asistrader.market_data.instruments import STOCK, InstrumentFacts
-from asistrader.models.db import Benchmark, HistoryBackfillItem, MarketData, Portfolio, Ticker, User
+from asistrader.models.db import (
+    Benchmark,
+    HistoryBackfillItem,
+    MarketData,
+    MarketDataState,
+    Portfolio,
+    Ticker,
+    User,
+)
 from asistrader.simulation import backfill
-from asistrader.simulation.backfill import SINCE, run
+from asistrader.simulation.backfill import SINCE, CatchUpOwedError, run
 from tests.test_market_data.tickbase_stub import TickbaseStub
 
 MIN = 60.0
@@ -145,6 +153,36 @@ def test_currencies_are_read_after_the_symbols_are_tracked(
     assert tracked(fake_coverage)[-1] == ((), ("EUR",), SINCE)
 
 
+def test_eur_the_default_simulation_currency_is_always_tracked(
+    db_session: Session, fake_coverage: FakeCoverage, pauses: Pauses
+) -> None:
+    db_session.add(Ticker(symbol="KO", currency="USD"))
+    db_session.commit()
+
+    run(db_session, sleep=pauses)
+
+    assert tracked(fake_coverage)[-1] == ((), ("EUR",), SINCE)
+
+
+@pytest.mark.usefixtures("universe")
+def test_it_refuses_to_start_while_the_market_data_catch_up_is_owed(
+    db_session: Session, fake_coverage: FakeCoverage, pauses: Pauses
+) -> None:
+    now = datetime(2026, 12, 1)
+    db_session.add(
+        MarketDataState(id=1, coverage_adapter="yahoo", recorded_at=now, catch_up_requested_at=now)
+    )
+    db_session.commit()
+
+    with pytest.raises(CatchUpOwedError):
+        run(db_session, sleep=pauses)
+    assert fake_coverage.calls == []
+
+    db_session.get(MarketDataState, 1).catch_up_requested_at = None
+    db_session.commit()
+    assert run(db_session, sleep=pauses).left == 0
+
+
 # ── Resumable ──
 
 
@@ -234,7 +272,8 @@ def test_a_throttled_chunk_is_waited_out_with_backoff_then_tracked_again(
     report = run(db_session, sleep=pauses, chunk_size=2, delay=5.0)
 
     symbol_calls = [c[0] for c in tracked(fake_coverage) if c[0]]
-    assert symbol_calls == [("ASML", "KO"), ("SPY", "VOD.L"), ("SPY",), ("SPY",), ("^GSPC",)]
+    # Tracking is idempotent: the throttled chunk is tracked again whole.
+    assert symbol_calls == [("ASML", "KO"), ("SPY", "VOD.L"), ("SPY", "VOD.L"), ("SPY", "VOD.L"), ("^GSPC",)]
     # 5 then 10 minutes for two throttles in a row, then the usual pace.
     assert pauses.slept == [5.0, 5 * MIN, 10 * MIN, 5.0, 5.0, 5.0]
     assert report.waits == [5 * MIN, 10 * MIN]
@@ -264,11 +303,12 @@ def test_with_a_limit_on_waits_it_stops_at_the_throttle_and_the_next_run_resumes
 
     assert report.stopped_throttled
     assert report.waits == []
-    assert set(items(db_session)) == {"symbol:ASML", "symbol:KO", "symbol:VOD.L"}
+    assert set(items(db_session)) == {"symbol:ASML", "symbol:KO"}
+    assert report.left == 6
 
     fake_coverage.calls.clear()
     report = run(db_session, sleep=pauses, chunk_size=2, max_waits=0)
-    assert [c[0] or c[1] for c in tracked(fake_coverage)][0] == ("SPY", "^GSPC")
+    assert [c[0] or c[1] for c in tracked(fake_coverage)][0] == ("SPY", "VOD.L")
     assert not report.stopped_throttled and report.left == 0
 
 

@@ -3,7 +3,7 @@
 
 from collections.abc import Iterator
 from dataclasses import replace
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 
 import pytest
 from sqlalchemy.orm import Session
@@ -14,7 +14,7 @@ from asistrader.market_data.bars import Bar
 from asistrader.market_data.bars.fake import FakeBars
 from asistrader.market_data.coverage.fake import FakeCoverage
 from asistrader.market_data.fx.fake import FakeFx
-from asistrader.models.db import Benchmark, Ticker
+from asistrader.models.db import Benchmark, MarketDataState, Ticker
 
 START = date(2015, 1, 1)
 
@@ -86,6 +86,19 @@ def test_backfill_with_no_waits_stops_at_a_throttle_and_exits_2(
     assert "rate-limiting" in capsys.readouterr().out
 
 
+def test_backfill_refuses_to_start_while_the_catch_up_is_owed(
+    db_session: Session, market: tuple[FakeCoverage, FakeBars, FakeFx], capsys: pytest.CaptureFixture[str]
+) -> None:
+    now = datetime(2026, 12, 1)
+    db_session.add(MarketDataState(id=1, coverage_adapter="yahoo", recorded_at=now, catch_up_requested_at=now))
+    db_session.commit()
+
+    assert main(["backfill"], session=db_session) == 3
+
+    assert "Not started: the market-data catch-up is running or waiting" in capsys.readouterr().out
+    assert market[0].calls == []
+
+
 def test_backfill_from_another_day(
     db_session: Session, market: tuple[FakeCoverage, FakeBars, FakeFx]
 ) -> None:
@@ -114,14 +127,15 @@ def test_the_report_counts_eligible_instruments_across_the_years_and_the_earlies
 
     out = capsys.readouterr().out
     assert "Backfill from 2015-01-01: 4 of 4 tracked, 0 left" in out
-    assert "Eligible (at least 400 bars before the day), of 2 tickers:" in out
-    assert "2016-01-01      0    0%" in out
-    assert "2017-01-01      1   50%" in out
-    assert "2022-01-01      2  100%" in out
-    assert "2026-01-01      2  100%" in out
-    # OLD's 400th bar is on 2016-02-04, NEW's on 2021-02-03.
-    assert "50% of them (1): 2016-02-05" in out
-    assert "100% of them (2): 2021-02-04" in out
+    assert "Eligible (at least 253 closes in the 400 days to the day), of 2 tickers:" in out
+    assert "2016-01-01      1   50%" in out
+    assert "2021-01-01      2  100%" in out
+    # NEW's closes stop on 2024-02-08; OLD's on 2025-12-14.
+    assert "2025-01-01      1   50%" in out
+    assert "2026-01-01      1   50%" in out
+    # OLD's 253rd close is on 2015-09-10, NEW's on 2020-09-09.
+    assert "50% of them (1): 2015-09-10" in out
+    assert "100% of them (2): 2020-09-09" in out
     assert "EUR  first rate 2015-01-02" in out
 
 
