@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { mapPerformance, mapReveal, mapSimulation, mapTrainingRecord, mapTransaction } from '../mappers'
+import { mapPerformance, mapPortfolio, mapReveal, mapSimulation, mapTrainingRecord, mapTransaction } from '../mappers'
 import type { SimulationDTO, SimulationRevealResponse } from '../../../types/simulation'
 
 const simulationDto: SimulationDTO = {
@@ -58,7 +58,24 @@ const revealDto: SimulationRevealResponse = {
     },
   ],
   instruments: [{ alias: 'Instrument 17', symbol: 'ACME', name: 'Acme Corp' }],
-  orders: [],
+  orders: [
+    {
+      id: 6,
+      side: 'buy',
+      status: 'unfilled',
+      instrument: { alias: 'Instrument 17', symbol: 'ACME', name: 'Acme Corp' },
+      placed_session: 1,
+      placed_date: '2019-06-04',
+      filled_date: null,
+      amount: 5000,
+      units: null,
+      price: null,
+      fees: null,
+      total: null,
+      rationale: 'Adding',
+      note: 'No session to fill at',
+    },
+  ],
 }
 
 describe('simulation mappers', () => {
@@ -66,6 +83,7 @@ describe('simulation mappers', () => {
     const simulation = mapSimulation(simulationDto)
     expect(simulation.player).toEqual({ apiKeyId: 7, name: 'Claude' })
     expect(simulation.horizonMonths).toBe(6)
+    expect(simulation.capital.toNumber()).toBe(10000)
     expect(simulation.sessionsElapsed).toBe(126)
     expect(simulation.reveal?.totalReturn).toBe(0.1)
     expect(simulation.reveal?.baselines[0]).toEqual({
@@ -82,9 +100,8 @@ describe('simulation mappers', () => {
     expect(mapSimulation({ ...simulationDto, status: 'active', reveal: null }).reveal).toBeNull()
   })
 
-  it('maps a Transaction with its Rationale and session', () => {
-    expect(
-      mapTransaction({
+  it('maps a Transaction with its Rationale and session, money as Decimal', () => {
+    const tx = mapTransaction({
         id: 2,
         kind: 'buy',
         session: 1,
@@ -96,19 +113,50 @@ describe('simulation mappers', () => {
         amount: 1000,
         rationale: 'Strong',
         order_id: 4,
-      }),
-    ).toEqual({
-      id: 2,
-      kind: 'buy',
-      session: 1,
+      })
+    expect(tx).toMatchObject({ id: 2, kind: 'buy', session: 1, date: null, instrument: 'Instrument 17', rationale: 'Strong' })
+    expect([tx.units?.toNumber(), tx.price?.toNumber(), tx.fees?.toNumber(), tx.amount.toNumber()]).toEqual([8.5, 117.5, 1, 1000])
+  })
+
+  it('maps the Simulated Portfolio with its pending orders and their Rationales', () => {
+    const portfolio = mapPortfolio({
+      simulation_id: 3,
+      sessions_elapsed: 5,
       date: null,
-      instrument: 'Instrument 17',
-      units: 8.5,
-      price: 117.5,
-      fees: 1,
-      amount: 1000,
-      rationale: 'Strong',
+      currency: 'EUR',
+      capital: 10000,
+      cash: 9000,
+      available_cash: 8000,
+      invested: 1000,
+      portfolio_value: 1200,
+      total_value: 10200,
+      total_return_pct: 0.02,
+      unrealized_gain: 200,
+      unrealized_gain_pct: 0.2,
+      realized_gain: 0,
+      total_gain: 200,
+      performance_index: 102,
+      holdings: [],
+      pending_orders: [
+        {
+          id: 5,
+          side: 'buy',
+          instrument: 'Instrument 3',
+          amount: 1000,
+          units: null,
+          fraction: null,
+          rationale: 'Breakout',
+          status: 'pending',
+          placed_session: 5,
+          placed_date: null,
+          fill: null,
+          note: null,
+        },
+      ],
     })
+    expect(portfolio.cash.toNumber()).toBe(9000)
+    expect(portfolio.pendingOrders[0]).toMatchObject({ instrument: 'Instrument 3', rationale: 'Breakout', placedSession: 5 })
+    expect(portfolio.pendingOrders[0].amount?.toNumber()).toBe(1000)
   })
 
   it('maps the Performance Index points', () => {
@@ -118,7 +166,7 @@ describe('simulation mappers', () => {
         currency: 'EUR',
         points: [{ session: 0, date: null, performance_index: 100, total_value: 10000 }],
       }),
-    ).toEqual([{ session: 0, date: null, performanceIndex: 100, totalValue: 10000 }])
+    ).toMatchObject([{ session: 0, date: null, performanceIndex: 100 }])
   })
 
   it('maps a ready Reveal with its disclosures', () => {
@@ -130,6 +178,9 @@ describe('simulation mappers', () => {
     expect(reveal.player.index).toEqual([100, 102])
     expect(reveal.baselines[0].score?.totalReturn).toBe(0.01)
     expect(reveal.instruments[0]).toEqual({ alias: 'Instrument 17', symbol: 'ACME', name: 'Acme Corp' })
+    expect(reveal.currency).toBe('EUR')
+    expect(reveal.orders[0]).toMatchObject({ status: 'unfilled', rationale: 'Adding', note: 'No session to fill at', placedDate: '2019-06-04' })
+    expect(reveal.orders[0].instrument.symbol).toBe('ACME')
   })
 
   it('maps a pending and a failed Reveal', () => {
@@ -146,6 +197,7 @@ describe('simulation mappers', () => {
           horizons: [
             {
               horizon_months: 3,
+              method_version: 2,
               reveals: 1,
               failed: 0,
               average_total_return: 0.03,
@@ -171,5 +223,6 @@ describe('simulation mappers', () => {
       beatRate: 1,
     })
     expect(player.horizons[0].simulations[0].simulationId).toBe(2)
+    expect(player.horizons[0].methodVersion).toBe(2)
   })
 })

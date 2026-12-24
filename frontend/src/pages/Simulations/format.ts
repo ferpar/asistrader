@@ -7,8 +7,3 @@ export function fmtReturn(value: number | null | undefined): string {
 }
 
 export const horizonLabel = (months: number) => `${months} months`
-
-/** A number of units or a price as shown (rebased when Blind); "—" when unknown. */
-export function fmtNumber(value: number | null, digits = 2): string {
-  return value === null ? '—' : value.toLocaleString('en-US', { maximumFractionDigits: digits, minimumFractionDigits: 0 })
-}

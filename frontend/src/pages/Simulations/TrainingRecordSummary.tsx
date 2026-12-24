@@ -31,12 +31,16 @@ function BaselineCell({ baseline }: { baseline: TrainingRecordBaseline | undefin
 
 /**
  * The Training Record: per Player (you, then each agent; a revoked key
- * marked), per Horizon, how many Reveals, the average return, and for each
+ * marked), per Horizon (and scoring method, named when there is more than
+ * one), how many Reveals, the average return, and for each
  * baseline the average excess return and how often it was beaten. A Reveal
  * that couldn't be computed is listed with its reason, not counted; the top
  * N by Vigor counts only where it applied.
  */
 export function TrainingRecordSummary({ record, error }: { record: TrainingRecord | null; error: string | null }) {
+  // Reveals scored by different methods are kept apart; the method is named only when there is more than one.
+  const methods = new Set(record?.players.flatMap((p) => p.horizons.map((h) => h.methodVersion)) ?? [])
+  const showMethod = methods.size > 1
   return (
     <section className={styles.section} aria-labelledby="training-record">
       <h3 id="training-record">Training Record</h3>
@@ -63,6 +67,7 @@ export function TrainingRecordSummary({ record, error }: { record: TrainingRecor
                     <thead>
                       <tr>
                         <th>Horizon</th>
+                        {showMethod && <th title="The scoring method's version">Method</th>}
                         <th className={styles.num}>Reveals</th>
                         <th className={styles.num}>Avg return</th>
                         {BASELINE_KINDS.map((kind) => (
@@ -74,8 +79,9 @@ export function TrainingRecordSummary({ record, error }: { record: TrainingRecor
                     </thead>
                     <tbody>
                       {horizons.map((h) => (
-                        <tr key={h.horizonMonths}>
+                        <tr key={`${h.horizonMonths}-${h.methodVersion}`}>
                           <td>{horizonLabel(h.horizonMonths)}</td>
+                          {showMethod && <td>v{h.methodVersion}</td>}
                           <td className={styles.num}>
                             {h.reveals}
                             {h.failed > 0 && <span className={styles.disclosed}>{h.failed} failed</span>}

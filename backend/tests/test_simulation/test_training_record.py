@@ -36,7 +36,7 @@ END = date(2019, 9, 3)
 KINDS = (BaselineKind.BENCHMARK, BaselineKind.EQUAL_WEIGHT_UNIVERSE, BaselineKind.TOP_VIGOR)
 
 
-def scores(player_return: float, excess: tuple[float, float, float | None]) -> dict:
+def scores(player_return: float, excess: tuple[float, float, float | None], method_version: int = METHOD_VERSION) -> dict:
     """Stored scores: the Player's total return and its excess over each
     baseline (None: the baseline didn't apply)."""
 
@@ -55,7 +55,7 @@ def scores(player_return: float, excess: tuple[float, float, float | None]) -> d
         for kind, e in zip(KINDS, excess)
     )
     revealed = RevealScores(
-        method_version=METHOD_VERSION,
+        method_version=method_version,
         dates=(DAY, END),
         instruments_bought=1 if excess[2] is not None else 0,
         player=score(player_return),
@@ -89,6 +89,7 @@ def simulation(
     mode: SimulationMode = SimulationMode.BLIND,
     stored: dict | None = None,
     failure: str | None = None,
+    method_version: int = METHOD_VERSION,
 ) -> Simulation:
     sim = Simulation(
         user_id=user.id,
@@ -109,7 +110,7 @@ def simulation(
         db.add(
             SimulationReveal(
                 simulation_id=sim.id,
-                method_version=METHOD_VERSION,
+                method_version=method_version,
                 instruments_bought=None if stored is None else stored["instruments_bought"],
                 scores=stored,
                 failure=failure,
@@ -212,6 +213,32 @@ def test_a_horizon_with_only_failures_has_no_averages(db_session: Session, sampl
     assert three.reveals == 0 and three.average_total_return is None
     for b in three.baselines:
         assert b.scored == 0 and b.average_excess_return is None and b.beat_rate is None
+
+
+def test_reveals_scored_by_different_methods_never_mix(db_session: Session, sample_user: User) -> None:
+    simulation(db_session, sample_user, stored=scores(0.10, (0.04, -0.02, 0.01), method_version=1), method_version=1)
+    simulation(db_session, sample_user, stored=scores(0.02, (-0.01, 0.03, None), method_version=2), method_version=2)
+    simulation(db_session, sample_user, status=SimulationStatus.REVEAL_FAILED, failure="boom", method_version=2)
+
+    horizons = training_record.training_record(db_session, Player(user=sample_user)).players[0].horizons
+
+    assert [(h.horizon_months, h.method_version, h.reveals, h.failed) for h in horizons] == [(3, 1, 1, 0), (3, 2, 1, 1)]
+    assert horizons[0].average_total_return == pytest.approx(0.10)
+    assert horizons[1].average_total_return == pytest.approx(0.02)
+
+
+def test_a_revealed_simulation_without_stored_scores_is_left_out_not_failed(
+    db_session: Session, sample_user: User, caplog: pytest.LogCaptureFixture
+) -> None:
+    simulation(db_session, sample_user, stored=scores(0.10, (0.04, -0.02, 0.01)))
+    broken = simulation(db_session, sample_user)  # revealed, nothing stored
+
+    with caplog.at_level("WARNING"):
+        [three] = training_record.training_record(db_session, Player(user=sample_user)).players[0].horizons
+
+    assert three.reveals == 1 and three.failed == 0
+    assert broken.id not in [e.simulation_id for e in three.simulations]
+    assert f"Simulation {broken.id} is revealed but has no stored scores" in caplog.text
 
 
 def test_a_key_sees_only_its_own_record(db_session: Session, sample_user: User, keys) -> None:

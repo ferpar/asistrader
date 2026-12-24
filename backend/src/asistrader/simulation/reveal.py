@@ -257,6 +257,16 @@ def stored_many(db: Session, simulations: Sequence[Simulation]) -> dict[int, Rev
     return {r.simulation_id: _SCORES.validate_python(r.scores) for r in rows if r.scores is not None}
 
 
+def failures_many(db: Session, simulations: Sequence[Simulation]) -> dict[int, SimulationReveal]:
+    """The stored rows (reason, method version) of those of `simulations`
+    that are `reveal_failed`, by Simulation id, in one query."""
+    ids = [s.id for s in simulations if s.status is SimulationStatus.REVEAL_FAILED]
+    if not ids:
+        return {}
+    rows = db.scalars(select(SimulationReveal).where(SimulationReveal.simulation_id.in_(ids)))
+    return {r.simulation_id: r for r in rows}
+
+
 # --- Integrity ---------------------------------------------------------------
 
 

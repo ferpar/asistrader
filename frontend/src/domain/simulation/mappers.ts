@@ -1,9 +1,12 @@
+import { Decimal } from '../shared/Decimal'
 import type {
   SimulationBaselineReturnDTO,
+  SimulationOrderDTO,
   SimulationDTO,
   SimulationPerformanceResponse,
   SimulationPortfolioResponse,
   SimulationRevealInstrumentDTO,
+  SimulationRevealOrderDTO,
   SimulationRevealResponse,
   SimulationRevealScoreDTO,
   SimulationTransactionDTO,
@@ -14,12 +17,16 @@ import type {
   PerformancePoint,
   Reveal,
   RevealInstrument,
+  RevealOrder,
   RevealScore,
   SimulatedPortfolio,
   Simulation,
+  SimulationOrder,
   SimulationTransaction,
   TrainingRecord,
 } from './types'
+
+const decimalOrNull = (value: number | null): Decimal | null => (value === null ? null : Decimal.from(value))
 
 export function mapBaselineReturn(dto: SimulationBaselineReturnDTO): BaselineReturn {
   return {
@@ -40,7 +47,7 @@ export function mapSimulation(dto: SimulationDTO): Simulation {
     horizonMonths: dto.horizon_months,
     benchmark: dto.benchmark,
     currency: dto.currency,
-    capital: dto.capital,
+    capital: Decimal.from(dto.capital),
     fee: dto.fee,
     sessionsElapsed: dto.sessions_elapsed,
     startDate: dto.start_date,
@@ -52,28 +59,45 @@ export function mapSimulation(dto: SimulationDTO): Simulation {
   }
 }
 
+export function mapOrder(dto: SimulationOrderDTO): SimulationOrder {
+  return {
+    id: dto.id,
+    side: dto.side,
+    instrument: dto.instrument,
+    amount: decimalOrNull(dto.amount),
+    units: decimalOrNull(dto.units),
+    fraction: dto.fraction,
+    rationale: dto.rationale,
+    status: dto.status,
+    placedSession: dto.placed_session,
+    placedDate: dto.placed_date,
+    note: dto.note,
+  }
+}
+
 export function mapPortfolio(dto: SimulationPortfolioResponse): SimulatedPortfolio {
   return {
     sessionsElapsed: dto.sessions_elapsed,
     date: dto.date,
     currency: dto.currency,
-    capital: dto.capital,
-    cash: dto.cash,
-    totalValue: dto.total_value,
+    capital: Decimal.from(dto.capital),
+    cash: Decimal.from(dto.cash),
+    totalValue: Decimal.from(dto.total_value),
     totalReturnPct: dto.total_return_pct,
     performanceIndex: dto.performance_index,
     holdings: dto.holdings.map((h) => ({
       instrument: h.instrument,
       symbol: h.symbol,
       name: h.name,
-      units: h.units,
-      price: h.price,
-      cost: h.cost,
-      value: h.value,
+      units: decimalOrNull(h.units),
+      price: decimalOrNull(h.price),
+      cost: Decimal.from(h.cost),
+      value: Decimal.from(h.value),
       weight: h.weight,
-      unrealizedGain: h.unrealized_gain,
+      unrealizedGain: Decimal.from(h.unrealized_gain),
       unrealizedGainPct: h.unrealized_gain_pct,
     })),
+    pendingOrders: dto.pending_orders.map(mapOrder),
   }
 }
 
@@ -84,10 +108,10 @@ export function mapTransaction(dto: SimulationTransactionDTO): SimulationTransac
     session: dto.session,
     date: dto.date,
     instrument: dto.instrument,
-    units: dto.units,
-    price: dto.price,
-    fees: dto.fees,
-    amount: dto.amount,
+    units: decimalOrNull(dto.units),
+    price: decimalOrNull(dto.price),
+    fees: decimalOrNull(dto.fees),
+    amount: Decimal.from(dto.amount),
     rationale: dto.rationale,
   }
 }
@@ -97,7 +121,7 @@ export function mapPerformance(dto: SimulationPerformanceResponse): PerformanceP
     session: p.session,
     date: p.date,
     performanceIndex: p.performance_index,
-    totalValue: p.total_value,
+    totalValue: Decimal.from(p.total_value),
   }))
 }
 
@@ -105,6 +129,22 @@ const mapInstrument = (dto: SimulationRevealInstrumentDTO): RevealInstrument => 
   alias: dto.alias,
   symbol: dto.symbol,
   name: dto.name,
+})
+
+const mapRevealOrder = (dto: SimulationRevealOrderDTO): RevealOrder => ({
+  id: dto.id,
+  side: dto.side,
+  status: dto.status,
+  instrument: mapInstrument(dto.instrument),
+  placedSession: dto.placed_session,
+  placedDate: dto.placed_date,
+  filledDate: dto.filled_date,
+  amount: decimalOrNull(dto.amount),
+  units: decimalOrNull(dto.units),
+  price: decimalOrNull(dto.price),
+  total: decimalOrNull(dto.total),
+  rationale: dto.rationale,
+  note: dto.note,
 })
 
 const mapScore = (dto: SimulationRevealScoreDTO): RevealScore => ({ totalReturn: dto.total_return, index: dto.index })
@@ -116,6 +156,7 @@ export function mapReveal(dto: SimulationRevealResponse): Reveal {
   }
   return {
     status: 'ready',
+    currency: dto.currency,
     statements: dto.statements,
     methodVersion: dto.method_version,
     instrumentsBought: dto.instruments_bought,
@@ -132,6 +173,7 @@ export function mapReveal(dto: SimulationRevealResponse): Reveal {
       excessReturn: b.excess_return,
     })),
     instruments: dto.instruments.map(mapInstrument),
+    orders: dto.orders.map(mapRevealOrder),
   }
 }
 
@@ -141,6 +183,7 @@ export function mapTrainingRecord(dto: TrainingRecordResponse): TrainingRecord {
       player: { apiKeyId: p.player.api_key_id, name: p.player.name, revoked: p.player.revoked },
       horizons: p.horizons.map((h) => ({
         horizonMonths: h.horizon_months,
+        methodVersion: h.method_version,
         reveals: h.reveals,
         failed: h.failed,
         averageTotalReturn: h.average_total_return,

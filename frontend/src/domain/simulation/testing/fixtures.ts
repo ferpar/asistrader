@@ -1,5 +1,8 @@
+import { Decimal } from '../../shared/Decimal'
 import type { RevealReady, Simulation, TrainingRecord } from '../types'
 import type { StoredSimulation } from './InMemorySimulationRepository'
+
+const D = (v: number) => Decimal.from(v)
 
 /** A Simulation's settings, Blind and running unless overridden. */
 export function simulationFixture(overrides: Partial<Simulation> = {}): Simulation {
@@ -11,7 +14,7 @@ export function simulationFixture(overrides: Partial<Simulation> = {}): Simulati
     horizonMonths: 3,
     benchmark: 'Benchmark A',
     currency: 'EUR',
-    capital: 10000,
+    capital: D(10000),
     fee: 0.001,
     sessionsElapsed: 5,
     startDate: null,
@@ -33,9 +36,9 @@ export function blindStored(overrides: Partial<Simulation> = {}, reveal?: Stored
       sessionsElapsed: 5,
       date: null,
       currency: 'EUR',
-      capital: 10000,
-      cash: 9000,
-      totalValue: 10200,
+      capital: D(10000),
+      cash: D(9000),
+      totalValue: D(10200),
       totalReturnPct: 0.02,
       performanceIndex: 102,
       holdings: [
@@ -43,28 +46,43 @@ export function blindStored(overrides: Partial<Simulation> = {}, reveal?: Stored
           instrument: 'Instrument 17',
           symbol: null,
           name: null,
-          units: 8.5,
-          price: 141.18,
-          cost: 1000,
-          value: 1200,
+          units: D(8.5),
+          price: D(141.18),
+          cost: D(1000),
+          value: D(1200),
           weight: 1,
-          unrealizedGain: 200,
+          unrealizedGain: D(200),
           unrealizedGainPct: 0.2,
+        },
+      ],
+      pendingOrders: [
+        {
+          id: 5,
+          side: 'sell',
+          instrument: 'Instrument 17',
+          amount: null,
+          units: null,
+          fraction: 0.5,
+          rationale: 'Taking half off after the run-up',
+          status: 'pending',
+          placedSession: 5,
+          placedDate: null,
+          note: null,
         },
       ],
     },
     transactions: [
-      { id: 1, kind: 'deposit', session: 0, date: null, instrument: null, units: null, price: null, fees: null, amount: 10000, rationale: null },
+      { id: 1, kind: 'deposit', session: 0, date: null, instrument: null, units: null, price: null, fees: null, amount: D(10000), rationale: null },
       {
         id: 2,
         kind: 'buy',
         session: 1,
         date: null,
         instrument: 'Instrument 17',
-        units: 8.5,
-        price: 117.53,
-        fees: 1,
-        amount: 1000,
+        units: D(8.5),
+        price: D(117.53),
+        fees: D(1),
+        amount: D(1000),
         rationale: 'Strong momentum, RSI turning up',
       },
     ],
@@ -72,7 +90,7 @@ export function blindStored(overrides: Partial<Simulation> = {}, reveal?: Stored
       session,
       date: null,
       performanceIndex: 100 + session * 0.4,
-      totalValue: 10000 + session * 40,
+      totalValue: D(10000 + session * 40),
     })),
     reveal,
   }
@@ -81,6 +99,7 @@ export function blindStored(overrides: Partial<Simulation> = {}, reveal?: Stored
 /** The Reveal of `blindStored`: Instrument 17 was ACME, session 1 was 2019-06-04. */
 export const REVEAL: RevealReady = {
   status: 'ready',
+  currency: 'EUR',
   statements: ['Scored on total return.', 'Benchmark: price return.'],
   methodVersion: 1,
   instrumentsBought: 1,
@@ -104,6 +123,38 @@ export const REVEAL: RevealReady = {
     { kind: 'top_vigor', measure: 'total_return', applicable: false, score: null, excessReturn: null },
   ],
   instruments: [{ alias: 'Instrument 17', symbol: 'ACME', name: 'Acme Corp' }],
+  orders: [
+    {
+      id: 4,
+      side: 'buy',
+      status: 'filled',
+      instrument: { alias: 'Instrument 17', symbol: 'ACME', name: 'Acme Corp' },
+      placedSession: 0,
+      placedDate: '2019-06-03',
+      filledDate: '2019-06-04',
+      amount: D(1000),
+      units: D(20.8),
+      price: D(48),
+      total: D(1000),
+      rationale: 'Strong momentum, RSI turning up',
+      note: null,
+    },
+    {
+      id: 6,
+      side: 'buy',
+      status: 'unfilled',
+      instrument: { alias: 'Instrument 17', symbol: 'ACME', name: 'Acme Corp' },
+      placedSession: 4,
+      placedDate: '2019-06-07',
+      filledDate: null,
+      amount: D(5000),
+      units: null,
+      price: null,
+      total: null,
+      rationale: 'Adding on the pullback',
+      note: 'No session to fill at before the Horizon',
+    },
+  ],
 }
 
 export const TRAINING_RECORD: TrainingRecord = {
@@ -113,6 +164,7 @@ export const TRAINING_RECORD: TrainingRecord = {
       horizons: [
         {
           horizonMonths: 3,
+          methodVersion: 1,
           reveals: 2,
           failed: 1,
           averageTotalReturn: 0.06,

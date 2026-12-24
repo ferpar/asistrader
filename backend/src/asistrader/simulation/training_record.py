@@ -6,7 +6,9 @@ Reveals, showing how often and by how much its choices beat each baseline.
 `player` is who asks (`auth.dependencies.Player`, as `get_player` gives
 it): the user gets a record for themselves in person and for each of their
 API keys by name (revoked keys too, marked); a key gets only its own. Each
-Player's finished Simulations are grouped by Horizon (shortest first), with:
+Player's finished Simulations are grouped by Horizon (shortest first) and
+by the method their Reveals were scored with (`method_version`, oldest
+first: different methods never mix), with:
 
   * `reveals`: the `revealed` ones, scored from their stored Reveal (never
     computed here);
@@ -19,12 +21,14 @@ Player's finished Simulations are grouped by Horizon (shortest first), with:
     figures only;
   * the Simulations themselves, newest first, with their excess returns.
 
-Active and `revealing` Simulations aren't in it. It names no date or
+Active and `revealing` Simulations aren't in it, nor (with a warning) a
+`revealed` one whose scores aren't stored, which can't happen. It names no date or
 instrument, so it discloses nothing a Reveal didn't.
 """
 
 from __future__ import annotations
 
+import logging
 from collections import defaultdict
 from collections.abc import Sequence
 from statistics import fmean
@@ -44,6 +48,9 @@ from asistrader.models.schemas import (
 )
 from asistrader.simulation import presentation, reveal
 from asistrader.simulation.engine.baselines import BaselineKind
+from asistrader.simulation.engine.reveal import METHOD_VERSION, RevealScores
+
+logger = logging.getLogger(__name__)
 
 FINISHED = (SimulationStatus.REVEALED, SimulationStatus.REVEAL_FAILED)
 
@@ -60,18 +67,19 @@ def _players(db: Session, player: Player) -> list[TrainingRecordPlayerSchema]:
     return shown
 
 
-def _entry(simulation: Simulation, failures: dict[int, str | None], scores: dict) -> TrainingRecordSimulationSchema:
-    if simulation.status is SimulationStatus.REVEALED and simulation.id in scores:
-        s = scores[simulation.id]
-        return TrainingRecordSimulationSchema(
-            simulation_id=simulation.id,
-            mode=simulation.mode,
-            status="revealed",
-            total_return=s.player.total_return,
-            baselines=presentation.baseline_returns(s),
-            failure=None,
-        )
-    failure = failures.get(simulation.id) or "Unknown"
+def _scored(simulation: Simulation, scores: RevealScores) -> TrainingRecordSimulationSchema:
+    return TrainingRecordSimulationSchema(
+        simulation_id=simulation.id,
+        mode=simulation.mode,
+        status="revealed",
+        total_return=scores.player.total_return,
+        baselines=presentation.baseline_returns(scores),
+        failure=None,
+    )
+
+
+def _failed(simulation: Simulation, row: SimulationReveal | None) -> TrainingRecordSimulationSchema:
+    failure = (row.failure if row is not None else None) or "Unknown"
     return TrainingRecordSimulationSchema(
         simulation_id=simulation.id,
         mode=simulation.mode,
@@ -100,11 +108,14 @@ def _baseline(kind: BaselineKind, entries: Sequence[TrainingRecordSimulationSche
     )
 
 
-def _horizon(months: int, entries: list[TrainingRecordSimulationSchema]) -> TrainingRecordHorizonSchema:
+def _horizon(
+    months: int, method_version: int, entries: list[TrainingRecordSimulationSchema]
+) -> TrainingRecordHorizonSchema:
     scored = [e for e in entries if e.status == "revealed"]
     returns = [e.total_return for e in scored if e.total_return is not None]
     return TrainingRecordHorizonSchema(
         horizon_months=months,
+        method_version=method_version,
         reveals=len(scored),
         failed=len(entries) - len(scored),
         average_total_return=fmean(returns) if returns else None,
@@ -122,27 +133,33 @@ def training_record(db: Session, player: Player) -> TrainingRecordResponse:
         query = query.where(Simulation.api_key_id == player.api_key.id)
     simulations = list(db.scalars(query.order_by(Simulation.id.desc())))
     scores = reveal.stored_many(db, simulations)
-    failed_ids = [s.id for s in simulations if s.status is SimulationStatus.REVEAL_FAILED]
-    failures: dict[int, str | None] = (
-        dict(
-            db.execute(
-                select(SimulationReveal.simulation_id, SimulationReveal.failure).where(
-                    SimulationReveal.simulation_id.in_(failed_ids)
-                )
-            ).all()
-        )
-        if failed_ids
-        else {}
-    )
+    failures = reveal.failures_many(db, simulations)
 
-    grouped: dict[int | None, dict[int, list[TrainingRecordSimulationSchema]]] = defaultdict(lambda: defaultdict(list))
+    # Player -> (Horizon, method version) -> entries, newest first.
+    grouped: dict[int | None, dict[tuple[int, int], list[TrainingRecordSimulationSchema]]] = defaultdict(
+        lambda: defaultdict(list)
+    )
     for simulation in simulations:
-        grouped[simulation.api_key_id][simulation.horizon_months].append(_entry(simulation, failures, scores))
+        if simulation.status is SimulationStatus.REVEALED:
+            scored = scores.get(simulation.id)
+            if scored is None:
+                # Stored together with the status, so this can't happen: never count it as a failure.
+                logger.warning(
+                    "Simulation %d is revealed but has no stored scores: left out of its Training Record",
+                    simulation.id,
+                )
+                continue
+            key, entry = (simulation.horizon_months, scored.method_version), _scored(simulation, scored)
+        else:
+            row = failures.get(simulation.id)
+            version = row.method_version if row is not None else METHOD_VERSION
+            key, entry = (simulation.horizon_months, version), _failed(simulation, row)
+        grouped[simulation.api_key_id][key].append(entry)
     return TrainingRecordResponse(
         players=[
             TrainingRecordPlayerRecordSchema(
                 player=p,
-                horizons=[_horizon(m, entries) for m, entries in sorted(grouped[p.api_key_id].items())],
+                horizons=[_horizon(m, v, entries) for (m, v), entries in sorted(grouped[p.api_key_id].items())],
             )
             for p in players
         ]

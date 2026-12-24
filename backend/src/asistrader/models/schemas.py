@@ -2451,11 +2451,13 @@ class TrainingRecordSimulationSchema(BaseModel):
 
 
 class TrainingRecordHorizonSchema(BaseModel):
-    """A Player's finished Simulations of one Horizon: `reveals` scored,
-    `failed` listed but not scored, the average total return, each
-    baseline's figures, and the Simulations, newest first."""
+    """A Player's finished Simulations of one Horizon scored by one method
+    (`method_version`: Reveals scored by different methods are never mixed):
+    `reveals` scored, `failed` listed but not scored, the average total
+    return, each baseline's figures, and the Simulations, newest first."""
 
     horizon_months: int
+    method_version: int
     reveals: int
     failed: int
     average_total_return: float | None
@@ -2470,7 +2472,7 @@ class TrainingRecordPlayerRecordSchema(BaseModel):
 
 class TrainingRecordResponse(BaseModel):
     """The Training Record (GLOSSARY.md): per Player, by Horizon (shortest
-    first), how often and by how much its choices beat each baseline. The
+    first) and scoring method (oldest first), how often and by how much its choices beat each baseline. The
     user first, then their keys (revoked ones too) by id; a key's record
     holds only itself."""
 

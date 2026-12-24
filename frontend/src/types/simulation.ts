@@ -163,7 +163,24 @@ export interface SimulationRevealResponse {
   player: SimulationRevealScoreDTO | null
   baselines: SimulationRevealBaselineDTO[]
   instruments: SimulationRevealInstrumentDTO[]
-  orders: unknown[]
+  orders: SimulationRevealOrderDTO[]
+}
+
+export interface SimulationRevealOrderDTO {
+  id: number
+  side: 'buy' | 'sell'
+  status: 'pending' | 'filled' | 'cancelled' | 'unfilled'
+  instrument: SimulationRevealInstrumentDTO
+  placed_session: number
+  placed_date: string
+  filled_date: string | null
+  amount: number | null
+  units: number | null
+  price: number | null
+  fees: number | null
+  total: number | null
+  rationale: string | null
+  note: string | null
 }
 
 export interface TrainingRecordBaselineDTO {
@@ -186,6 +203,7 @@ export interface TrainingRecordSimulationDTO {
 
 export interface TrainingRecordHorizonDTO {
   horizon_months: number
+  method_version: number
   reveals: number
   failed: number
   average_total_return: number | null

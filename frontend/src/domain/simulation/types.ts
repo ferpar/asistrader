@@ -1,3 +1,5 @@
+import type { Decimal } from '../shared/Decimal'
+
 /**
  * Simulations under review (GLOSSARY.md, ADR 0011): read through the
  * Simulation endpoints only, never the Portfolio ones (a Simulated Portfolio
@@ -10,7 +12,7 @@
  * those stood for (`disclosure.ts`).
  *
  * Dates are ISO strings (`YYYY-MM-DD`), returns fractions (0.05 = 5%), and
- * money in the Simulation's currency.
+ * money (Decimal) in the Simulation's currency.
  */
 
 export type SimulationMode = 'blind' | 'named'
@@ -22,7 +24,7 @@ export type ReturnMeasure = 'price_return' | 'total_return'
 export const BASELINE_KINDS: readonly BaselineKind[] = ['benchmark', 'equal_weight_universe', 'top_vigor']
 
 export const BASELINE_LABELS: Record<BaselineKind, string> = {
-  benchmark: 'Benchmark',
+  benchmark: 'Benchmark (price return)',
   equal_weight_universe: 'Equal-weight universe',
   top_vigor: 'Top N by Vigor',
 }
@@ -41,6 +43,9 @@ export interface SimulationPlayer {
   apiKeyId: number | null
   name: string | null
 }
+
+/** A day as a Blind Simulation counts it: Benchmark sessions since the start (0). */
+export const sessionLabel = (session: number) => `Session ${session}`
 
 /** A Player as the record names it: "You", or the key's name. */
 export function playerLabel(player: { name: string | null }): string {
@@ -70,7 +75,8 @@ export interface Simulation {
   /** "Benchmark A" while a Blind Simulation hides it. */
   benchmark: string
   currency: string
-  capital: number
+  capital: Decimal
+  /** A fraction of each fill (0.001 = 0.1%). */
   fee: number
   sessionsElapsed: number
   /** Null when Blind. */
@@ -86,25 +92,49 @@ export interface SimulationHolding {
   instrument: string
   symbol: string | null
   name: string | null
-  units: number | null
-  price: number | null
-  cost: number
-  value: number
+  units: Decimal | null
+  price: Decimal | null
+  cost: Decimal
+  value: Decimal
   weight: number | null
-  unrealizedGain: number
+  unrealizedGain: Decimal
   unrealizedGainPct: number | null
+}
+
+export type OrderSide = 'buy' | 'sell'
+export type OrderStatus = 'pending' | 'filled' | 'cancelled' | 'unfilled'
+
+/**
+ * A Player's Buy (`amount`) or Sell (`units` when Named, `fraction` of the
+ * holding when Blind) placed on a session, with its Rationale; `note` says
+ * why an unfilled one wasn't filled.
+ */
+export interface SimulationOrder {
+  id: number
+  side: OrderSide
+  instrument: string
+  amount: Decimal | null
+  units: Decimal | null
+  fraction: number | null
+  rationale: string | null
+  status: OrderStatus
+  placedSession: number
+  placedDate: string | null
+  note: string | null
 }
 
 export interface SimulatedPortfolio {
   sessionsElapsed: number
   date: string | null
   currency: string
-  capital: number
-  cash: number
-  totalValue: number
+  capital: Decimal
+  cash: Decimal
+  totalValue: Decimal
   totalReturnPct: number
   performanceIndex: number
   holdings: SimulationHolding[]
+  /** Placed on the Simulation Date, filled once the clock moves past it. */
+  pendingOrders: SimulationOrder[]
 }
 
 export type SimulationTransactionKind = 'buy' | 'sell' | 'deposit' | 'withdrawal'
@@ -116,10 +146,10 @@ export interface SimulationTransaction {
   session: number
   date: string | null
   instrument: string | null
-  units: number | null
-  price: number | null
-  fees: number | null
-  amount: number
+  units: Decimal | null
+  price: Decimal | null
+  fees: Decimal | null
+  amount: Decimal
   rationale: string | null
 }
 
@@ -127,7 +157,7 @@ export interface PerformancePoint {
   session: number
   date: string | null
   performanceIndex: number
-  totalValue: number
+  totalValue: Decimal
 }
 
 /** An instrument (or the Benchmark) a Reveal discloses: the alias it went by when Blind. */
@@ -151,8 +181,27 @@ export interface RevealBaseline {
   excessReturn: number | null
 }
 
+/** An order as the Reveal discloses it: the real instrument and dates, with its Rationale. */
+export interface RevealOrder {
+  id: number
+  side: OrderSide
+  status: OrderStatus
+  instrument: RevealInstrument
+  placedSession: number
+  placedDate: string
+  filledDate: string | null
+  amount: Decimal | null
+  units: Decimal | null
+  price: Decimal | null
+  total: Decimal | null
+  rationale: string | null
+  note: string | null
+}
+
 export interface RevealReady {
   status: 'ready'
+  /** The Simulation's currency, which every figure is in. */
+  currency: string
   statements: string[]
   methodVersion: number | null
   instrumentsBought: number | null
@@ -164,6 +213,7 @@ export interface RevealReady {
   player: RevealScore
   baselines: RevealBaseline[]
   instruments: RevealInstrument[]
+  orders: RevealOrder[]
 }
 
 /** A Simulation's Reveal: not stored yet, failed (with why), or its scores and disclosures. */
@@ -189,8 +239,10 @@ export interface TrainingRecordBaseline {
   beatRate: number | null
 }
 
+/** A Player's finished Simulations of one Horizon, scored by one method (never mixed). */
 export interface TrainingRecordHorizon {
   horizonMonths: number
+  methodVersion: number
   reveals: number
   failed: number
   averageTotalReturn: number | null

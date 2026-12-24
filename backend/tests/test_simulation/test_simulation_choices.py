@@ -807,3 +807,23 @@ def test_the_performance_index_series_runs_to_the_simulation_date(
     view = get(client, auth_headers, created, "/portfolio")
     assert points[-1]["performance_index"] == pytest.approx(view["performance_index"])
     assert points[-1]["total_value"] == pytest.approx(view["total_value"])
+
+
+def test_the_performance_index_series_leaves_out_days_the_benchmark_did_not_trade(
+    client: TestClient, auth_headers: dict[str, str], run_jobs, market
+) -> None:
+    created = start(client, auth_headers)
+    run_jobs()
+    placed(client, auth_headers, created, side="buy", instrument="ACME", amount=1000)
+    # A holiday of the Benchmark's Market on a weekday ACME still traded:
+    # the Portfolio's history has a row for it, the series doesn't.
+    bars, _, _ = market
+    holiday = AHEAD[2]
+    del bars._bars["^GSPC"][holiday]
+    advance(client, auth_headers, created, 5)
+
+    points = get(client, auth_headers, created, "/performance")["points"]
+
+    sessions = [DAY, *(d for d in AHEAD[:6] if d != holiday)]
+    assert [p["date"] for p in points] == [d.isoformat() for d in sessions]
+    assert [p["session"] for p in points] == list(range(6))

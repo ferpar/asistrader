@@ -292,6 +292,6 @@ def performance_view(db: Session, simulation: Simulation) -> SimulationPerforman
             total_value=total,
         )
         for d, index, total in zip(history.dates, history.performance_index, history.total_value)
-        if d in sessions and simulation.start_date <= d <= day
+        if d in sessions
     ]
     return SimulationPerformanceResponse(simulation_id=simulation.id, currency=simulation.currency, points=points)

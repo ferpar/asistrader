@@ -1,17 +1,26 @@
-import { useEffect, useMemo } from 'react'
+import { useCallback, useEffect, useMemo } from 'react'
 import { observer } from '@legendapp/state/react'
 import { useRouterStore, useSimulationStore } from '../../container/ContainerContext'
-import { SessionLineChart } from '../../components/charts/SessionLineChart'
+import { LevelLineChart } from '../../components/charts/LevelLineChart'
 import { fmtMoney, fmtPct } from '../../components/portfolio/format'
 import { signClass } from '../../components/portfolio/signClass'
+import { TRANSACTION_KIND_LABELS } from '../../domain/portfolio/types'
+import type { Decimal } from '../../domain/shared/Decimal'
 import { disclosure, type Disclosure } from '../../domain/simulation/disclosure'
 import type { SimulationReview } from '../../domain/simulation/SimulationStore'
-import { MODE_LABELS, STATUS_LABELS, playerLabel } from '../../domain/simulation/types'
+import {
+  MODE_LABELS,
+  STATUS_LABELS,
+  playerLabel,
+  sessionLabel,
+  type SimulationOrder,
+} from '../../domain/simulation/types'
+import { fmtOptionalPct, fmtPrice, fmtUnits } from '../Portfolio/format'
 import { RevealSection } from './RevealSection'
-import { fmtNumber, fmtReturn, horizonLabel } from './format'
+import { fmtReturn, horizonLabel } from './format'
 import styles from './Simulations.module.css'
 
-const KIND_LABELS = { buy: 'Buy', sell: 'Sell', deposit: 'Deposit', withdrawal: 'Withdrawal' } as const
+const money = (value: Decimal, currency: string) => fmtMoney(value.toNumber(), currency)
 
 /** A label as the Player saw it, and, once revealed, the instrument it stood for. */
 function Instrument({ label, disclosed }: { label: string | null; disclosed: Disclosure }) {
@@ -37,10 +46,17 @@ function Day({ session, date, disclosed }: { session: number; date: string | nul
   const real = disclosed.date(session)
   return (
     <>
-      Session {session}
+      {sessionLabel(session)}
       {real && <span className={styles.disclosed}>{real}</span>}
     </>
   )
+}
+
+/** What an order asks for, as its Player placed it. */
+function orderSize(order: SimulationOrder, currency: string): string {
+  if (order.amount) return money(order.amount, currency)
+  if (order.fraction !== null) return `${fmtPct(order.fraction, 0)} of the holding`
+  return `${fmtUnits(order.units)} units`
 }
 
 function Banner({ review }: { review: SimulationReview }) {
@@ -68,11 +84,11 @@ function Banner({ review }: { review: SimulationReview }) {
 }
 
 /**
- * One Simulation under review: its Simulated Portfolio's Holdings, its
- * Transactions with their Rationales and its Performance Index, exactly as
- * its Player saw them; once revealed, the Reveal against the baselines and
- * what the aliases and sessions stood for. Read only through the Simulation
- * endpoints.
+ * One Simulation under review: its Simulated Portfolio's Holdings, pending
+ * orders, Transactions with their Rationales and Performance Index, exactly
+ * as its Player saw them; once revealed, the Reveal against the baselines
+ * and what the aliases and sessions stood for. Read only through the
+ * Simulation endpoints.
  */
 export const SimulationDetailPage = observer(function SimulationDetailPage({ simulationId }: { simulationId: number }) {
   const store = useSimulationStore()
@@ -85,7 +101,18 @@ export const SimulationDetailPage = observer(function SimulationDetailPage({ sim
   const review = store.review$.get()
   const loading = store.reviewLoading$.get()
   const error = store.reviewError$.get()
-  const disclosed = useMemo(() => disclosure(review?.reveal ?? null), [review])
+  const reveal = review?.reveal ?? null
+  const performance = review?.performance ?? null
+  const disclosed = useMemo(() => disclosure(reveal), [reveal])
+  const shownDates = useMemo(
+    () => new Map((performance ?? []).flatMap((p) => (p.date ? [[p.session, p.date] as const] : []))),
+    [performance],
+  )
+  const formatSession = useCallback(
+    (session: number) => shownDates.get(session) ?? disclosed.date(session) ?? sessionLabel(session),
+    [shownDates, disclosed],
+  )
+  const formatTick = useCallback((x: number) => formatSession(Math.round(x)), [formatSession])
 
   const back = (
     <button type="button" className={styles.link} onClick={() => router.navigate('/portfolio/simulations')}>
@@ -104,12 +131,12 @@ export const SimulationDetailPage = observer(function SimulationDetailPage({ sim
     return (
       <section>
         {back}
-        <p className={styles.empty}>{loading ? 'Loading…' : 'Not found.'}</p>
+        <p className={styles.empty}>{loading ? 'Loading…' : 'Simulation not found'}</p>
       </section>
     )
   }
 
-  const { simulation, portfolio, transactions, performance, reveal } = review
+  const { simulation, portfolio, transactions } = review
   const currency = simulation.currency
   const blind = simulation.mode === 'blind'
 
@@ -123,7 +150,7 @@ export const SimulationDetailPage = observer(function SimulationDetailPage({ sim
           <span className={`${styles.badge} ${styles[`status_${simulation.status}`]}`}>
             {STATUS_LABELS[simulation.status]}
           </span>{' '}
-          · session {simulation.sessionsElapsed}
+          · {sessionLabel(simulation.sessionsElapsed).toLowerCase()}
           {simulation.startDate && ` · ${simulation.startDate} to ${simulation.horizonDate}`}
         </span>
       </header>
@@ -142,11 +169,11 @@ export const SimulationDetailPage = observer(function SimulationDetailPage({ sim
           <div className={styles.kpis}>
             <div className={styles.kpi}>
               <span className={styles.kpiLabel}>Total Value</span>
-              <span className={styles.kpiValue}>{fmtMoney(portfolio.totalValue, currency)}</span>
+              <span className={styles.kpiValue}>{money(portfolio.totalValue, currency)}</span>
             </div>
             <div className={styles.kpi}>
               <span className={styles.kpiLabel}>Cash</span>
-              <span className={styles.kpiValue}>{fmtMoney(portfolio.cash, currency)}</span>
+              <span className={styles.kpiValue}>{money(portfolio.cash, currency)}</span>
             </div>
             <div className={styles.kpi}>
               <span className={styles.kpiLabel}>Return on capital</span>
@@ -181,12 +208,12 @@ export const SimulationDetailPage = observer(function SimulationDetailPage({ sim
                         <Instrument label={h.instrument} disclosed={disclosed} />
                         {h.name && <span className={styles.disclosed}>{h.name}</span>}
                       </td>
-                      <td className={styles.num}>{fmtNumber(h.units, 4)}</td>
-                      <td className={styles.num}>{fmtNumber(h.price)}</td>
-                      <td className={styles.num}>{fmtMoney(h.value, currency)}</td>
-                      <td className={styles.num}>{h.weight === null ? '—' : fmtPct(h.weight, 1)}</td>
-                      <td className={`${styles.num} ${signClass(h.unrealizedGain)}`}>
-                        {fmtMoney(h.unrealizedGain, currency)}
+                      <td className={styles.num}>{fmtUnits(h.units)}</td>
+                      <td className={styles.num}>{fmtPrice(h.price)}</td>
+                      <td className={styles.num}>{money(h.value, currency)}</td>
+                      <td className={styles.num}>{fmtOptionalPct(h.weight)}</td>
+                      <td className={`${styles.num} ${signClass(h.unrealizedGain.toNumber())}`}>
+                        {money(h.unrealizedGain, currency)}
                         {h.unrealizedGainPct !== null && ` (${fmtReturn(h.unrealizedGainPct)})`}
                       </td>
                     </tr>
@@ -194,6 +221,40 @@ export const SimulationDetailPage = observer(function SimulationDetailPage({ sim
                 </tbody>
               </table>
             </div>
+          )}
+          {portfolio.pendingOrders.length > 0 && (
+            <>
+              <h4>Pending orders</h4>
+              <p className={styles.muted}>Placed on the Simulation Date; they fill at the next session's open.</p>
+              <div className={styles.tableWrap}>
+                <table className={styles.table}>
+                  <thead>
+                    <tr>
+                      <th>Placed</th>
+                      <th>Side</th>
+                      <th>Instrument</th>
+                      <th className={styles.num}>Size</th>
+                      <th>Rationale</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {portfolio.pendingOrders.map((o) => (
+                      <tr key={o.id}>
+                        <td>
+                          <Day session={o.placedSession} date={o.placedDate} disclosed={disclosed} />
+                        </td>
+                        <td>{TRANSACTION_KIND_LABELS[o.side]}</td>
+                        <td>
+                          <Instrument label={o.instrument} disclosed={disclosed} />
+                        </td>
+                        <td className={styles.num}>{orderSize(o, currency)}</td>
+                        <td className={styles.rationale}>{o.rationale ?? <span className={styles.muted}>—</span>}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </>
           )}
         </section>
       )}
@@ -220,13 +281,13 @@ export const SimulationDetailPage = observer(function SimulationDetailPage({ sim
                     <td>
                       <Day session={tx.session} date={tx.date} disclosed={disclosed} />
                     </td>
-                    <td>{KIND_LABELS[tx.kind]}</td>
+                    <td>{TRANSACTION_KIND_LABELS[tx.kind]}</td>
                     <td>
                       <Instrument label={tx.instrument} disclosed={disclosed} />
                     </td>
-                    <td className={styles.num}>{fmtNumber(tx.units, 4)}</td>
-                    <td className={styles.num}>{fmtNumber(tx.price)}</td>
-                    <td className={styles.num}>{fmtMoney(tx.amount, currency)}</td>
+                    <td className={styles.num}>{fmtUnits(tx.units)}</td>
+                    <td className={styles.num}>{fmtPrice(tx.price)}</td>
+                    <td className={styles.num}>{money(tx.amount, currency)}</td>
                     <td className={styles.rationale}>{tx.rationale ?? <span className={styles.muted}>—</span>}</td>
                   </tr>
                 ))}
@@ -239,21 +300,25 @@ export const SimulationDetailPage = observer(function SimulationDetailPage({ sim
       {performance && (
         <section className={styles.section} aria-labelledby="performance">
           <h3 id="performance">Performance</h3>
-          <SessionLineChart
+          <LevelLineChart
             series={[
               {
                 key: 'portfolio',
                 label: 'Simulated Portfolio',
                 color: 'var(--series-1)',
-                points: performance.map((p) => ({ session: p.session, value: p.performanceIndex })),
+                points: performance.map((p) => ({
+                  x: p.session,
+                  value: p.performanceIndex,
+                  label: formatSession(p.session),
+                })),
               },
             ]}
             title="Performance Index"
-            note="Growth of 100 from the Simulated Portfolio's returns, with Buys and Sells removed, up to the Simulation Date."
+            caption="Growth of 100 from the Simulated Portfolio's returns, with Buys and Sells removed, up to the Simulation Date."
             emptyText="No Performance Index yet."
-            sessionLabel={(session) =>
-              performance.find((p) => p.session === session)?.date ?? disclosed.date(session) ?? `Session ${session}`
-            }
+            xScale="linear"
+            xTicks={6}
+            formatX={formatTick}
           />
         </section>
       )}

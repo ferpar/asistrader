@@ -63,6 +63,9 @@ describe('the Simulations list', () => {
     expect(within(done).getAllByText('+1.00%')).toHaveLength(1)
     expect(within(done).getByText('-1.00%')).toBeTruthy()
     expect(within(done).getByText('n/a')).toBeTruthy()
+    // The Benchmark is named a price return wherever it shows.
+    const list = done.closest('table') as HTMLElement
+    expect(within(list).getByRole('columnheader', { name: 'vs Benchmark (price return)' })).toBeTruthy()
   })
 
   it('summarises the Training Record per Player by Horizon, failed Reveals listed not scored', async () => {
@@ -80,10 +83,31 @@ describe('the Simulations list', () => {
     const old = screen.getByTestId('record-Old agent')
     expect(within(old).getByText('(revoked)')).toBeTruthy()
     expect(within(old).getByText('No Reveals yet.')).toBeTruthy()
+    expect(within(you).getByRole('columnheader', { name: 'vs Benchmark (price return)' })).toBeTruthy()
+    // One scoring method: not named.
+    expect(within(you).queryByRole('columnheader', { name: 'Method' })).toBeNull()
+  })
+
+  it('keeps Reveals scored by different methods apart, naming the method', async () => {
+    const [you, old] = TRAINING_RECORD.players
+    const record = {
+      players: [{ ...you, horizons: [...you.horizons, { ...you.horizons[0], methodVersion: 2, failed: 0, simulations: [] }] }, old],
+    }
+    renderPage(null, [], record)
+
+    const table = await screen.findByTestId('record-You')
+    expect(within(table).getByRole('columnheader', { name: 'Method' })).toBeTruthy()
+    expect(within(table).getByText('v1')).toBeTruthy()
+    expect(within(table).getByText('v2')).toBeTruthy()
   })
 })
 
 describe('a Simulation', () => {
+  it('says a bad id is not found', () => {
+    renderPage('nope', [])
+    expect(screen.getByRole('heading', { name: 'Simulation not found' })).toBeTruthy()
+  })
+
   it('shows a running Blind Simulation only as its Player sees it', async () => {
     const { container, repo } = renderPage('1', [blindStored()])
 
@@ -100,6 +124,11 @@ describe('a Simulation', () => {
     expect(container.textContent).not.toContain('ACME')
     expect(screen.queryByRole('heading', { name: 'Reveal' })).toBeNull()
     expect(screen.getByRole('img', { name: /Performance Index/ })).toBeTruthy()
+    // A pending order, with its Rationale.
+    const pending = screen.getByText('Taking half off after the run-up').closest('tr') as HTMLElement
+    expect(within(pending).getByText('Sell')).toBeTruthy()
+    expect(within(pending).getByText('50% of the holding')).toBeTruthy()
+    expect(within(pending).getByText('Session 5')).toBeTruthy()
   })
 
   it('shows a revealed Simulation with its disclosures and the Reveal chart against the three baselines', async () => {
@@ -122,6 +151,12 @@ describe('a Simulation', () => {
     expect(screen.getByText('n/a')).toBeTruthy()
     expect(screen.getByText('Nothing was bought')).toBeTruthy()
     expect(screen.getByText('Benchmark: price return.')).toBeTruthy()
+    // An order that wasn't filled, disclosed with its Rationale.
+    const unfilled = screen.getByText('Adding on the pullback').closest('tr') as HTMLElement
+    expect(within(unfilled).getByText('2019-06-07')).toBeTruthy()
+    expect(within(unfilled).getByText('Unfilled')).toBeTruthy()
+    expect(within(unfilled).getByText('No session to fill at before the Horizon')).toBeTruthy()
+    expect(within(unfilled).getByText('ACME')).toBeTruthy()
   })
 
   it("shows why a Simulation's Reveal failed", async () => {
