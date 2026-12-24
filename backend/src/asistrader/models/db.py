@@ -822,6 +822,11 @@ class Portfolio(Base):
     Separate from Trades (ADR 0001): a Portfolio records its own Transactions
     and its Holdings are derived by replaying them. `currency` is fixed at
     creation so recorded FX rates and history never change meaning.
+
+    A `simulated` one is a Simulated Portfolio (GLOSSARY.md): a Simulation's
+    (`Simulation.portfolio_id`), kept apart from the user's Portfolios (no
+    list, total, Portfolio endpoint or Vigor history shows it) and replayed
+    without Implicit Funding. Its name needn't differ from theirs.
     """
 
     __tablename__ = "portfolios"
@@ -830,6 +835,7 @@ class Portfolio(Base):
     user_id = Column(Integer, ForeignKey("users.id"), nullable=False)
     name = Column(String, nullable=False)
     currency = Column(String(3), nullable=False)
+    simulated = Column(Boolean, nullable=False, default=False, server_default=text("false"))
     created_at = Column(
         DateTime(timezone=True), default=lambda: datetime.now(timezone.utc)
     )
@@ -840,7 +846,14 @@ class Portfolio(Base):
     )
 
     __table_args__ = (
-        UniqueConstraint("user_id", "name", name="uq_portfolios_user_name"),
+        Index(
+            "uq_portfolios_user_name",
+            "user_id",
+            "name",
+            unique=True,
+            postgresql_where=text("NOT simulated"),
+            sqlite_where=text("NOT simulated"),
+        ),
         Index("ix_portfolios_user_id", "user_id"),
     )
 
@@ -1121,9 +1134,13 @@ class SimulationMode(str, PyEnum):
 
 
 class SimulationStatus(str, PyEnum):
-    """Where a Simulation stands: active until its Horizon (the Reveal, #157)."""
+    """Where a Simulation stands: `active` (running: its Player makes
+    choices and advances the clock) until its Simulation Date reaches the
+    Horizon, then `revealing` (no more choices; its Reveal is computed,
+    #155)."""
 
     ACTIVE = "active"
+    REVEALING = "revealing"
 
 
 class Simulation(Base):
@@ -1133,8 +1150,9 @@ class Simulation(Base):
     API keys.
 
     `fee` is a fraction of each fill (0.001 = 0.1%), `capital` the Cash it
-    starts with, in `currency`. `simulation_date` starts on `start_date` and
-    only moves forward."""
+    starts with, in `currency`: its Simulated Portfolio's (`portfolio_id`)
+    one Deposit, dated `start_date`. `simulation_date` starts on
+    `start_date` and only moves forward."""
 
     __tablename__ = "simulations"
 
@@ -1158,11 +1176,19 @@ class Simulation(Base):
     fee = Column(Numeric(12, 8), nullable=False)
     start_date = Column(Date, nullable=False)
     simulation_date = Column(Date, nullable=False)
+    portfolio_id = Column(Integer, ForeignKey("portfolios.id"), nullable=True, unique=True)
     created_at = Column(
         DateTime(timezone=True), nullable=False, default=lambda: datetime.now(timezone.utc)
     )
 
     api_key_rel = relationship("ApiKey")
+    portfolio = relationship("Portfolio")
+    orders = relationship(
+        "SimulationOrder",
+        cascade="all, delete-orphan",
+        passive_deletes=True,
+        order_by="SimulationOrder.id",
+    )
     instruments = relationship(
         "SimulationInstrument", cascade="all, delete-orphan", passive_deletes=True
     )
@@ -1190,6 +1216,68 @@ class SimulationInstrument(Base):
     __table_args__ = (
         UniqueConstraint("simulation_id", "kind", "alias", name="uq_simulation_instruments_alias"),
     )
+
+
+class SimulationOrderSide(str, PyEnum):
+    BUY = "buy"
+    SELL = "sell"
+
+
+class SimulationOrderStatus(str, PyEnum):
+    """An order is `pending` until the clock moves past the day it was
+    placed on; then `filled` (a Transaction), or `unfilled` (it couldn't
+    fill at the instrument's next session: `note` says why). The Player may
+    cancel a pending one (`cancelled`)."""
+
+    PENDING = "pending"
+    FILLED = "filled"
+    CANCELLED = "cancelled"
+    UNFILLED = "unfilled"
+
+
+class SimulationOrder(Base):
+    """A Player's Buy (an `amount` in the Simulation's currency, fee
+    included) or Sell of one instrument in a Simulation, placed on the
+    Simulation Date `placed_on`, with its Rationale. A Sell's `units` are as
+    traded on `placed_on`: given when Named, a `fraction` of the holding
+    when Blind. When the clock passes `placed_on` it fills at the
+    instrument's next session's open, as the Simulated Portfolio's
+    Transaction `transaction_id` (dated `filled_on`; the Rationale stays
+    here, beside it), or is closed `unfilled`. `note` says why a fill was
+    reduced or didn't happen."""
+
+    __tablename__ = "simulation_orders"
+
+    id = Column(Integer, primary_key=True)
+    simulation_id = Column(
+        Integer, ForeignKey("simulations.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    side = Column(
+        Enum(SimulationOrderSide, name="simulationorderside", values_callable=lambda x: [e.value for e in x]),
+        nullable=False,
+    )
+    symbol = Column(String, ForeignKey("tickers.symbol"), nullable=False)
+    amount = Column(Numeric(28, 10), nullable=True)
+    units = Column(Numeric(28, 10), nullable=True)
+    fraction = Column(Numeric(12, 10), nullable=True)
+    rationale = Column(Text, nullable=True)
+    status = Column(
+        Enum(SimulationOrderStatus, name="simulationorderstatus", values_callable=lambda x: [e.value for e in x]),
+        nullable=False,
+        default=SimulationOrderStatus.PENDING,
+        server_default=SimulationOrderStatus.PENDING.value,
+    )
+    placed_on = Column(Date, nullable=False)
+    filled_on = Column(Date, nullable=True)
+    transaction_id = Column(
+        Integer, ForeignKey("portfolio_transactions.id"), nullable=True, unique=True
+    )
+    note = Column(String(200), nullable=True)
+    created_at = Column(
+        DateTime(timezone=True), nullable=False, default=lambda: datetime.now(timezone.utc)
+    )
+
+    transaction = relationship("PortfolioTransaction")
 
 
 class SimulationRadar(Base):

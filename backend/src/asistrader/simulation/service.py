@@ -16,8 +16,9 @@ Its settings are fixed when it starts:
     may choose it (its last session on or before the day chosen); a Blind
     one's stays hidden.
 
-Starting records nothing else: no Transactions, no Simulated Portfolio (the
-first Buy, #154). The route queues the start date's Radar once it commits
+Starting also creates its Simulated Portfolio, the capital as its one
+Deposit (`simulated_portfolio.create_portfolio`; its Buys and Sells are
+`orders`'s, its clock `clock`'s). The route queues the start date's Radar once it commits
 (`tasks.queue_simulation_radar`).
 
 A user sees their own Simulations and their keys'; a key only its own.
@@ -56,11 +57,11 @@ from asistrader.models.db import (
     Ticker,
 )
 from asistrader.models.schemas import SimulationRadarResponse, SimulationSchema
-from asistrader.simulation import backfill, presentation, radar_store
+from asistrader.simulation import backfill, presentation, radar_store, simulated_portfolio
 from asistrader.simulation.calendar import add_months
 from asistrader.simulation.engine.radar import SimulationRadar
 from asistrader.simulation.engine.universe import eligible_universe
-from asistrader.simulation.presentation import BENCHMARK, INSTRUMENT, REBASED_TO, Disguise, Facts, Key
+from asistrader.simulation.presentation import BENCHMARK, INSTRUMENT, Disguise, Facts, Key
 
 __all__ = ["add_months"]
 
@@ -118,7 +119,10 @@ def default_currency(db: Session, user_id: int) -> str:
     """The user's Portfolio currency (their first Portfolio's) when a
     Simulation may be in it, else EUR."""
     currency = db.scalar(
-        select(Portfolio.currency).where(Portfolio.user_id == user_id).order_by(Portfolio.id).limit(1)
+        select(Portfolio.currency)
+        .where(Portfolio.user_id == user_id, Portfolio.simulated.is_(False))
+        .order_by(Portfolio.id)
+        .limit(1)
     )
     return currency if currency in supported_currencies(db) else DEFAULT_CURRENCY
 
@@ -215,6 +219,8 @@ def start_simulation(
         simulation_date=start,
     )
     db.add(simulation)
+    db.flush()
+    simulated_portfolio.create_portfolio(db, simulation)
     db.commit()
     db.refresh(simulation)
     return simulation
@@ -358,16 +364,13 @@ def disguises(
     earlier = sorted({r.symbol for r in rows.values() if r.base_day < radar.day})
     events = market_data.splits(db).get_splits(earlier) if earlier else {}
 
-    def scale(row: SimulationInstrument) -> float | None:
-        if not row.base:
-            return None
-        factor = 1.0
-        for split in events.get(row.symbol.upper(), ()):
-            if row.base_day < split.date <= radar.day:
-                factor *= float(split.ratio)
-        return REBASED_TO * factor / row.base
-
-    return {key: Disguise(row.alias, scale(row)) for key, row in rows.items()}
+    return {
+        key: Disguise(
+            row.alias,
+            presentation.scale_on(row.base, row.base_day, radar.day, events.get(row.symbol.upper(), ())),
+        )
+        for key, row in rows.items()
+    }
 
 
 def radar_response(

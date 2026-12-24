@@ -323,12 +323,12 @@ def _store(
 
 def _universe(db: Session) -> list[SeriesRef]:
     """Every series the hourly job keeps: each ticker and Benchmark, Basket
-    and Portfolio."""
+    and Portfolio (not a Simulated Portfolio)."""
     symbols = set(db.scalars(select(Ticker.symbol))) | set(db.scalars(select(Benchmark.symbol)))
     return sorted(
         [instrument(s) for s in symbols]
         + [basket(i) for i in db.scalars(select(Basket.id))]
-        + [portfolio(i) for i in db.scalars(select(Portfolio.id))]
+        + [portfolio(i) for i in db.scalars(select(Portfolio.id).where(Portfolio.simulated.is_(False)))]
     )
 
 
@@ -406,7 +406,10 @@ class _Inputs:
             .filter(Basket.id.in_(ids[BASKET]))
         } if ids[BASKET] else {}
         portfolios = {
-            p.id: p for p in db.query(Portfolio).filter(Portfolio.id.in_(ids[PORTFOLIO]))
+            p.id: p
+            for p in db.query(Portfolio).filter(
+                Portfolio.id.in_(ids[PORTFOLIO]), Portfolio.simulated.is_(False)
+            )
         } if ids[PORTFOLIO] else {}
         # An instrument series exists while its Symbol is a ticker or a Benchmark.
         wanted = [r.key for r in refs if r.kind == INSTRUMENT]

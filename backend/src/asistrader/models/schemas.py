@@ -2111,3 +2111,153 @@ class SimulationRadarResponse(BaseModel):
     date: date | None
     instruments: list[SimulationCardSchema]
     benchmark: SimulationCardSchema | None
+
+
+# ── Simulation choices (#154) ──
+
+
+class SimulationOrderRequest(BaseModel):
+    """Place a Buy or a Sell on the Simulation Date. `instrument` is a
+    Radar card's `id`: its alias when Blind ("Instrument 17"), its Symbol
+    when Named. A Buy is an `amount` in the Simulation's currency, fee
+    included. A Sell is `units` held (as traded on the Simulation Date) when
+    Named, a `fraction` of the holding (0 < f ≤ 1) when Blind. The Rationale
+    is optional for a user and required of an agent (an API key)."""
+
+    side: Literal["buy", "sell"]
+    instrument: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=64)]
+    amount: Annotated[Decimal, Field(gt=0, le=Decimal("1000000000"))] | None = None
+    units: Annotated[Decimal, Field(gt=0, le=Decimal("1000000000"))] | None = None
+    fraction: Annotated[Decimal, Field(gt=0, le=1)] | None = None
+    rationale: Annotated[str, StringConstraints(strip_whitespace=True, max_length=2000)] | None = None
+
+    @model_validator(mode="after")
+    def _what_it_trades(self) -> "SimulationOrderRequest":
+        if self.side == "buy" and (self.amount is None or self.units is not None or self.fraction is not None):
+            raise ValueError("A Buy is an amount (no units or fraction)")
+        if self.side == "sell" and (self.amount is not None or (self.units is None) == (self.fraction is None)):
+            raise ValueError("A Sell is units (Named) or a fraction of the holding (Blind), no amount")
+        return self
+
+
+class SimulationFillSchema(BaseModel):
+    """How an order filled: `units` and `price` as traded on the fill
+    session (the price in the Simulation's currency; when Blind, rebased like
+    the Radar and the units on that basis, so units × price is the fill's
+    value), the fee and the `total` paid (a Buy, fee included) or received
+    (a Sell, net of the fee), in the Simulation's currency.
+    `session` counts the Benchmark's sessions from the start; `date` is
+    null when Blind."""
+
+    session: int
+    date: date | None
+    units: float | None
+    price: float | None
+    fees: float
+    total: float
+
+
+class SimulationOrderSchema(BaseModel):
+    """A Buy (`amount`) or Sell (`units` when Named, `fraction` of the
+    holding when Blind) placed on the Simulation Date `placed_session` (and
+    `placed_date`, null when Blind). `pending` until the clock moves past
+    it, then `filled` (with its `fill`) or `unfilled` (`note` says why); or
+    `cancelled`."""
+
+    id: int
+    side: Literal["buy", "sell"]
+    instrument: str
+    amount: float | None
+    units: float | None
+    fraction: float | None
+    rationale: str | None
+    status: Literal["pending", "filled", "cancelled", "unfilled"]
+    placed_session: int
+    placed_date: date | None
+    fill: SimulationFillSchema | None
+    note: str | None
+
+
+class SimulationOrderListResponse(BaseModel):
+    orders: list[SimulationOrderSchema]
+
+
+class SimulationTransactionSchema(BaseModel):
+    """A Transaction of the Simulated Portfolio: the starting capital's
+    Deposit, or a filled order's Buy or Sell with its Rationale. Money in the
+    Simulation's currency; `instrument`, `units`, `price` and `fees` only for
+    a Buy or Sell (price and units as traded that session; rebased when
+    Blind). `amount` is the money it moved: the Deposit, a Buy's cost (fee
+    included), a Sell's proceeds (net of the fee)."""
+
+    id: int
+    kind: Literal["buy", "sell", "deposit", "withdrawal"]
+    session: int
+    date: date | None
+    instrument: str | None
+    units: float | None
+    price: float | None
+    fees: float | None
+    amount: float
+    rationale: str | None
+    order_id: int | None
+
+
+class SimulationTransactionListResponse(BaseModel):
+    transactions: list[SimulationTransactionSchema]
+
+
+class SimulationHoldingSchema(BaseModel):
+    """One instrument the Simulated Portfolio holds on the Simulation Date:
+    its units and unit price as traded that day (the price in the
+    Simulation's currency; when Blind, rebased like the Radar and the units
+    on that basis, so units × price is its value), with cost and value in
+    the Simulation's currency. `symbol`, `name` and `price_date` only when
+    Named."""
+
+    instrument: str
+    symbol: str | None
+    name: str | None
+    units: float | None
+    price: float | None
+    price_date: date | None
+    cost: float
+    value: float
+    weight: float | None
+    unrealized_gain: float
+    unrealized_gain_pct: float | None
+
+
+class SimulationPortfolioResponse(BaseModel):
+    """The Simulated Portfolio as of the Simulation Date, measured by the
+    Portfolio code (money in the Simulation's `currency`): Holdings, Cash,
+    Total Value (Holdings + Cash), the Gains, its Performance Index (100 at
+    the start, time-weighted) and `total_return_pct`, Total Value against
+    the capital. `available_cash` is the Cash pending Buys leave."""
+
+    simulation_id: int
+    sessions_elapsed: int
+    date: date | None
+    currency: str
+    capital: float
+    cash: float
+    available_cash: float
+    invested: float
+    portfolio_value: float
+    total_value: float
+    total_return_pct: float
+    unrealized_gain: float
+    unrealized_gain_pct: float | None
+    realized_gain: float
+    total_gain: float
+    performance_index: float
+    holdings: list[SimulationHoldingSchema]
+    pending_orders: list[SimulationOrderSchema]
+
+
+class SimulationAdvanceRequest(BaseModel):
+    """Move the clock forward by `sessions` of the Benchmark: at least 5 (a
+    week), or exactly what is left to the Horizon when fewer remain; never
+    past the Horizon."""
+
+    sessions: Annotated[int, Field(ge=1, le=400)]

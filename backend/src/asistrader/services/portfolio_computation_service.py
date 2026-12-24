@@ -107,7 +107,8 @@ class OversellError(PortfolioReplayError):
 
 
 class CashShortfallError(PortfolioReplayError):
-    """A Withdrawal exceeds the Cash available on its date."""
+    """A Withdrawal exceeds the Cash available on its date, or a Simulated
+    Portfolio's Buy does (it has no Implicit Funding)."""
 
 
 @dataclass
@@ -142,8 +143,12 @@ class Cash:
     Buys need (any shortfall is Implicit Funding, accumulated in
     `implicit_funding`), then the Withdrawals, which are never implicitly
     funded. `deposits` and `withdrawals` total the real money moved.
+
+    Without `implicit_funding_allowed` (a Simulated Portfolio's Cash), Buys
+    needing more than the Cash available are a `CashShortfallError` too.
     """
 
+    implicit_funding_allowed: bool = True
     balance: float = 0.0
     implicit_funding: float = 0.0
     deposits: float = 0.0
@@ -151,6 +156,7 @@ class Cash:
     _incoming: float = 0.0
     _needed: float = 0.0
     _withdrawing: list[tuple[PortfolioTransaction, float]] = field(default_factory=list)
+    _spending: list[PortfolioTransaction] = field(default_factory=list)
 
     def receive(self, amount: float) -> None:
         """Money in. A negative amount (fees beyond proceeds) is money needed."""
@@ -159,8 +165,10 @@ class Cash:
         else:
             self._needed -= amount
 
-    def spend(self, amount: float) -> None:
+    def spend(self, amount: float, tx: PortfolioTransaction | None = None) -> None:
         self._needed += amount
+        if tx is not None:
+            self._spending.append(tx)
 
     def deposit(self, amount: float) -> None:
         self.deposits += amount
@@ -171,11 +179,24 @@ class Cash:
 
     def settle(self) -> None:
         """Close the day. Raises `CashShortfallError` (with `transaction` set)
-        for the first Withdrawal the Cash left can't cover."""
+        for the first Withdrawal the Cash left can't cover, or without
+        Implicit Funding for the day's last Buy when the Buys can't be."""
         available = self.balance + self._incoming
         shortfall = self._needed - available
+        spending, self._spending = self._spending, []
+        if shortfall > _CASH_TOLERANCE and not self.implicit_funding_allowed:
+            tx = spending[-1] if spending else None
+            error = CashShortfallError(
+                f"Buys of {self._needed:,.2f}"
+                + (f" on {tx.date.isoformat()}" if tx is not None else "")
+                + f" exceed the {available:,.2f} Cash available (short by {shortfall:,.2f})"
+            )
+            error.transaction = tx
+            self._incoming, self._needed, self._withdrawing = 0.0, 0.0, []
+            raise error
         if shortfall > 0:
-            self.implicit_funding += shortfall
+            if self.implicit_funding_allowed:
+                self.implicit_funding += shortfall
             available = 0.0
         else:
             available -= self._needed
@@ -500,7 +521,7 @@ def _apply(
             )
         )
         ledger.add_cash_flow(tx.ticker, tx.date, -cost)
-        ledger.cash.spend(cost)
+        ledger.cash.spend(cost, tx)
     elif tx.kind == TransactionKind.SELL.value:
         consumed = _consume_fifo(ledger.lots[tx.ticker], units, factor, tx)
         # Summed part by part in FIFO order, as always: Realized Gain unchanged.
@@ -571,6 +592,8 @@ def replay(
     on_new_date: Callable[[date, Ledger], None] | None = None,
 ) -> Ledger:
     """Replay the Portfolio's Transactions in date order into FIFO Lots.
+    A Simulated Portfolio's Buys get no Implicit Funding: one beyond the
+    Cash is a `CashShortfallError`.
 
     `on_new_date(d, ledger)`, if given, is called just before the first
     Transaction dated `d` is applied, so `ledger` is the state at the close
@@ -587,7 +610,10 @@ def replay(
 
     factors = _SplitFactors(db, symbols)
     rates = _transaction_rates(db, portfolio, transactions, currencies)
-    ledger = Ledger(currency=portfolio.currency)
+    ledger = Ledger(
+        currency=portfolio.currency,
+        cash=Cash(implicit_funding_allowed=not portfolio.simulated),
+    )
     replayed_date: date | None = None
     for tx in transactions:
         if tx.date != replayed_date:

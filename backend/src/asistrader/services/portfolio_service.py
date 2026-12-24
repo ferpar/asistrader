@@ -2,7 +2,9 @@
 
 Every operation is scoped to one user — a Portfolio is only ever visible to,
 and mutable by, its owner. A Portfolio not owned by the caller is reported as
-not found, so its existence never leaks.
+not found, so its existence never leaks. A Simulated Portfolio isn't one of
+the user's Portfolios here: no list shows it and every operation reports it
+as not found (its Simulation's endpoints serve it, `simulation.portfolio`).
 """
 
 import logging
@@ -92,7 +94,7 @@ class TransactionBatchError(Exception):
 def list_portfolios(db: Session, user_id: int) -> list[Portfolio]:
     return (
         db.query(Portfolio)
-        .filter(Portfolio.user_id == user_id)
+        .filter(Portfolio.user_id == user_id, Portfolio.simulated.is_(False))
         .order_by(Portfolio.name)
         .all()
     )
@@ -124,7 +126,11 @@ def portfolios_holding(
 def get_portfolio(db: Session, user_id: int, portfolio_id: int) -> Portfolio:
     portfolio = (
         db.query(Portfolio)
-        .filter(Portfolio.id == portfolio_id, Portfolio.user_id == user_id)
+        .filter(
+            Portfolio.id == portfolio_id,
+            Portfolio.user_id == user_id,
+            Portfolio.simulated.is_(False),
+        )
         .first()
     )
     if portfolio is None:
@@ -136,7 +142,7 @@ def _ensure_name_free(
     db: Session, user_id: int, name: str, exclude_id: int | None = None
 ) -> None:
     query = db.query(Portfolio).filter(
-        Portfolio.user_id == user_id, Portfolio.name == name
+        Portfolio.user_id == user_id, Portfolio.name == name, Portfolio.simulated.is_(False)
     )
     if exclude_id is not None:
         query = query.filter(Portfolio.id != exclude_id)

@@ -171,6 +171,10 @@ _Avoid_: Simulation (reserved for human choices)
 Who makes a Simulation's choices: the user, or one of the user's AI agents, each recorded on its own.
 _Avoid_: Bot, account
 
+**Order**:
+A Player's Buy or Sell in a Simulation, placed on the Simulation Date and filled later as a Transaction of the Simulated Portfolio.
+_Avoid_: Calling a Transaction an order
+
 **Rationale**:
 A Player's stated reason for a Buy or Sell in a Simulation, shown beside it in the Reveal. Required of agents.
 
