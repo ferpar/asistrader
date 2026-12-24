@@ -719,7 +719,8 @@ class RadarPreset(Base):
     it stores only the settings that differ from the radar defaults, so any
     setting the radar gains later is simply absent and resolves to its new
     default on apply. The backend treats it as an opaque JSON blob and does
-    not validate radar-specific keys — the frontend owns the merge.
+    not validate radar-specific keys — the frontend owns the merge, which the
+    simulation engine mirrors for past dates (`simulation/engine/presets.py`).
     """
 
     __tablename__ = "radar_preset"

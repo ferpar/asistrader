@@ -150,6 +150,10 @@ function mergeSort(raw: unknown): { key: SortKey; dir: SortDir } {
  * of the radar defaults. Unknown keys are ignored; invalid values fall back to
  * their default. This is the single point where a stored config becomes a
  * usable view — both for applying presets and for restoring the live view.
+ *
+ * The backend's simulation engine mirrors this merge and the card filters and
+ * sorts for past dates (`backend/src/asistrader/simulation/engine/presets.py`),
+ * held to them by `../__fixtures__/presetParity.json`.
  */
 export function mergeWithDefault(config: unknown): RadarViewState {
   const c = (config && typeof config === 'object' ? config : {}) as Record<string, unknown>
