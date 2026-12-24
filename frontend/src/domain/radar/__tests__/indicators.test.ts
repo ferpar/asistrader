@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest'
 import {
   computeSma,
   computeSmaStructure,
+  computeSmaProportions,
   computePriceChanges,
   computeLinearRegression,
   computeLinearRegressionStructure,
@@ -117,6 +118,28 @@ describe('computeSmaStructure', () => {
     const closes = Array(50).fill(100) // sma200 unavailable
     const result = computeSmaStructure(closes, 100)
     expect(result.bullishScore).toBeNull()
+  })
+})
+
+describe('computeSmaProportions', () => {
+  it('positions the price and each SMA between the lowest and the highest', () => {
+    const points = computeSmaProportions(110, { sma5: 105, sma20: 100, sma50: 90, sma200: null })
+    expect(points).toEqual([
+      { key: 'P', value: 110, position: 1 },
+      { key: '5', value: 105, position: 0.75 },
+      { key: '20', value: 100, position: 0.5 },
+      { key: '50', value: 90, position: 0 },
+    ])
+  })
+
+  it('centres every tick when they are all equal', () => {
+    const points = computeSmaProportions(100, { sma5: 100, sma20: null, sma50: null, sma200: null })
+    expect(points.map((p) => p.position)).toEqual([0.5, 0.5])
+  })
+
+  it('is empty with fewer than two ticks', () => {
+    expect(computeSmaProportions(100, { sma5: null, sma20: null, sma50: null, sma200: null })).toEqual([])
+    expect(computeSmaProportions(null, { sma5: 100, sma20: null, sma50: null, sma200: null })).toEqual([])
   })
 })
 

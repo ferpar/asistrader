@@ -8,7 +8,7 @@
  * Sync/fetch window, in calendar days. 400 covers the 253 trading days the
  * Momentum Score's 1-year return needs, with room for holidays.
  */
-const INDICATOR_WINDOW_DAYS = 400
+export const INDICATOR_WINDOW_DAYS = 400
 
 /** Start of the indicator window, as an ISO date. */
 export function startDate(): string {

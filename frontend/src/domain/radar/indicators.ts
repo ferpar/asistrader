@@ -1,5 +1,6 @@
 import type {
   SmaStructure,
+  SmaProportion,
   PriceChanges,
   DatedClose,
   LinearRegressionResult,
@@ -52,6 +53,35 @@ export function computeSmaStructure(closes: number[], currentPrice: number): Sma
   }
 
   return { sma5, sma20, sma50, sma200, structure, bullishScore }
+}
+
+/**
+ * The SMA proportion strip's ticks, price first: the price and each SMA there
+ * is, positioned 0-1 on the [min, max] of them. Empty with fewer than two
+ * (the strip isn't drawn).
+ */
+export function computeSmaProportions(
+  price: number | null,
+  sma: Pick<SmaStructure, 'sma5' | 'sma20' | 'sma50' | 'sma200'>,
+): SmaProportion[] {
+  const present: [SmaProportion['key'], number | null][] = [
+    ['P', price],
+    ['5', sma.sma5],
+    ['20', sma.sma20],
+    ['50', sma.sma50],
+    ['200', sma.sma200],
+  ]
+  const entries = present.filter((e): e is [SmaProportion['key'], number] => e[1] !== null)
+  if (entries.length < 2) return []
+
+  let min = entries[0][1]
+  let max = entries[0][1]
+  for (const [, v] of entries) {
+    if (v < min) min = v
+    if (v > max) max = v
+  }
+  const span = max - min
+  return entries.map(([key, value]) => ({ key, value, position: span === 0 ? 0.5 : (value - min) / span }))
 }
 
 /**

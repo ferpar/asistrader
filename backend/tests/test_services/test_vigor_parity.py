@@ -11,7 +11,8 @@ from pathlib import Path
 
 import pytest
 
-from asistrader.services.vigor import indicators as ind
+from asistrader.services.vigor import indicators as screening
+from asistrader.simulation.engine import indicators as ind
 
 FIXTURE = (
     Path(__file__).resolve().parents[3]
@@ -79,7 +80,7 @@ def test_rsi_series_pivots_and_divergence(case: dict) -> None:
 
 
 def test_screenings_technical_metrics(case: dict) -> None:
-    metrics = ind.technical_metrics(case["closes"])
+    metrics = screening.technical_metrics(case["closes"])
     expected = case["expected"]["technical"]
     assert close_to(metrics.avg_annualized_tir, expected["avgAnnualizedTir"])
     assert metrics.bullish_score == expected["bullishScore"]
