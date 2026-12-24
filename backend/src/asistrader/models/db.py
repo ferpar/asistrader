@@ -3,7 +3,7 @@
 from datetime import date, datetime, timezone
 from enum import Enum as PyEnum
 
-from sqlalchemy import JSON, Boolean, CheckConstraint, Column, Date, DateTime, Enum, Float, ForeignKey, Index, Integer, Numeric, SmallInteger, String, Text, UniqueConstraint
+from sqlalchemy import JSON, Boolean, CheckConstraint, Column, Date, DateTime, Enum, Float, ForeignKey, Index, Integer, Numeric, SmallInteger, String, Text, UniqueConstraint, text
 from sqlalchemy.orm import DeclarativeBase, relationship
 
 
@@ -126,6 +126,7 @@ class User(Base):
     radar_presets = relationship("RadarPreset", back_populates="user_rel")
     password_reset_tokens = relationship("PasswordResetToken", back_populates="user_rel")
     portfolios = relationship("Portfolio", back_populates="user_rel")
+    api_keys = relationship("ApiKey", back_populates="user_rel")
 
 
 class RefreshToken(Base):
@@ -156,6 +157,50 @@ class PasswordResetToken(Base):
     created_at = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
 
     user_rel = relationship("User", back_populates="password_reset_tokens")
+
+
+class ApiKeyScope(str, PyEnum):
+    """What an API key may reach. `simulation`: only the endpoints that admit a
+    Player (the Simulation's), never bars, quotes, Portfolios or Trades (ADR 0011)."""
+
+    SIMULATION = "simulation"
+
+
+class ApiKey(Base):
+    """A named, scoped API key: one of the user's AI agents, playing as a
+    Player (GLOSSARY.md). Only its SHA-256 hash is stored; the key itself is
+    shown once, when created. Revoking sets `revoked_at` and keeps the row, so
+    the Player's name outlives the key."""
+
+    __tablename__ = "api_keys"
+
+    id = Column(Integer, primary_key=True)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    name = Column(String(100), nullable=False)
+    key_hash = Column(String(64), unique=True, nullable=False, index=True)
+    scope = Column(
+        Enum(ApiKeyScope, name="apikeyscope", values_callable=lambda x: [e.value for e in x]),
+        nullable=False,
+    )
+    created_at = Column(
+        DateTime(timezone=True), nullable=False, default=lambda: datetime.now(timezone.utc)
+    )
+    last_used_at = Column(DateTime(timezone=True), nullable=True)
+    revoked_at = Column(DateTime(timezone=True), nullable=True)
+
+    user_rel = relationship("User", back_populates="api_keys")
+
+    __table_args__ = (
+        # A Player goes by its key's name, so live keys' names are unique per user.
+        Index(
+            "uq_api_keys_user_live_name",
+            "user_id",
+            "name",
+            unique=True,
+            postgresql_where=text("revoked_at IS NULL"),
+            sqlite_where=text("revoked_at IS NULL"),
+        ),
+    )
 
 
 class Strategy(Base):

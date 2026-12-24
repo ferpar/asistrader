@@ -150,6 +150,7 @@ Pattern per tool: validate with Zod → call appropriate `repos/*` → run any p
 
 ## Phase 3 — Auth & distribution (~half day)
 
+- **Superseded by #151:** API keys exist, with a scope (`simulation` only), and a `simulation` key reaches only endpoints that admit a Player (ADR 0011).
 - **Auth v1 (decided 2026-05-31):** a dedicated **`api_keys` table** rather than a long-TTL JWT. Current auth is stateless 15-min access tokens + 7-day DB refresh tokens; minting a multi-month JWT would leave an un-revocable bearer token in a config file. The `api_keys` table (`id`, `user_id`, `name`, `key_hash`, `created_at`, `last_used_at`, nullable `revoked_at`) is accepted on the same `Authorization: Bearer` path as access tokens. User logs into the SPA once, creates a named key on a new "API tokens" settings page, copies it (shown once), pastes into Claude Desktop MCP config as `ASISTRADER_TOKEN`. Revoke = set `revoked_at`. Barely more code than widening the TTL, and it gives the name/revoke UX the settings page needs anyway.
 - **Distribution:** `bin: "./dist/server.js"` in the MCP server package; users run it via either a local path in their MCP config (`node /path/to/mcp-servers/asistrader/dist/server.js`) or, later, `npx @asistrader/mcp-server` if published.
 - **Smoke test:** a single `tests/e2e.ts` that boots FastAPI, starts the MCP server in stdio mode, sends `tools/list` and one `tools/call`, asserts shape.

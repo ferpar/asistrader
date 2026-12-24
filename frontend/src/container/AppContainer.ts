@@ -35,6 +35,8 @@ import { VigorThresholdStore } from '../domain/grade/VigorThresholdStore'
 import { HttpVigorRepository } from '../domain/vigor/HttpVigorRepository'
 import { VigorStore } from '../domain/vigor/VigorStore'
 import { VigorRankingStore } from '../domain/vigor/VigorRankingStore'
+import { HttpApiKeyRepository } from '../domain/apiKey/HttpApiKeyRepository'
+import { ApiKeyStore } from '../domain/apiKey/ApiKeyStore'
 import { AppContainer } from './types'
 
 export function createAppContainer(): AppContainer {
@@ -80,6 +82,7 @@ export function createAppContainer(): AppContainer {
   const vigorStore = new VigorStore(vigorRepo)
   const vigorRankingStore = new VigorRankingStore(vigorRepo)
   const vigorThresholdStore = new VigorThresholdStore(new HttpVigorThresholdRepository(baseUrl, getAccessToken))
+  const apiKeyStore = new ApiKeyStore(new HttpApiKeyRepository(baseUrl, getAccessToken))
   return {
     authStore,
     routerStore,
@@ -105,5 +108,6 @@ export function createAppContainer(): AppContainer {
     vigorStore,
     vigorRankingStore,
     vigorThresholdStore,
+    apiKeyStore,
   }
 }

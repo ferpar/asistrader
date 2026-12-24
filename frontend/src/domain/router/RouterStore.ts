@@ -3,13 +3,13 @@ import { computed, observable } from '@legendapp/state'
 /** The pages of the trading area. */
 export type TradingPage = 'trades' | 'fund' | 'radar' | 'drivers' | 'screening' | 'detection-sandbox' | 'strategies'
 
-/** The authenticated top-level routes: every trading page plus the portfolio area. */
-export type AppPage = TradingPage | 'portfolio'
+/** The authenticated top-level routes: every trading page, the portfolio area and the API keys settings page. */
+export type AppPage = TradingPage | 'portfolio' | 'api-keys'
 
 /** Every addressable top-level route, including the auth pages. */
 export type RouteKey = AppPage | 'login' | 'reset-password'
 
-export const ROUTES: readonly RouteKey[] = ['trades', 'fund', 'radar', 'drivers', 'screening', 'detection-sandbox', 'strategies', 'portfolio', 'login', 'reset-password']
+export const ROUTES: readonly RouteKey[] = ['trades', 'fund', 'radar', 'drivers', 'screening', 'detection-sandbox', 'strategies', 'portfolio', 'api-keys', 'login', 'reset-password']
 
 /** An absolute URL pathname. */
 export type Path = `/${string}`
@@ -42,6 +42,7 @@ export const DEFAULT_ROUTE = 'trades' as const
 export const LOGIN_ROUTE = 'login' as const
 export const RESET_PASSWORD_ROUTE = 'reset-password' as const
 export const PORTFOLIO_ROUTE = 'portfolio' as const
+export const API_KEYS_ROUTE = 'api-keys' as const
 
 /** Resolve a URL pathname to a known route, falling back to the default. */
 export function resolveRoute(pathname: string): Route {
