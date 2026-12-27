@@ -4,7 +4,12 @@
  * taken out at the year's end and the rest reinvested, side by side with the
  * same compounding without Payouts. A what-if: nominal money, no taxes,
  * inflation or fees, and nothing is stored or changes the Portfolio.
+ *
+ * Plain numbers rather than Decimal: a projection at a constant rate is an
+ * estimate, shown rounded to whole units, not a ledger to reconcile.
  */
+
+import { toLocalDateIso } from '../../utils/dateOnly'
 
 export const PAYOUT_SIMULATION_YEARS = 10
 
@@ -92,5 +97,5 @@ function anniversary(start: Date, n: number): string {
   const m = start.getMonth()
   const daysInMonth = new Date(y, m + 1, 0).getDate()
   const d = Math.min(start.getDate(), daysInMonth)
-  return `${y}-${String(m + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`
+  return toLocalDateIso(new Date(y, m, d))
 }

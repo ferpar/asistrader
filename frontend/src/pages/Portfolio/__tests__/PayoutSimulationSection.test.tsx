@@ -63,12 +63,20 @@ describe('PayoutSimulationSection', () => {
   it('asks for a rate when the Portfolio has no XIRR, and simulates the one typed', () => {
     open(summaryWith(null))
 
-    expect(screen.getByText(/no XIRR yet/)).toBeInTheDocument()
+    expect(screen.getByText(/no XIRR to start from/)).toBeInTheDocument()
     expect(screen.queryByRole('table')).not.toBeInTheDocument()
 
     fireEvent.change(screen.getByLabelText('Yearly rate in percent'), { target: { value: '10' } })
 
     expect(kpi('Final value without Payouts')).toContain('$2,594')
+  })
+
+  it("doesn't prefill an XIRR too extreme to compound", () => {
+    open(summaryWith(1500))
+
+    expect(screen.getByLabelText('Yearly rate in percent')).toHaveValue(null)
+    expect(screen.getByText(/too extreme to compound/)).toBeInTheDocument()
+    expect(screen.queryByRole('table')).not.toBeInTheDocument()
   })
 
   it('goes back to the XIRR after a rate of its own', () => {

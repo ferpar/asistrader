@@ -27,5 +27,17 @@ export function fmtXirr(value: number | null): string {
 }
 
 /** Compact tick formatters for charts. */
+
+/** Money on a chart axis: "$12.3K". */
+export function compactMoney(value: number, ccy: string): string {
+  if (isPence(ccy)) return `${value.toFixed(0)}p`
+  return value.toLocaleString('en-US', {
+    style: 'currency',
+    currency: ccy || 'USD',
+    notation: 'compact',
+    maximumFractionDigits: 1,
+  })
+}
+
 export const fmtPctTick = (v: number) => `${(v * 100).toFixed(0)}%`
 export const fmtDaysTick = (v: number) => `${v.toFixed(0)}d`

@@ -3,10 +3,9 @@ import { line, scaleLinear } from 'd3'
 import { XAxis, YAxis } from '../../components/charts/Axes'
 import { ChartTooltip, useTooltip } from '../../components/charts/ChartTooltip'
 import { swatchBackground } from '../../components/charts/RebasedLineChart'
-import { fmtMoney } from '../../components/portfolio/format'
+import { compactMoney, fmtMoney } from '../../components/portfolio/format'
 import type { PayoutSimulation } from '../../domain/portfolio/payoutSimulation'
 import styles from '../../components/charts/charts.module.css'
-import { compactMoney } from './MoneyChart'
 
 const W = 720
 const H = 280
