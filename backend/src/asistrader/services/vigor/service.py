@@ -22,7 +22,9 @@ from asistrader.services.vigor.score import Vigor, vigor_of_closes
 #: indicator window (`frontend/src/domain/shared/marketDataWindow.ts`), about
 #: 275 sessions, enough for the 200-day SMA and regression. The RSI's Wilder
 #: smoothing and its pivots read the whole window, so the window is fixed
-#: rather than "whatever is stored".
+#: rather than "whatever is stored". It is part of the bounds version, so a
+#: new window must be regenerated into the Vigor parity fixture too
+#: (`frontend/scripts/generateVigorParity.ts`).
 VIGOR_WINDOW_DAYS = 400
 
 

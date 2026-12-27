@@ -5,12 +5,16 @@
  * (`backend/tests/test_services/test_vigor_parity.py`), and so is this side
  * (`src/domain/vigor/__tests__/vigorParity.test.ts`).
  *
- * Each case also records its final Vigor, which only the backend computes
- * (`vigor_of_closes` in `backend/src/asistrader/services/vigor/score.py`;
- * the frontend shows the API's): this script runs
- * `python -m asistrader.cli.vigor_parity` on this checkout's `backend/src`
- * for it. The backend checks it within 1e-9; this side checks it was scored
- * from exactly the metrics the radar computes.
+ * It also records Vigor's definition (weights, bounds, window, formula and
+ * bounds version, and its rules in words) and each case's final Vigor, which
+ * only the backend computes (`vigor_of_closes` in
+ * `backend/src/asistrader/services/vigor/score.py`; the frontend shows the
+ * API's): this script runs `python -m asistrader.cli.vigor_parity` on this
+ * checkout's `backend/src` for them. The backend checks them within 1e-9;
+ * this side checks the final Vigor was scored from the metrics the radar
+ * computes, bit for bit, and adds up under Screening's technical weights and
+ * the recorded bounds. Other apps copy the fixture to check their own Vigor,
+ * so its `note` and `vigor_definition` describe it without this code.
  *
  * It also writes the Radar card parity fixture
  * (`src/domain/radar/__fixtures__/cardParity.json`): whole Radar cards on
@@ -27,11 +31,15 @@
  * (`backend/tests/test_simulation/test_preset_parity.py`; this side:
  * `src/domain/radar/__tests__/presetParity.test.ts`).
  *
- * Rerun from `frontend/` after changing an indicator Vigor uses, Vigor's
- * formula or its bounds, with a Python that has the backend's dependencies
- * (`PYTHON`, default `python3`):
+ * Rerun from `frontend/` after changing an indicator Vigor uses, or Vigor's
+ * formula, weights, bounds or window, with a Python that has the backend's
+ * dependencies (`PYTHON`, default `python3`):
  *
  *     PYTHON=../.venv/bin/python npx vite-node scripts/generateVigorParity.ts
+ *
+ * From a worktree without its own venv, point `PYTHON` at the primary
+ * checkout's (`<primary>/.venv/bin/python`): this checkout's `backend/src`
+ * goes first on `PYTHONPATH`, so it is this checkout's Vigor that scores.
  *
  * After an indicator change, make the backend agree and rerun: until then the
  * final Vigor is scored from the backend's old metrics, and this side's test
@@ -48,6 +56,7 @@ import {
   type ParityCase,
   type ParityFixture,
   type ParityVigor,
+  type VigorDefinition,
 } from '../src/domain/vigor/testing/parity'
 import {
   radarCardExpected,
@@ -68,10 +77,11 @@ const PRESETS_OUT = fileURLToPath(new URL('../src/domain/radar/__fixtures__/pres
 const BACKEND_SRC = fileURLToPath(new URL('../../backend/src', import.meta.url))
 
 /**
- * Each series' final Vigor from the backend's `vigor_of_closes`, run on this
- * checkout's `backend/src` (ahead of any installed copy) by `$PYTHON`.
+ * Vigor's definition and each series' final Vigor from the backend
+ * (`asistrader.cli.vigor_parity`), run on this checkout's `backend/src`
+ * (ahead of any installed copy) by `$PYTHON`.
  */
-function backendVigor(series: number[][]): ParityVigor[] {
+function backendVigor(series: number[][]): { definition: VigorDefinition; vigors: ParityVigor[] } {
   const python = process.env.PYTHON ?? 'python3'
   const pythonPath = [BACKEND_SRC, process.env.PYTHONPATH].filter(Boolean).join(delimiter)
   let out: string
@@ -88,9 +98,11 @@ function backendVigor(series: number[][]): ParityVigor[] {
       `Scoring the cases' Vigor needs a Python with the backend's dependencies; set PYTHON (tried ${python}): ${(e as Error).message}`,
     )
   }
-  const vigors = JSON.parse(out) as ParityVigor[]
-  if (vigors.length !== series.length) throw new Error(`asked for ${series.length} Vigors, got ${vigors.length}`)
-  return vigors
+  const scored = JSON.parse(out) as { definition: VigorDefinition; vigors: ParityVigor[] }
+  if (scored.vigors.length !== series.length) {
+    throw new Error(`asked for ${series.length} Vigors, got ${scored.vigors.length}`)
+  }
+  return scored
 }
 
 /** Seeded PRNG (mulberry32), so the fixture is reproducible. */
@@ -156,8 +168,25 @@ for (let seed = 100; seed < 5000 && wanted.size > 0; seed++) {
 }
 if (wanted.size > 0) throw new Error(`no series found for ${[...wanted].join(', ')}`)
 
-// Each case's final Vigor, from the backend.
-const vigors = backendVigor(cases.map((c) => c.closes))
+// Random walks until the RSI band lands strictly inside its bounds, on each
+// side: the other cases' bands are 0 (in band) or clamped, which pin neither
+// bound. Not named "random walk", so the Preset universe below stays as it is.
+{
+  const { low, high } = backendVigor([]).definition.bounds.rsi_band
+  const sides = new Set(['overbought', 'oversold'])
+  for (let seed = 5000; seed < 10000 && sides.size > 0; seed++) {
+    const closes = walk(seed, 275, 0.0003, 0.025)
+    const band = parityExpected(closes).technical.rsiBand
+    if (band === null || band === 0 || band <= low || band >= high) continue
+    const side = band < 0 ? 'overbought' : 'oversold'
+    if (!sides.delete(side)) continue
+    add(`RSI band inside its bounds: walk ${seed} (${side})`, closes)
+  }
+  if (sides.size > 0) throw new Error(`no series found with the RSI band inside its bounds, ${[...sides].join(', ')}`)
+}
+
+// Vigor's definition and each case's final Vigor, from the backend.
+const { definition, vigors } = backendVigor(cases.map((c) => c.closes))
 
 // --- Radar cards ------------------------------------------------------------
 
@@ -342,19 +371,28 @@ const presets = presetConfigs.map(([name, config]) => ({
 
 const NOTE = 'Generated by frontend/scripts/generateVigorParity.ts from the radar indicators; do not edit by hand.'
 const VIGOR_NOTE =
-  'Generated by frontend/scripts/generateVigorParity.ts; do not edit by hand. Each case: `closes`, oldest first; ' +
-  '`expected`, the radar indicators and Screening technical metrics as the TypeScript computes them ' +
-  '(frontend/src/domain/vigor/testing/parity.ts); `vigor`, the final Vigor as the backend computes it ' +
-  '(`vigor_of_closes`, backend/src/asistrader/services/vigor/score.py, run through backend/src/asistrader/cli/vigor_parity.py), ' +
-  'named as there. `vigor.score` is the 0-100 Vigor, null when no metric can be computed. `vigor.metrics` are its ' +
-  'components in display order (trend_rate, bullish, divergence, rsi_band, change), each with its raw `value` ' +
-  '(null when it cannot be computed), its 0-1 `normalized` score through the fixed BOUNDS (clamped), its nominal ' +
-  '`weight` (WEIGHTS) and its `contribution`, the points of the score it adds once the weights of the present ' +
-  'metrics are renormalised (the contributions sum to the score). `vigor.bounds_version` is the version of the ' +
-  'bounds, weights, window and formula it was computed under (`bounds_version()`, ' +
-  'backend/src/asistrader/services/vigor/history.py). Numbers are doubles in their shortest round-trip form, whole ' +
-  'ones written without a decimal point. The backend matches `expected` and `vigor` within 1e-9.'
-const fixture: ParityFixture = { note: VIGOR_NOTE, cases: cases.map((c, i) => ({ ...c, vigor: vigors[i] })) }
+  'Generated by frontend/scripts/generateVigorParity.ts; do not edit by hand. ' +
+  '`vigor_definition` is what Vigor is, written by the backend (backend/src/asistrader/cli/vigor_parity.py): ' +
+  'its `metrics` in display order, their `weights`, their `bounds` (low and high), `window_days`, ' +
+  '`formula_version`, the `bounds_version` and the exact `bounds_version_input` it is the hash of, and `rules`, ' +
+  'in words, for how the metrics become a score (each raw metric, normalisation, null metrics and the ' +
+  'renormalised weights, the score, the window, the bounds version). ' +
+  'Each case: `closes`, oldest first; `expected`, the radar indicators and Screening technical metrics as the ' +
+  'TypeScript computes them (frontend/src/domain/vigor/testing/parity.ts); `vigor`, the final Vigor as the ' +
+  "backend's `vigor_of_closes` (backend/src/asistrader/services/vigor/score.py) computes it, named as there: " +
+  '`score`, the 0-100 Vigor (null when no metric can be computed); `metrics`, its components in display order, ' +
+  'each with its raw `value` (null when it cannot be computed), its 0-1 `normalized` score through the bounds, ' +
+  'its nominal `weight` and its `contribution`, the points of the score it adds once the weights of the present ' +
+  'metrics are renormalised (the contributions sum to the score within rounding); and the `bounds_version` it ' +
+  'was computed under. Numbers are doubles in their shortest round-trip form, whole ones written without a ' +
+  "decimal point. The backend matches every number in `expected` and `vigor` with Python's " +
+  'pytest.approx(recorded, rel=1e-9, abs=1e-9), that is |actual - recorded| <= max(1e-9 * |recorded|, 1e-9), ' +
+  'and some (pivots, SMA structure, divergence strengths) exactly.'
+const fixture: ParityFixture = {
+  note: VIGOR_NOTE,
+  vigor_definition: definition,
+  cases: cases.map((c, i) => ({ ...c, vigor: vigors[i] })),
+}
 writeFileSync(OUT, JSON.stringify(fixture, null, 1) + '\n')
 console.log(`${cases.length} cases → ${OUT}`)
 const cardFixture: CardParityFixture = { note: NOTE, cards }

@@ -19,7 +19,9 @@ from asistrader.services.vigor.indicators import TechnicalMetrics, technical_met
 MetricKey = Literal["trend_rate", "bullish", "divergence", "rsi_band", "change"]
 
 #: Screening's technical weights (`DEFAULT_WEIGHTS.technical` in
-#: `frontend/src/domain/screening/screeningScore.ts`), in display order.
+#: `frontend/src/domain/screening/screeningScore.ts`), in display order. New
+#: weights, like new bounds, must be regenerated into the Vigor parity
+#: fixture (`frontend/scripts/generateVigorParity.ts`), which other apps copy.
 WEIGHTS: Mapping[MetricKey, float] = {
     "trend_rate": 0.30,  # mean annualised LR20/50/200 slope
     "bullish": 0.25,  # SMA structure, bullish pairs out of 10

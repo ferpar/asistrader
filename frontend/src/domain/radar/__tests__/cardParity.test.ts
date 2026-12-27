@@ -5,9 +5,11 @@ import { radarCardExpected, type CardParityFixture } from '../testing/cardParity
 /**
  * The Radar still draws the cards the parity fixture records. The backend's
  * simulation engine checks its cards against the same file, so a change to a
- * card fails here until the fixture is regenerated
- * (`npx vite-node scripts/generateVigorParity.ts`), then fails the backend's
- * card parity test until the engine follows.
+ * card fails here until the fixture is regenerated (from `frontend/`, with a
+ * Python that has the backend's dependencies:
+ * `PYTHON=../.venv/bin/python npx vite-node scripts/generateVigorParity.ts`;
+ * see the script for worktrees), then fails the backend's card parity test
+ * until the engine follows.
  */
 describe('Radar card parity fixture', () => {
   const { cards } = fixture as CardParityFixture

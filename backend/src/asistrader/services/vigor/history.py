@@ -93,7 +93,9 @@ SETTLE_DAYS = 7
 INSTRUMENT_CHUNK = 50
 
 #: Bump when the Vigor formula itself changes (indicators, metrics): like a
-#: new bound, it changes the meaning of every stored snapshot.
+#: new bound, it changes the meaning of every stored snapshot, and the Vigor
+#: parity fixture, which other apps copy, must be regenerated
+#: (`frontend/scripts/generateVigorParity.ts`).
 FORMULA_VERSION = 1
 
 
@@ -133,17 +135,26 @@ def portfolio(portfolio_id: int) -> SeriesRef:
     return SeriesRef(PORTFOLIO, str(portfolio_id))
 
 
-def bounds_version() -> str:
-    """A short hash of what gives a stored Vigor its meaning: the bounds,
-    weights, window and formula version. Snapshots stored under another
-    version are recomputed (after `calibrate_vigor` and a new `BOUNDS`)."""
+def bounds_version_input() -> str:
+    """The text `bounds_version` hashes: the formula version, window, weights
+    and bounds (`[low, high]` per metric) as `json.dumps(..., sort_keys=True)`
+    writes them."""
     payload = {
         "formula": FORMULA_VERSION,
         "window": VIGOR_WINDOW_DAYS,
         "weights": dict(vigor_score.WEIGHTS),
         "bounds": {k: [b.low, b.high] for k, b in vigor_score.BOUNDS.items()},
     }
-    return hashlib.sha256(json.dumps(payload, sort_keys=True).encode()).hexdigest()[:16]
+    return json.dumps(payload, sort_keys=True)
+
+
+def bounds_version() -> str:
+    """A short hash of what gives a stored Vigor its meaning: the bounds,
+    weights, window and formula version (the first 16 hex digits of the
+    SHA-256 of `bounds_version_input()`, UTF-8). Snapshots stored under
+    another version are recomputed (after `calibrate_vigor` and a new
+    `BOUNDS`)."""
+    return hashlib.sha256(bounds_version_input().encode()).hexdigest()[:16]
 
 
 def last_finished_day(today: date | None = None) -> date:
