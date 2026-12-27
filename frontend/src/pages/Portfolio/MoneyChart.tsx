@@ -30,7 +30,7 @@ type Point = PortfolioHistoryRow & { t: Date }
 
 const byTime = bisector<Point, Date>((p) => p.t).center
 
-function compactMoney(value: number, ccy: string): string {
+export function compactMoney(value: number, ccy: string): string {
   if (isPence(ccy)) return `${value.toFixed(0)}p`
   return value.toLocaleString('en-US', {
     style: 'currency',
