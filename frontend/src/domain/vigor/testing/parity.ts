@@ -1,7 +1,9 @@
 /**
  * What the Vigor parity fixture records per close series: every indicator the
  * backend's Vigor port (`backend/src/asistrader/services/vigor/indicators.py`)
- * reimplements, as the radar computes it, plus Screening's technical metrics.
+ * reimplements, as the radar computes it, plus Screening's technical metrics
+ * (`expected`); and the final Vigor the backend scores the series with
+ * (`vigor`), which the frontend has no formula of its own for.
  *
  * The fixture (`../__fixtures__/vigorParity.json`) is written from these by
  * `frontend/scripts/generateVigorParity.ts`, and checked by
@@ -12,6 +14,7 @@ import { buildTickerIndicators } from '../../radar/indicatorBuild'
 import { annualizedTir, computeRsiSeries, findRsiPivots } from '../../radar/indicators'
 import { technicalMetrics } from '../../screening/screeningScore'
 import type { DivergenceStrength } from '../../radar/types'
+import type { VigorMetricDTO } from '../mappers'
 
 export interface ParityExpected {
   sma: { sma5: number | null; sma20: number | null; sma50: number | null; sma200: number | null }
@@ -34,10 +37,24 @@ export interface ParityExpected {
   }
 }
 
+/**
+ * A series' final Vigor as the backend's `vigor_of_closes`
+ * (`backend/src/asistrader/services/vigor/score.py`) computes it, named as
+ * there (and as the API sends it): the 0–100 `score` (null when no metric can
+ * be computed), each metric's part in display order, and the
+ * `bounds_version` (`services/vigor/history.py`) it was computed under.
+ */
+export interface ParityVigor {
+  score: number | null
+  metrics: VigorMetricDTO[]
+  bounds_version: string
+}
+
 export interface ParityCase {
   name: string
   closes: number[]
   expected: ParityExpected
+  vigor: ParityVigor
 }
 
 export interface ParityFixture {

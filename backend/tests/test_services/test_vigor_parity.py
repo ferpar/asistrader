@@ -4,6 +4,12 @@
 and what the TypeScript indicators compute from them (written by
 `frontend/scripts/generateVigorParity.ts`; the frontend checks it too).
 Every indicator the port reimplements must match within a tight tolerance.
+
+Each case also records its final Vigor, scored by `vigor_of_closes` when the
+fixture was generated, and the bounds version it was scored under: Vigor must
+still score it within the same tolerance, under the same version. Other apps
+copy the fixture to check their own Vigor against AsisTrader's, so a new
+formula, bounds or weights must be regenerated into it.
 """
 
 import json
@@ -12,6 +18,8 @@ from pathlib import Path
 import pytest
 
 from asistrader.services.vigor import indicators as screening
+from asistrader.services.vigor import vigor_of_closes
+from asistrader.services.vigor.history import bounds_version
 from asistrader.simulation.engine import indicators as ind
 
 FIXTURE = (
@@ -88,3 +96,19 @@ def test_screenings_technical_metrics(case: dict) -> None:
     assert close_to(metrics.rsi_band, expected["rsiBand"])
     assert close_to(metrics.rsi_latest, expected["rsiLatest"])
     assert close_to(metrics.momentum, expected["momentum"])
+
+
+def test_the_fixture_is_scored_under_the_current_bounds_version() -> None:
+    # A new bounds version (bounds, weights, window or formula) means the
+    # recorded Vigor no longer says what it was computed under: regenerate it.
+    assert {c["vigor"]["bounds_version"] for c in CASES} == {bounds_version()}
+
+
+def test_final_vigor_and_its_components(case: dict) -> None:
+    vigor = vigor_of_closes(case["closes"])
+    expected = case["vigor"]
+    assert close_to(vigor.score, expected["score"])
+    assert [m.key for m in vigor.metrics] == [m["key"] for m in expected["metrics"]]
+    for actual, recorded in zip(vigor.metrics, expected["metrics"]):
+        for field in ("value", "normalized", "weight", "contribution"):
+            assert close_to(getattr(actual, field), recorded[field]), (actual.key, field)

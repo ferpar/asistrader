@@ -49,7 +49,9 @@ class Bounds:
 #: spans its full -3..3 range, so a strong divergence scores apart from a
 #: moderate one (the script's docstring says why). Recalibrate only
 #: deliberately, on the production universe: a new bound changes the meaning
-#: of every Vigor shown or stored (ADR 0006).
+#: of every Vigor shown or stored (ADR 0006), and the final Vigor recorded in
+#: the Vigor parity fixture, which other apps copy, must be regenerated
+#: (`frontend/scripts/generateVigorParity.ts`).
 BOUNDS: Mapping[MetricKey, Bounds] = {
     "trend_rate": Bounds(-1.8597939175680451, 2.6795509497928367),
     "bullish": Bounds(0.0, 10.0),
