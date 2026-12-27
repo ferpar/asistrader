@@ -6,7 +6,11 @@ indicators. Those live in the simulation engine
 (`asistrader.simulation.engine.indicators`), which computes the Radar's cards
 from the same port; Vigor depends on the engine, never the reverse (ADR 0011).
 Both are checked against the frontend on a shared fixture
-(`frontend/src/domain/vigor/__fixtures__/vigorParity.json`).
+(`frontend/src/domain/vigor/__fixtures__/vigorParity.json`). The backend
+holds them within 1e-9; the frontend's parity test requires the five metrics
+Vigor scores to be **bit-identical** to the TypeScript's on the fixture's
+cases (the final Vigor recorded there is scored from these), so keep the
+port's arithmetic in the TypeScript's order.
 """
 
 from collections.abc import Sequence

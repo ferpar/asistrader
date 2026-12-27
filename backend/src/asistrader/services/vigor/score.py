@@ -19,7 +19,9 @@ from asistrader.services.vigor.indicators import TechnicalMetrics, technical_met
 MetricKey = Literal["trend_rate", "bullish", "divergence", "rsi_band", "change"]
 
 #: Screening's technical weights (`DEFAULT_WEIGHTS.technical` in
-#: `frontend/src/domain/screening/screeningScore.ts`), in display order.
+#: `frontend/src/domain/screening/screeningScore.ts`), in display order. New
+#: weights, like new bounds, must be regenerated into the Vigor parity
+#: fixture (`frontend/scripts/generateVigorParity.ts`), which other apps copy.
 WEIGHTS: Mapping[MetricKey, float] = {
     "trend_rate": 0.30,  # mean annualised LR20/50/200 slope
     "bullish": 0.25,  # SMA structure, bullish pairs out of 10
@@ -49,7 +51,9 @@ class Bounds:
 #: spans its full -3..3 range, so a strong divergence scores apart from a
 #: moderate one (the script's docstring says why). Recalibrate only
 #: deliberately, on the production universe: a new bound changes the meaning
-#: of every Vigor shown or stored (ADR 0006).
+#: of every Vigor shown or stored (ADR 0006), and the final Vigor recorded in
+#: the Vigor parity fixture, which other apps copy, must be regenerated
+#: (`frontend/scripts/generateVigorParity.ts`).
 BOUNDS: Mapping[MetricKey, Bounds] = {
     "trend_rate": Bounds(-1.8597939175680451, 2.6795509497928367),
     "bullish": Bounds(0.0, 10.0),

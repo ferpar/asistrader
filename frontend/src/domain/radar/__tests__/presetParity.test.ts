@@ -18,8 +18,11 @@ import {
  * The Radar still shows the rows the Preset parity fixture records. The
  * backend's simulation engine checks its Preset filters and sorts against the
  * same file, so a change to a filter or a sort fails here until the fixture is
- * regenerated (`npx vite-node scripts/generateVigorParity.ts`), then fails the
- * backend's Preset parity test until the engine follows.
+ * regenerated (from `frontend/`, with a Python that has the backend's
+ * dependencies:
+ * `PYTHON=../.venv/bin/python npx vite-node scripts/generateVigorParity.ts`;
+ * see the script for worktrees), then fails the backend's Preset parity test
+ * until the engine follows.
  */
 describe('Radar Preset parity fixture', () => {
   const { cards, presets } = fixture as PresetParityFixture
