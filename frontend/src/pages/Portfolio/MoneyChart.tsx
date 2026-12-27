@@ -3,8 +3,7 @@ import { bisector, extent, line, scaleLinear, scaleTime, timeFormat } from 'd3'
 import { XAxis, YAxis } from '../../components/charts/Axes'
 import { ChartTooltip, useTooltip } from '../../components/charts/ChartTooltip'
 import { swatchBackground } from '../../components/charts/RebasedLineChart'
-import { fmtMoney, fmtPctTick, fmtXirr } from '../../components/portfolio/format'
-import { isPence } from '../../utils/priceFormat'
+import { compactMoney, fmtMoney, fmtPctTick, fmtXirr } from '../../components/portfolio/format'
 import type { PortfolioHistoryRow } from '../../domain/portfolio/types'
 import styles from '../../components/charts/charts.module.css'
 import { fmtOptionalPct } from './format'
@@ -29,16 +28,6 @@ const DASH = '5 3'
 type Point = PortfolioHistoryRow & { t: Date }
 
 const byTime = bisector<Point, Date>((p) => p.t).center
-
-function compactMoney(value: number, ccy: string): string {
-  if (isPence(ccy)) return `${value.toFixed(0)}p`
-  return value.toLocaleString('en-US', {
-    style: 'currency',
-    currency: ccy || 'USD',
-    notation: 'compact',
-    maximumFractionDigits: 1,
-  })
-}
 
 /**
  * The Portfolio's money over time: Portfolio Value and Invested (capital

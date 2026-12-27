@@ -13,6 +13,7 @@ import { HoldingsTable } from './HoldingsTable'
 import { HomeMarketSelect } from './HomeMarketSelect'
 import { YearlyTargetInput } from './YearlyTargetInput'
 import { MoneyChart } from './MoneyChart'
+import { PayoutSimulationSection } from './PayoutSimulationSection'
 import { PerformanceSection } from './PerformanceSection'
 import { TransactionForm } from './TransactionForm'
 import { TransactionsTable } from './TransactionsTable'
@@ -127,6 +128,8 @@ export const PortfolioDetailPage = observer(function PortfolioDetailPage({
         )}
         {history && <PerformanceSection portfolioId={portfolio.id} name={portfolio.name} history={history} />}
       </div>
+
+      {summary && <PayoutSimulationSection key={portfolio.id} summary={summary} />}
 
       <div className={styles.sectionHeader}>
         <h3>Holdings</h3>

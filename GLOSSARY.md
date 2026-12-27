@@ -86,6 +86,16 @@ The country a user considers domestic when classifying stocks.
 A Portfolio's daily returns with the effect of Buys and Sells removed, chained from 100. It is what gets measured and compared against Baskets and benchmarks.
 _Avoid_: Equity curve, NAV
 
+**Payout Simulation**:
+A ten-year projection of a Portfolio's Total Value compounding yearly at a constant rate (its XIRR unless the user sets another), with part of each year's gain taken out as a Payout, compared against the same projection without Payouts. A what-if: it never changes the Portfolio.
+
+**Payout Ratio**:
+The share of each simulated year's gain taken out as a Payout. The rest is reinvested.
+
+**Payout**:
+The money taken out of a Payout Simulation at the end of one simulated year: the Payout Ratio of that year's gain, nothing in a year without gain. Never a Transaction.
+_Avoid_: Withdrawal (reserved for the Transaction), dividend, benefit
+
 ## Measurement
 
 **Basket**:
