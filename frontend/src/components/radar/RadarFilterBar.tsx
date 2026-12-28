@@ -70,9 +70,9 @@ const STRUCTURE_OPTIONS: readonly { value: StructureCategory; label: string; tit
 
 const TREND_OPTIONS: readonly { value: TrendSignFilter; label: string; title?: string }[] = [
   { value: 'any', label: 'Any' },
-  { value: 'up', label: 'Up' },
+  { value: 'up', label: 'Up', title: 'The 50-day slope rising' },
   { value: 'allUp', label: 'All up', title: 'The 20, 50 and 200-day slopes all rising' },
-  { value: 'down', label: 'Down' },
+  { value: 'down', label: 'Down', title: 'The 50-day slope falling' },
 ]
 
 const MOMENTUM_OPTIONS: readonly { value: MomentumFilter; label: string }[] = [
@@ -172,7 +172,7 @@ export function RadarFilterBar({ value, onChange, onReset, withoutTrades = false
           onChange={(structure) => patchTicker({ structure })}
         />
         <PillGroup
-          label="Trend (50d)"
+          label="Trend"
           options={TREND_OPTIONS}
           value={value.ticker.trendSign}
           onChange={(trendSign) => patchTicker({ trendSign })}

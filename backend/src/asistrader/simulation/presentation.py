@@ -12,8 +12,8 @@ sessions elapsed). It reads and writes nothing itself.
     Benchmark as "Benchmark A"; no symbol, name, currency, Market or
     Exchange; no calendar date; prices rebased to 100 (every absolute field
     — closes, SMAs, slopes, average changes, pivot prices — times the
-    instrument's scale; ratios, percentages, RSI and the Momentum Score are
-    unchanged by rebasing). And every card's session-indexed data on one
+    instrument's scale; ratios, percentages, RSI, the Momentum Score and
+    Clean Momentum are unchanged by rebasing). And every card's session-indexed data on one
     grid: the Benchmark's last `BLIND_SESSIONS` sessions. Its RSI series is
     read on those sessions (carrying its last value over a session it didn't
     trade) and its pivots are placed on them, so neither a series' length

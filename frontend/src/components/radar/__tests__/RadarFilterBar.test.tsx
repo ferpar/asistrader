@@ -43,7 +43,7 @@ describe('RadarFilterBar', () => {
     const onChange = vi.fn()
     render(<Harness onChange={onChange} />)
     fireEvent.click(within(screen.getByRole('group', { name: 'Structure' })).getByRole('button', { name: 'Stacked' }))
-    fireEvent.click(within(screen.getByRole('group', { name: 'Trend (50d)' })).getByRole('button', { name: 'All up' }))
+    fireEvent.click(within(screen.getByRole('group', { name: 'Trend' })).getByRole('button', { name: 'All up' }))
     fireEvent.change(screen.getByLabelText('Sort by'), { target: { value: 'cleanMomentum' } })
     const last = onChange.mock.calls[onChange.mock.calls.length - 1]?.[0] as RadarViewState
     expect(last.ticker.structure).toBe('stacked')

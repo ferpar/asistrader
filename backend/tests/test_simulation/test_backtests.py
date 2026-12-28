@@ -19,7 +19,8 @@ passes the filter.
 """
 
 import asyncio
-from collections.abc import Iterator
+import math
+from collections.abc import Callable, Iterator
 from dataclasses import replace
 from datetime import date, timedelta
 from decimal import ROUND_DOWN, Decimal
@@ -95,7 +96,7 @@ RISING = {"ticker": {"trendSign": "up"}, "sort": {"key": "lrSlope50", "dir": "de
 
 
 @pytest.fixture(autouse=True)
-def market() -> Iterator[None]:
+def market() -> Iterator[FakeBars]:
     bars, fx, splits = FakeBars(), FakeFx(), FakeSplits()
     for symbol in SYMBOLS:
         bars.add_bars(symbol, [Bar(d, price(symbol, d), price(symbol, d), price(symbol, d), price(symbol, d), price(symbol, d), 1.0) for d in DAYS])
@@ -104,7 +105,7 @@ def market() -> Iterator[None]:
     previous = wiring.install(
         replace(wiring.current(), bars=wiring.shared(bars), fx=wiring.shared(fx), splits=wiring.shared(splits))
     )
-    yield
+    yield bars
     wiring.install(previous)
 
 
@@ -539,8 +540,17 @@ def test_a_shared_radar_card_no_longer_a_candidate_is_skipped(
 
 
 def test_a_rule_can_rank_by_clean_momentum(
-    client: TestClient, auth_headers: dict, db_session: Session, sample_user: User, run_jobs
+    client: TestClient, auth_headers: dict, db_session: Session, sample_user: User, market: FakeBars, run_jobs
 ) -> None:
+    # On START, AAA is first by symbol, JUMP by Momentum Score (flat, then
+    # 2.5 times higher in one day) and STEADY by Clean Momentum.
+    def add(symbol: str, close: Callable[[int], float]) -> None:
+        bars = [Bar(d, c, c, c, c, c, 1.0) for i, d in enumerate(DAYS) for c in [close(i - K0)]]
+        market.add_bars(symbol, bars)
+        db_session.add(Ticker(symbol=symbol, name=f"{symbol} Inc", currency="USD"))
+
+    add("JUMP", lambda k: 250.0 if k > -15 else 100.0)
+    add("STEADY", lambda k: 100 * math.exp(0.0065 * k))
     config = {"ticker": {"trendSign": "allUp"}, "sort": {"key": "cleanMomentum", "dir": "desc"}}
     db_session.add(RadarPreset(id=9, user_id=sample_user.id, name="Clean", config=config))
     db_session.commit()
@@ -548,14 +558,9 @@ def test_a_rule_can_rank_by_clean_momentum(
     created = start_backtest(client, auth_headers, rule).json()
     run_jobs()
 
+    cards = {s: e.card for s, e in radar_store.stored(db_session, START, "USD").instruments.items()}
+    assert min(cards) == "AAA"
+    assert max(cards, key=lambda s: cards[s].momentum.score) == "JUMP"
     simulation = db_session.get(Simulation, created["id"])
     assert simulation.status is SimulationStatus.REVEALED
-    (first, *_) = [o for o in simulation.orders if o.placed_on == START]
-    cards = radar_store.stored(db_session, START, "USD").instruments
-    rising = {
-        s: e.card.clean_momentum.score
-        for s, e in cards.items()
-        if all(lr.slope > 0 for lr in (e.card.linear_regression.lr20, e.card.linear_regression.lr50, e.card.linear_regression.lr200))
-    }
-    assert len(rising) >= 2 and all(score is not None for score in rising.values())
-    assert first.symbol == max(rising, key=rising.__getitem__)
+    assert [o.symbol for o in simulation.orders if o.placed_on == START] == ["STEADY"]

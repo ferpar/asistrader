@@ -2,6 +2,7 @@
 instrument was first shown, in the shown day's Split basis (so a Split never
 shows as a jump), and every series on the Benchmark's sessions."""
 
+import math
 import random
 from collections.abc import Iterator
 from dataclasses import replace
@@ -78,6 +79,35 @@ def test_a_later_radar_is_rebased_in_its_own_split_basis(
     assert acme.last_close.close == pytest.approx(100 * 30.0 * 2 / 50.0)
     assert shown.benchmark.last_close.close == pytest.approx(100 * 2200.0 / 2000.0)
     assert shown.sessions_elapsed == 61 and shown.date is None
+
+
+def test_a_card_shows_the_engine_s_clean_momentum(sample_user: User) -> None:
+    simulation = Simulation(
+        id=1, user_id=sample_user.id, mode=SimulationMode.NAMED, benchmark="^GSPC", currency="USD", simulation_date=LATER
+    )
+    closes = [100 + 0.2 * i + 8 * math.sin(i / 9) for i in range(253)]
+    acme = card("ACME", closes, LATER)
+    radar = SimulationRadar(
+        day=LATER,
+        currency="USD",
+        instruments={"ACME": acme},
+        benchmarks={"^GSPC": card("^GSPC", closes, LATER, benchmark=True)},
+    )
+
+    shown = presentation.radar_view(simulation, radar, 61)
+
+    engine = acme.card.clean_momentum
+    values = [v for fit in (engine.fit1m, engine.fit3m, engine.fit6m, engine.fit1y) for v in (fit.trend, fit.r2)]
+    # Nine different figures, and none the Momentum Score: a swap would show.
+    assert len({*values, engine.score, acme.card.momentum.score}) == 10
+    assert shown.instruments[0].clean_momentum.model_dump() == {
+        "fit1m": {"trend": engine.fit1m.trend, "r2": engine.fit1m.r2},
+        "fit3m": {"trend": engine.fit3m.trend, "r2": engine.fit3m.r2},
+        "fit6m": {"trend": engine.fit6m.trend, "r2": engine.fit6m.r2},
+        "fit1y": {"trend": engine.fit1y.trend, "r2": engine.fit1y.r2},
+        "score": engine.score,
+    }
+    assert shown.benchmark.clean_momentum is None
 
 
 def test_a_blind_series_is_read_on_the_benchmark_s_last_sessions() -> None:

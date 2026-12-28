@@ -265,12 +265,13 @@ export interface SimulationRegressionDTO {
   r2: number | null
 }
 
-/** An instrument's or the Benchmark's card on the Simulation Date, as the engine computed it. */
+/** One window of Clean Momentum: its fitted trend, and how well the line fits. */
 export interface SimulationCleanFitDTO {
   trend: number | null
   r2: number | null
 }
 
+/** An instrument's or the Benchmark's card on the Simulation Date, as the engine computed it. */
 export interface SimulationCardDTO {
   /** The Symbol when Named, the alias when Blind ("Instrument 17", "Benchmark A"). */
   id: string

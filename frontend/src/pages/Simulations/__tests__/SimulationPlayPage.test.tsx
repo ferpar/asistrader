@@ -34,7 +34,7 @@ const blindRadar = () =>
     radarDTO({
       date: null,
       instruments: [blindCardDTO('Instrument 17'), blindCardDTO('Instrument 3', { sma: BEARISH })],
-      benchmark: blindCardDTO('Benchmark A', { momentum: null }),
+      benchmark: blindCardDTO('Benchmark A', { momentum: null, clean_momentum: null }),
     }),
   )
 
@@ -132,9 +132,14 @@ describe('playing a Simulation', () => {
     }
     expect(within(card).getByText(/Bearish · moderate/)).toBeTruthy()
     expect(within(card).getByText('▼ 21 sessions ago → 2 sessions ago')).toBeTruthy()
-    // The Benchmark's card, without a Momentum Score.
+    const clean = within(card).getByTestId('clean-momentum')
+    expect(clean).toHaveTextContent('11.0%')
+    expect(clean).toHaveTextContent('1M0.50')
+    expect(clean).toHaveTextContent('1Y0.95')
+    // The Benchmark's card, without a Momentum Score or Clean Momentum.
     const benchmark = screen.getByTestId('card-Benchmark A')
     expect(within(benchmark).queryByText('Momentum Score')).toBeNull()
+    expect(within(benchmark).queryByTestId('clean-momentum')).toBeNull()
     // Nothing about Trades.
     expect(screen.queryByText('+ New Trade')).toBeNull()
     expect(screen.queryByTitle('plan / ordered / open / closed')).toBeNull()
