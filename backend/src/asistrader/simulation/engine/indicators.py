@@ -2,8 +2,8 @@
 
 A line-for-line port of `frontend/src/domain/radar/indicators.ts`: SMA
 structure and its proportion strip, average daily changes, linear
-regression, Wilder RSI, RSI pivots and divergence lines, and the Momentum
-Score. The Radar card (`cards`) is built from these, and Vigor's technical
+regression, Wilder RSI, RSI pivots and divergence lines, the Momentum Score
+and Clean Momentum. The Radar card (`cards`) is built from these, and Vigor's technical
 metrics (`asistrader.services.vigor.indicators`) too.
 
 The two sides are kept in step by shared fixtures that both test suites
@@ -23,6 +23,7 @@ TypeScript returns null.
 from collections.abc import Sequence
 from dataclasses import dataclass
 import datetime
+import math
 from typing import Literal
 
 # --- Moving averages and changes --------------------------------------------
@@ -504,3 +505,85 @@ def momentum(adj_closes: Sequence[float | None]) -> MomentumScore:
         + MOMENTUM_WEIGHTS["r1y"] * r1y
     )
     return MomentumScore(r1m, r3m, r6m, r1y, score)
+
+
+# --- Clean Momentum ----------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class CleanFit:
+    """One window of Clean Momentum, the least-squares line through the log
+    of its adjusted closes: `trend`, what the line gained over the window
+    (exp(slope x sessions) - 1, a fraction), and `r2`, how closely the closes
+    follow it (0 to 1). Both None without a fit; a flat window has a trend of
+    0 and no `r2`."""
+
+    trend: float | None
+    r2: float | None
+
+
+_NO_FIT = CleanFit(None, None)
+
+
+@dataclass(frozen=True)
+class CleanMomentum:
+    """The Momentum Score's windows and weights on each window's fitted
+    trend times its R² instead of its return, so a steady climb scores above
+    a sudden jump. A fraction, but a ranking score, not a return. A flat
+    window counts 0; the score needs all four fits."""
+
+    fit1m: CleanFit
+    fit3m: CleanFit
+    fit6m: CleanFit
+    fit1y: CleanFit
+    score: float | None
+
+
+def _clean_fit(adj_closes: Sequence[float | None], sessions: int) -> CleanFit:
+    """The fit of the last `sessions` adjusted closes: none when there are
+    too few, or any is missing or not positive. A flat window (all its
+    closes equal, or too close to tell apart) has no trend, and no R²."""
+    if len(adj_closes) < sessions:
+        return _NO_FIT
+    window = adj_closes[-sessions:]
+    logs: list[float] = []
+    flat = True
+    for close in window:
+        if close is None or not close > 0:
+            return _NO_FIT
+        if close != window[0]:
+            flat = False
+        logs.append(math.log(close))
+    if flat:
+        return CleanFit(0.0, None)
+
+    mean_y = _plain_sum(logs) / sessions
+    mean_x = (sessions - 1) / 2
+    num = 0.0
+    den_x = 0.0
+    ss_tot = 0.0
+    for i in range(sessions):
+        dx = i - mean_x
+        dy = logs[i] - mean_y
+        num += dx * dy
+        den_x += dx * dx
+        ss_tot += dy * dy
+    if ss_tot == 0:
+        return CleanFit(0.0, None)
+    return CleanFit(math.exp((num / den_x) * sessions) - 1, (num * num) / (den_x * ss_tot))
+
+
+def clean_momentum(adj_closes: Sequence[float | None]) -> CleanMomentum:
+    """Clean Momentum of trading-day-indexed adjusted closes (oldest first).
+    Equal to the Momentum Score on a perfectly steady series."""
+    fits = [_clean_fit(adj_closes, MOMENTUM_WINDOWS[k]) for k in ("r1m", "r3m", "r6m", "r1y")]
+    c1m, c3m, c6m, c1y = (None if f.trend is None else f.trend * (f.r2 or 0.0) for f in fits)
+    score = (
+        None
+        if c1m is None or c3m is None or c6m is None or c1y is None
+        else MOMENTUM_WEIGHTS["r1m"] * c1m
+        + MOMENTUM_WEIGHTS["r3m"] * c3m
+        + MOMENTUM_WEIGHTS["r6m"] * c6m
+        + MOMENTUM_WEIGHTS["r1y"] * c1y
+    )
+    return CleanMomentum(*fits, score)

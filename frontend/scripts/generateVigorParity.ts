@@ -262,6 +262,26 @@ addCard('benchmark: empty', cardOn('benchmark', []))
   addCard('instrument: under a year (no score)', cardOn('instrument', closes.slice(0, 200)))
 }
 
+// Clean Momentum: the worked examples of #175 and its edge cases, on adjusted
+// closes given as they are.
+{
+  const clean = (name: string, adjCloses: (number | null)[]) => {
+    const closes = adjCloses.map((c) => (c !== null && c > 0 ? c : 100))
+    addCard(`instrument: Clean Momentum, ${name}`, { ...cardOn('instrument', closes), adjCloses })
+  }
+  const steady = (drift: number) => Array.from({ length: 253 }, (_, i) => 100 * Math.exp(drift * i))
+  clean('steady climb', steady(0.001))
+  clean('steady decline', steady(-0.001))
+  clean('flat, then a one-day jump', [...Array.from({ length: 238 }, () => 100), ...Array.from({ length: 15 }, () => 122)])
+  clean('flat', Array.from({ length: 253 }, () => 100))
+  const gap: (number | null)[] = steady(0.001)
+  gap[120] = null
+  clean('adjusted close missing inside the year only', gap)
+  const negative = steady(0.001)
+  negative[250] = -1
+  clean('adjusted close negative in every window', negative)
+}
+
 // --- Radar Presets -----------------------------------------------------------
 
 // A universe of instrument cards on one day, each series ending on it: every
@@ -306,14 +326,14 @@ const presetConfigs: [string, unknown][] = [
   ['null config', null],
   ['not an object', 'bullish'],
   ['symbol descending', { sort: { key: 'symbol', dir: 'desc' } }],
-  ...(['lrSlope50', 'momentum', 'rsi', 'divergenceStrength'] as const).flatMap((key): [string, unknown][] => [
+  ...(['lrSlope50', 'momentum', 'cleanMomentum', 'rsi', 'divergenceStrength'] as const).flatMap((key): [string, unknown][] => [
     [`${key} descending`, { sort: { key, dir: 'desc' } }],
     [`${key} ascending`, { sort: { key, dir: 'asc' } }],
   ]),
   ['sort without a direction takes the key default', { sort: { key: 'rsi' } }],
   ['sort with an invalid direction takes the key default', { sort: { key: 'momentum', dir: 'up' } }],
-  ...(['bullish', 'bearish', 'mixed'] as const).map((v): [string, unknown] => [`structure ${v}`, { ticker: { structure: v } }]),
-  ...(['up', 'down'] as const).map((v): [string, unknown] => [`trend ${v}`, { ticker: { trendSign: v } }]),
+  ...(['stacked', 'bullish', 'bearish', 'mixed'] as const).map((v): [string, unknown] => [`structure ${v}`, { ticker: { structure: v } }]),
+  ...(['up', 'allUp', 'down'] as const).map((v): [string, unknown] => [`trend ${v}`, { ticker: { trendSign: v } }]),
   ...(['positive', 'negative'] as const).map((v): [string, unknown] => [`momentum ${v}`, { ticker: { momentum: v } }]),
   ...(['overbought', 'oversold', 'neutral'] as const).map((v): [string, unknown] => [`RSI ${v}`, { ticker: { rsiZone: v } }]),
   ...(['present', 'bullish', 'bearish', 'none'] as const).map((v): [string, unknown] => [

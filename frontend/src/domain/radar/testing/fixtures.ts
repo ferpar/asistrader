@@ -1,5 +1,6 @@
 import { Decimal } from '../../shared/Decimal'
 import type {
+  CleanMomentum,
   TickerIndicators,
   SmaStructure,
   PriceChanges,
@@ -88,6 +89,12 @@ function defaultDatedCloses(): DatedClose[] {
   return out
 }
 
+/** A Clean Momentum with just its score, as the filters and sorts read it. */
+export function buildCleanMomentum(score: number | null): CleanMomentum {
+  const fit = { trend: null, r2: null }
+  return { fit1m: fit, fit3m: fit, fit6m: fit, fit1y: fit, score }
+}
+
 export function buildTickerIndicators(overrides?: Partial<TickerIndicators>): TickerIndicators {
   return {
     symbol: 'AAPL',
@@ -98,6 +105,7 @@ export function buildTickerIndicators(overrides?: Partial<TickerIndicators>): Ti
     linearRegression: buildLinearRegression(),
     rsi: buildRsiIndicator(),
     momentum: { r1m: null, r3m: null, r6m: null, r1y: null, score: null },
+    cleanMomentum: buildCleanMomentum(null),
     datedCloses: defaultDatedCloses(),
     error: null,
     ...overrides,

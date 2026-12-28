@@ -12790,6 +12790,62 @@
    ]
   },
   {
+   "name": "cleanMomentum descending",
+   "config": {
+    "sort": {
+     "key": "cleanMomentum",
+     "dir": "desc"
+    }
+   },
+   "expected": [
+    "ACME",
+    "RW",
+    "SWING",
+    "EURUSD=X",
+    "RW-3",
+    "RW.4",
+    "0700.HK",
+    "^FLAT",
+    "FLAT",
+    "FLAT.B",
+    "BRK-B",
+    "SAG.MC",
+    "BUST",
+    "RW2",
+    "GONE",
+    "TINY",
+    "YOUNG"
+   ]
+  },
+  {
+   "name": "cleanMomentum ascending",
+   "config": {
+    "sort": {
+     "key": "cleanMomentum",
+     "dir": "asc"
+    }
+   },
+   "expected": [
+    "RW2",
+    "BUST",
+    "SAG.MC",
+    "BRK-B",
+    "^FLAT",
+    "FLAT",
+    "FLAT.B",
+    "0700.HK",
+    "RW.4",
+    "RW-3",
+    "EURUSD=X",
+    "SWING",
+    "RW",
+    "ACME",
+    "GONE",
+    "TINY",
+    "YOUNG"
+   ]
+  },
+  {
    "name": "rsi descending",
    "config": {
     "sort": {
@@ -12957,6 +13013,19 @@
    ]
   },
   {
+   "name": "structure stacked",
+   "config": {
+    "ticker": {
+     "structure": "stacked"
+    }
+   },
+   "expected": [
+    "ACME",
+    "RW-3",
+    "SWING"
+   ]
+  },
+  {
    "name": "structure bullish",
    "config": {
     "ticker": {
@@ -13015,6 +13084,19 @@
     "RW.4",
     "SWING",
     "YOUNG"
+   ]
+  },
+  {
+   "name": "trend allUp",
+   "config": {
+    "ticker": {
+     "trendSign": "allUp"
+    }
+   },
+   "expected": [
+    "ACME",
+    "RW-3",
+    "SWING"
    ]
   },
   {

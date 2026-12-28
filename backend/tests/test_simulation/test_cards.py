@@ -7,6 +7,7 @@ import pytest
 from asistrader.market_data.bars import Bar, BarsUnavailableError, CloseSeries
 from asistrader.market_data.bars.fake import FakeBars
 from asistrader.simulation.engine.cards import CARD_WINDOW_DAYS, radar_card, radar_cards
+from asistrader.simulation.engine.indicators import clean_momentum
 
 START = date(2023, 1, 2)
 
@@ -100,10 +101,20 @@ def test_an_instrument_card_has_the_momentum_score_on_adjusted_closes(bars: Fake
     assert card.momentum.r1m == pytest.approx(raw)
 
 
+def test_an_instrument_card_has_clean_momentum_on_adjusted_closes(bars: FakeBars) -> None:
+    card = radar_cards(bars, ["ACME"], DAYS[300])["ACME"]
+
+    # Computed on the window's adjusted closes, a constant 0.9 of the raw ones.
+    assert card.clean_momentum is not None and card.clean_momentum.score is not None
+    expected = clean_momentum([v * 0.9 for v in VALUES[: 300 + 1]])
+    assert card.clean_momentum.score == pytest.approx(expected.score)
+
+
 def test_a_benchmark_card_has_no_momentum_score(bars: FakeBars) -> None:
     card = radar_cards(bars, ["^IDX"], DAYS[300], benchmark=True)["^IDX"]
 
     assert card.momentum is None
+    assert card.clean_momentum is None
     assert card.sma.structure is not None
 
 

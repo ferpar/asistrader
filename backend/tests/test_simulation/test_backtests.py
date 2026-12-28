@@ -19,7 +19,8 @@ passes the filter.
 """
 
 import asyncio
-from collections.abc import Iterator
+import math
+from collections.abc import Callable, Iterator
 from dataclasses import replace
 from datetime import date, timedelta
 from decimal import ROUND_DOWN, Decimal
@@ -53,7 +54,7 @@ from asistrader.queue import DEFAULT_RETRY
 from asistrader.queue import app as queue_app
 from asistrader.services.vigor.score import Vigor
 from asistrader.services.vigor.service import SeriesVigor
-from asistrader.simulation import backtest, reveal
+from asistrader.simulation import backtest, radar_store, reveal
 from asistrader.simulation.calendar import horizon_date
 
 START = date(2019, 6, 3)
@@ -95,7 +96,7 @@ RISING = {"ticker": {"trendSign": "up"}, "sort": {"key": "lrSlope50", "dir": "de
 
 
 @pytest.fixture(autouse=True)
-def market() -> Iterator[None]:
+def market() -> Iterator[FakeBars]:
     bars, fx, splits = FakeBars(), FakeFx(), FakeSplits()
     for symbol in SYMBOLS:
         bars.add_bars(symbol, [Bar(d, price(symbol, d), price(symbol, d), price(symbol, d), price(symbol, d), price(symbol, d), 1.0) for d in DAYS])
@@ -104,7 +105,7 @@ def market() -> Iterator[None]:
     previous = wiring.install(
         replace(wiring.current(), bars=wiring.shared(bars), fx=wiring.shared(fx), splits=wiring.shared(splits))
     )
-    yield
+    yield bars
     wiring.install(previous)
 
 
@@ -536,3 +537,30 @@ def test_a_shared_radar_card_no_longer_a_candidate_is_skipped(
     bought = [o.symbol for o in db_session.get(Simulation, created["id"]).orders]
     assert bought == ["BBB"]
     assert "AAA isn't a candidate any more" in caplog.text
+
+
+def test_a_rule_can_rank_by_clean_momentum(
+    client: TestClient, auth_headers: dict, db_session: Session, sample_user: User, market: FakeBars, run_jobs
+) -> None:
+    # On START, AAA is first by symbol, JUMP by Momentum Score (flat, then
+    # 2.5 times higher in one day) and STEADY by Clean Momentum.
+    def add(symbol: str, close: Callable[[int], float]) -> None:
+        bars = [Bar(d, c, c, c, c, c, 1.0) for i, d in enumerate(DAYS) for c in [close(i - K0)]]
+        market.add_bars(symbol, bars)
+        db_session.add(Ticker(symbol=symbol, name=f"{symbol} Inc", currency="USD"))
+
+    add("JUMP", lambda k: 250.0 if k > -15 else 100.0)
+    add("STEADY", lambda k: 100 * math.exp(0.0065 * k))
+    config = {"ticker": {"trendSign": "allUp"}, "sort": {"key": "cleanMomentum", "dir": "desc"}}
+    db_session.add(RadarPreset(id=9, user_id=sample_user.id, name="Clean", config=config))
+    db_session.commit()
+    rule = create_rule(client, auth_headers, name="Cleanest one", preset_id=9, top_n=1, rebalance_sessions=20)
+    created = start_backtest(client, auth_headers, rule).json()
+    run_jobs()
+
+    cards = {s: e.card for s, e in radar_store.stored(db_session, START, "USD").instruments.items()}
+    assert min(cards) == "AAA"
+    assert max(cards, key=lambda s: cards[s].momentum.score) == "JUMP"
+    simulation = db_session.get(Simulation, created["id"])
+    assert simulation.status is SimulationStatus.REVEALED
+    assert [o.symbol for o in simulation.orders if o.placed_on == START] == ["STEADY"]

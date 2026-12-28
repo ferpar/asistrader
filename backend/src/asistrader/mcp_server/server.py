@@ -258,6 +258,7 @@ ROW_COLUMNS = (
     "rsi",
     "divergence",
     "momentum",
+    "clean_momentum",
     "avg_change_pct_5d",
     "avg_change_pct_50d",
 )
@@ -277,6 +278,9 @@ per session, as a fraction of the window's mean price (0.002 = +0.2% a session);
 "bearish" (price higher highs, RSI lower highs), "bullish+bearish", or null (get_card has the lines);
 - momentum: the Momentum Score, 0.35 x 1-month + 0.30 x 3-month + 0.20 x 6-month + 0.15 x 12-month \
 return (21/63/126/252 sessions, dividends included), a fraction: 0.1 = +10%;
+- clean_momentum: Clean Momentum, the same windows and weights on each window's trend line (through the \
+log of the closes) times its R², so a steady climb scores above a sudden jump. A ranking score, not a \
+return (get_card has each window's trend and R²);
 - avg_change_pct_5d, avg_change_pct_50d: the average daily change over 5 / 50 sessions, a fraction."""
 
 
@@ -305,6 +309,7 @@ def compact_row(card: SimulationCardSchema) -> list[Any]:
         _num(card.rsi.latest, 1),
         "+".join(kinds) or None,
         _num(card.momentum.score if card.momentum else None, 3),
+        _num(card.clean_momentum.score if card.clean_momentum else None, 3),
         _num(card.price_changes.avg_change_pct_5d),
         _num(card.price_changes.avg_change_pct_50d),
     ]
@@ -331,12 +336,17 @@ async def get_radar(
     structure: Annotated[
         StructureFilter | None,
         Field(
-            description='SMA structure (see sma_structure): "bullish" (price above every SMA), '
+            description='SMA structure (see sma_structure): "stacked" (price > SMA5 > SMA20 > SMA50 > SMA200), '
+            '"bullish" (price above every SMA), '
             '"bearish" (the 200-session SMA on top), "mixed", or "any"'
         ),
     ] = None,
     trend_sign: Annotated[
-        TrendSignFilter | None, Field(description='Sign of the 50-session regression slope: "up" or "down"')
+        TrendSignFilter | None,
+        Field(
+            description='Sign of the 50-session regression slope: "up" or "down"; '
+            '"allUp": the 20, 50 and 200-session slopes all rising'
+        ),
     ] = None,
     momentum: Annotated[
         MomentumFilter | None, Field(description='Sign of the Momentum Score: "positive" or "negative"')
@@ -351,10 +361,10 @@ async def get_radar(
     ] = None,
     search: Annotated[str | None, Field(description='Part of an alias, e.g. "Instrument 1"')] = None,
     sort_key: Annotated[
-        Literal["symbol", "lrSlope50", "momentum", "rsi", "divergenceStrength"] | None,
+        Literal["symbol", "lrSlope50", "momentum", "cleanMomentum", "rsi", "divergenceStrength"] | None,
         Field(
             description='"symbol": by alias (the default); "lrSlope50": the 50-session regression slope, rebased '
-            '(per session, in rebased price); "momentum": the Momentum Score; "rsi": RSI(14); '
+            '(per session, in rebased price); "momentum": the Momentum Score; "cleanMomentum": Clean Momentum; "rsi": RSI(14); '
             '"divergenceStrength": the strongest divergence line\'s touch count. Empty values sort last.'
         ),
     ] = None,
@@ -406,7 +416,7 @@ async def get_card(
     alias: Annotated[str, Field(description='A card id from get_radar: "Instrument 17", or "Benchmark A"')],
 ) -> dict[str, Any]:
     """One card of the Simulation Date's Radar in full: SMAs, regressions,
-    average changes, Momentum, and RSI(14) with its series (the Benchmark's
+    average changes, Momentum and Clean Momentum, and RSI(14) with its series (the Benchmark's
     last 253 sessions, oldest first), pivots and divergence lines (each
     pivot's `session_offset` counts sessions back from the last close).
     Prices are rebased. Waits about 10 s for a pending Radar."""

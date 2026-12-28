@@ -47,6 +47,7 @@ export function SimulatedRadarCard({ card, fmt, footer }: SimulatedRadarCardProp
         linearRegression={indicators.linearRegression}
         rsi={indicators.rsi}
         momentum={card.momentum}
+        cleanMomentum={card.cleanMomentum}
         fmt={fmt}
       />
     </RadarCardFrame>

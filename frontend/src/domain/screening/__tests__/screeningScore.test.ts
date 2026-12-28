@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { computeScreening, DEFAULT_WEIGHTS, TIER_A_MIN, historyConfidence } from '../screeningScore'
+import { EMPTY_CLEAN_MOMENTUM } from '../../radar/indicatorBuild'
 import type { TickerIndicators, LinearRegressionResult } from '../../radar/types'
 import type { ScopeBlock, TradeIrr } from '../../irr/types'
 
@@ -17,6 +18,7 @@ function indicator(over: Partial<TickerIndicators> & { symbol: string }): Ticker
     linearRegression: over.linearRegression ?? { lr20: lr(0.001), lr50: lr(0.001), lr200: lr(0.001) },
     rsi: over.rsi ?? { series: [], latest: 50, pivots: { highs: [], lows: [] }, divergence: { bearish: null, bullish: null } },
     momentum: { r1m: null, r3m: null, r6m: null, r1y: null, score: null },
+    cleanMomentum: EMPTY_CLEAN_MOMENTUM,
     datedCloses: [],
     error: null,
   }

@@ -1,8 +1,13 @@
 import type { TickerIndicators } from '../types'
 import type { TradeWithMetrics } from '../../trade/types'
 
-export type StructureCategory = 'any' | 'bullish' | 'bearish' | 'mixed'
-export type TrendSignFilter = 'any' | 'up' | 'down'
+/**
+ * 'stacked' is price > SMA5 > SMA20 > SMA50 > SMA200, strictly; 'bullish' only
+ * asks for the price above all four SMAs.
+ */
+export type StructureCategory = 'any' | 'stacked' | 'bullish' | 'bearish' | 'mixed'
+/** 'up' and 'down' read the 50-day slope; 'allUp' needs the 20, 50 and 200-day ones all rising. */
+export type TrendSignFilter = 'any' | 'up' | 'allUp' | 'down'
 /** Sign of the Momentum Score; an empty score (too little history) matches only 'any'. */
 export type MomentumFilter = 'any' | 'positive' | 'negative'
 export type RsiZoneFilter = 'any' | 'overbought' | 'oversold' | 'neutral'
@@ -37,6 +42,7 @@ export type SortKey =
   | 'activeCount'
   | 'lrSlope50'
   | 'momentum'
+  | 'cleanMomentum'
   | 'rsi'
   | 'divergenceStrength'
   | 'closestToSL'
@@ -89,6 +95,7 @@ export const SORT_KEY_LABELS: Record<SortKey, string> = {
   activeCount: 'Active count',
   lrSlope50: 'Trend (LR 50d)',
   momentum: 'Momentum Score',
+  cleanMomentum: 'Clean Momentum',
   rsi: 'RSI',
   divergenceStrength: 'Divergence strength',
   closestToSL: 'Closest to SL',
@@ -107,6 +114,7 @@ export const SORT_KEY_DEFAULT_DIR: Record<SortKey, SortDir> = {
   activeCount: 'desc',
   lrSlope50: 'desc',
   momentum: 'desc',
+  cleanMomentum: 'desc',
   rsi: 'desc',
   divergenceStrength: 'desc',
   closestToSL: 'desc',

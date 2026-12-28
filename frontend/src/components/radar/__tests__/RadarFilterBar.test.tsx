@@ -39,6 +39,18 @@ describe('RadarFilterBar', () => {
     expect(last.ticker.structure).toBe('bullish')
   })
 
+  it('offers the stacked structure, the allUp trend and the Clean Momentum sort', () => {
+    const onChange = vi.fn()
+    render(<Harness onChange={onChange} />)
+    fireEvent.click(within(screen.getByRole('group', { name: 'Structure' })).getByRole('button', { name: 'Stacked' }))
+    fireEvent.click(within(screen.getByRole('group', { name: 'Trend' })).getByRole('button', { name: 'All up' }))
+    fireEvent.change(screen.getByLabelText('Sort by'), { target: { value: 'cleanMomentum' } })
+    const last = onChange.mock.calls[onChange.mock.calls.length - 1]?.[0] as RadarViewState
+    expect(last.ticker.structure).toBe('stacked')
+    expect(last.ticker.trendSign).toBe('allUp')
+    expect(last.sort).toEqual({ key: 'cleanMomentum', dir: 'desc' })
+  })
+
   it('updates ticker.divergence when a divergence pill is clicked', () => {
     const onChange = vi.fn()
     render(<Harness onChange={onChange} />)
@@ -145,6 +157,13 @@ describe('RadarFilterBar', () => {
     const sorts = within(screen.getByLabelText('Sort by'))
       .getAllByRole('option')
       .map((o) => o.textContent)
-    expect(sorts).toEqual(['Symbol', 'Trend (LR 50d)', 'Momentum Score', 'RSI', 'Divergence strength'])
+    expect(sorts).toEqual([
+      'Symbol',
+      'Trend (LR 50d)',
+      'Momentum Score',
+      'Clean Momentum',
+      'RSI',
+      'Divergence strength',
+    ])
   })
 })

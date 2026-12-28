@@ -33,7 +33,8 @@ export interface DatedClose {
   /** Raw close: what traded that day. Drives SMA, LR, RSI and price displays. */
   close: number
   /**
-   * Split/dividend-adjusted close, used only for the Momentum Score (ADR 0002).
+   * Split/dividend-adjusted close, used only for the Momentum Score and Clean
+   * Momentum (ADR 0002).
    * Null/absent where the backend hasn't filled it yet.
    */
   adjClose?: number | null
@@ -50,6 +51,30 @@ export interface MomentumScore {
   r3m: number | null
   r6m: number | null
   r1y: number | null
+  score: number | null
+}
+
+/** One window of Clean Momentum: the least-squares line through the log of its adjusted closes. */
+export interface CleanFit {
+  /** What the line gained over the window: exp(slope × sessions) − 1, a fraction. */
+  trend: number | null
+  /** How closely the closes follow the line, 0 to 1; null on a flat window, which has no fit. */
+  r2: number | null
+}
+
+/**
+ * Clean Momentum: 0.35·1M + 0.30·3M + 0.20·6M + 0.15·1Y, the Momentum Score's
+ * windows (21/63/126/252 sessions) and weights, on each window's fitted trend
+ * times its R² instead of its return, so a steady climb scores above a sudden
+ * jump. A fraction, but a ranking score, not a return. A flat window counts 0.
+ * A window's fit is null when it isn't covered or misses an adjusted close; the
+ * score is null unless all four are present.
+ */
+export interface CleanMomentum {
+  fit1m: CleanFit
+  fit3m: CleanFit
+  fit6m: CleanFit
+  fit1y: CleanFit
   score: number | null
 }
 
@@ -107,6 +132,7 @@ export interface TickerIndicators {
   linearRegression: LinearRegressionStructure
   rsi: RsiIndicator
   momentum: MomentumScore
+  cleanMomentum: CleanMomentum
   datedCloses: DatedClose[]
   error: string | null
 }

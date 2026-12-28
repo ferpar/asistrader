@@ -1,7 +1,14 @@
 import { DEFAULT_VIEW_STATE, type RadarViewState, type SortKey } from './types'
 
 /** The sort keys that read only the card; every other one reads Trades. */
-export const CARD_SORT_KEYS: readonly SortKey[] = ['symbol', 'lrSlope50', 'momentum', 'rsi', 'divergenceStrength']
+export const CARD_SORT_KEYS: readonly SortKey[] = [
+  'symbol',
+  'lrSlope50',
+  'momentum',
+  'cleanMomentum',
+  'rsi',
+  'divergenceStrength',
+]
 
 /**
  * A view with everything about Trades set aside, for a Radar without them (a

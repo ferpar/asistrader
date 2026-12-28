@@ -1,7 +1,15 @@
-import type { LinearRegressionStructure, MomentumScore, PriceChanges, RsiIndicator, SmaStructure } from '../../domain/radar/types'
+import type {
+  CleanMomentum,
+  LinearRegressionStructure,
+  MomentumScore,
+  PriceChanges,
+  RsiIndicator,
+  SmaStructure,
+} from '../../domain/radar/types'
 import { SmaStructureSection } from './SmaStructureSection'
 import { LinearRegressionSection } from './LinearRegressionSection'
 import { MomentumSection } from './MomentumSection'
+import { CleanMomentumSection } from './CleanMomentumSection'
 import { RsiSparkline } from './RsiSparkline'
 import { divergenceRange, divergenceTitle, getRsiTone } from './rsiHelpers'
 import styles from './RadarTickerCard.module.css'
@@ -15,6 +23,8 @@ interface RadarCardSectionsProps {
   rsi: RsiIndicator
   /** Null on a card without one (a Benchmark's). */
   momentum: MomentumScore | null
+  /** Null on a card without one (a Benchmark's). */
+  cleanMomentum: CleanMomentum | null
   /** Formats an absolute price-space value. */
   fmt: (value: number) => string
 }
@@ -26,8 +36,8 @@ const tone = (value: number | null) => (value !== null && value >= 0 ? 'positive
 
 /**
  * The indicator sections every Radar card shows, in order: SMA structure,
- * average daily change, Momentum Score (when the card has one), the linear
- * regressions and RSI with its divergences. Shared by the live Radar's
+ * average daily change, Momentum Score and Clean Momentum (when the card has
+ * them), the linear regressions and RSI with its divergences. Shared by the live Radar's
  * ticker and Benchmark cards and a Simulation's cards, so they stay alike.
  */
 export function RadarCardSections({
@@ -37,6 +47,7 @@ export function RadarCardSections({
   linearRegression,
   rsi,
   momentum,
+  cleanMomentum,
   fmt,
 }: RadarCardSectionsProps) {
   return (
@@ -68,6 +79,7 @@ export function RadarCardSections({
       </div>
 
       {momentum && <MomentumSection momentum={momentum} />}
+      {cleanMomentum && <CleanMomentumSection cleanMomentum={cleanMomentum} />}
 
       <LinearRegressionSection linearRegression={linearRegression} fmt={fmt} />
 

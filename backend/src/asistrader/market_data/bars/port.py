@@ -44,8 +44,8 @@ class CloseSeries:
     A day is in the series when it has a raw close: `close[i]` is the raw
     close on `dates[i]` and `adj_close[i]` the adjusted close, or None where
     it hasn't been filled. Use `raw()` for real prices (Portfolio Value) and
-    `adjusted()` for measurement (Basket Indexes, the Momentum Score), never
-    a mix (ADR 0002).
+    `adjusted()` for measurement (Basket Indexes, the Momentum Score, Clean
+    Momentum), never a mix (ADR 0002).
     """
 
     dates: tuple[date, ...] = ()

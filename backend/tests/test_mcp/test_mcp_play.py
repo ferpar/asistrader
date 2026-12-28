@@ -3,6 +3,7 @@ MCP SDK's own client over streamable HTTP against the app, on the test
 database: start, read the Radar, buy, advance to the Horizon, read the
 Reveal. The Simulation jobs run as the `simulation` worker would."""
 
+import math
 import re
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
@@ -15,11 +16,14 @@ from mcp.client.streamable_http import streamable_http_client
 from sqlalchemy.orm import Session
 
 from asistrader.main import app
+from asistrader.market_data.bars import Bar
+from asistrader.market_data.bars.fake import FakeBars
 from asistrader.mcp_server import endpoint, server
-from asistrader.models.db import RadarPreset, Simulation, SimulationMode, SimulationOrder, User
+from asistrader.models.db import RadarPreset, Simulation, SimulationMode, SimulationOrder, Ticker, User
 from asistrader.services.api_key_service import create_api_key
+from asistrader.simulation import radar_store
 
-from .conftest import INSTRUMENTS
+from .conftest import DAYS, INSTRUMENTS
 
 ISO_DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
 
@@ -205,6 +209,48 @@ async def test_get_radar_filters_by_a_preset_and_reports_its_trade_settings(
         # A search for a real Symbol finds nothing.
         assert (await call(client, "get_radar", simulation_id=sid, search="ACME"))["rows"] == []
         assert await refused(client, "get_radar", simulation_id=sid, preset_id=preset.id + 1)
+
+
+async def test_get_radar_shows_sorts_and_filters_by_clean_momentum_and_the_stricter_trends(
+    agent_key: str, run_jobs, db_session: Session, market: FakeBars
+) -> None:
+    # Whatever the random start date: RISE is stacked with every slope up,
+    # DROP the opposite.
+    for symbol, drift in (("RISE", 0.001), ("DROP", -0.001)):
+        closes = [100 * math.exp(drift * i) for i in range(len(DAYS))]
+        market.add_bars(symbol, [Bar(d, c, c, c, c, c, 1.0) for d, c in zip(DAYS, closes, strict=True)])
+        db_session.add(Ticker(symbol=symbol, name=f"{symbol} Inc", currency="USD"))
+    db_session.commit()
+    async with mcp_client(agent_key) as client:
+        sid = (await call(client, "start_simulation", horizon_months=3, currency="USD"))["id"]
+        await run_jobs()
+        radar = await call(client, "get_radar", simulation_id=sid, sort_key="cleanMomentum")
+        stacked = await call(client, "get_radar", simulation_id=sid, structure="stacked")
+        all_up = await call(client, "get_radar", simulation_id=sid, trend_sign="allUp")
+
+    simulation = db_session.get(Simulation, sid)
+    aliases = {i.symbol: f"Instrument {i.alias}" for i in simulation.instruments if i.kind == "instrument"}
+    stored = radar_store.stored(db_session, simulation.simulation_date, "USD").instruments
+    cards = {aliases[s]: e.card for s, e in stored.items()}
+    assert len(cards) == len(INSTRUMENTS) + 2
+
+    column = radar["columns"].index("clean_momentum")
+    shown = {row[0]: row[column] for row in radar["rows"]}
+    assert shown == {alias: pytest.approx(c.clean_momentum.score, abs=5e-4) for alias, c in cards.items()}
+    assert shown != {row[0]: row[radar["columns"].index("momentum")] for row in radar["rows"]}
+    assert radar["benchmark"][column] is None
+    assert list(shown) == sorted(cards, key=lambda a: -cards[a].clean_momentum.score)
+
+    def aliases_in(result: dict[str, Any]) -> set[str]:
+        return {row[0] for row in result["rows"]}
+
+    assert aliases_in(stacked) == {a for a, c in cards.items() if c.sma.bullish_score == 10}
+    regressions = {a: c.linear_regression for a, c in cards.items()}
+    assert aliases_in(all_up) == {
+        a for a, lr in regressions.items() if min(lr.lr20.slope, lr.lr50.slope, lr.lr200.slope) > 0
+    }
+    for result in (stacked, all_up):
+        assert aliases["RISE"] in aliases_in(result) and aliases["DROP"] not in aliases_in(result)
 
 
 async def test_an_agent_reaches_only_its_own_simulations(

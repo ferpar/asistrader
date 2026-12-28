@@ -8,13 +8,17 @@ Exchange, calendar date or price level.
 """
 
 import asyncio
+import importlib.util
 import json
 import re
 from collections.abc import Generator, Iterator
 from dataclasses import replace
 from datetime import date, timedelta
+from pathlib import Path
 
 import pytest
+from alembic.migration import MigrationContext
+from alembic.operations import Operations
 from fastapi.testclient import TestClient
 from procrastinate.testing import InMemoryConnector
 from sqlalchemy.orm import Session
@@ -559,3 +563,38 @@ def test_the_simulation_date_counts_benchmark_sessions_not_calendar_days(
     assert radar(client, auth_headers, created["id"])["sessions_elapsed"] == 10
     listed = client.get("/api/simulations", headers=auth_headers).json()["simulations"]
     assert listed[0]["sessions_elapsed"] == 10
+
+
+MIGRATION_049 = Path(__file__).resolve().parents[2] / "alembic/versions/049_simulation_radar_clean_momentum.py"
+
+
+def test_a_radar_stored_before_clean_momentum_is_computed_again_after_the_migration(
+    client: TestClient, auth_headers: dict[str, str], run_jobs, db_session: Session
+) -> None:
+    created = start(client, auth_headers, start_date=DAY.isoformat(), currency="EUR")
+    run_jobs()
+    before = radar(client, auth_headers, created["id"])
+    # As stored before #175: cards without Clean Momentum.
+    row = db_session.query(SimulationRadar).one()
+    for cards in ("instruments", "benchmarks"):
+        old = json.loads(json.dumps(getattr(row, cards)))
+        for entry in old.values():
+            del entry["card"]["clean_momentum"]
+        setattr(row, cards, old)
+    db_session.commit()
+
+    spec = importlib.util.spec_from_file_location("migration_049", MIGRATION_049)
+    migration = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(migration)
+    with Operations.context(MigrationContext.configure(connection=db_session.connection())):
+        migration.upgrade()
+    db_session.commit()
+    db_session.expire_all()
+
+    # Pending, never an error; and reading it queued it.
+    assert radar(client, auth_headers, created["id"])["status"] == "pending"
+    run_jobs()
+    after = radar(client, auth_headers, created["id"])
+    assert after == before
+    assert all("score" in card["clean_momentum"] for card in after["instruments"])
+    assert after["benchmark"]["clean_momentum"] is None
