@@ -15,6 +15,7 @@ import { annualizedTir, computeSmaProportions } from '../indicators'
 import { lastClose } from '../lastClose'
 import { INDICATOR_WINDOW_DAYS } from '../../shared/marketDataWindow'
 import type {
+  CleanMomentum,
   LinearRegressionResult,
   MomentumScore,
   PriceChanges,
@@ -25,7 +26,7 @@ import type {
 } from '../types'
 
 export interface CardParityInput {
-  /** Instrument cards carry a Momentum Score; Benchmark cards don't. */
+  /** Instrument cards carry a Momentum Score and Clean Momentum; Benchmark cards don't. */
   kind: 'instrument' | 'benchmark'
   symbol: string
   /** YYYY-MM-DD, ascending, one per close. */
@@ -49,6 +50,7 @@ export interface RadarCardExpected {
   linearRegression: { lr20: CardLinearRegression; lr50: CardLinearRegression; lr200: CardLinearRegression }
   rsi: RsiIndicator
   momentum: MomentumScore | null
+  cleanMomentum: CleanMomentum | null
   error: string | null
 }
 
@@ -102,6 +104,7 @@ export function radarCardExpected(input: CardParityInput): RadarCardExpected {
     linearRegression: { lr20: withTir(lr.lr20), lr50: withTir(lr.lr50), lr200: withTir(lr.lr200) },
     rsi: ind.rsi,
     momentum: input.kind === 'instrument' ? ind.momentum : null,
+    cleanMomentum: input.kind === 'instrument' ? ind.cleanMomentum : null,
     error: ind.error,
   }
 }

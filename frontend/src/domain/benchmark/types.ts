@@ -1,4 +1,5 @@
 import type {
+  CleanMomentum,
   DatedClose,
   LinearRegressionStructure,
   MomentumScore,
@@ -28,6 +29,7 @@ export interface BenchmarkIndicators {
   linearRegression: LinearRegressionStructure
   rsi: RsiIndicator
   momentum: MomentumScore
+  cleanMomentum: CleanMomentum
   datedCloses: DatedClose[]
   error: string | null
 }

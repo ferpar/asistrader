@@ -46,6 +46,17 @@ describe('toIndicators: a server card as the Radar card components take it', () 
     expect(toSimulatedCard(cardDTO({ momentum: null })).momentum).toBeNull()
   })
 
+  it("keeps an instrument card's Clean Momentum, and none for the Benchmark's", () => {
+    expect(toSimulatedCard(cardDTO()).cleanMomentum).toEqual({
+      fit1m: { trend: 0.04, r2: 0.5 },
+      fit3m: { trend: 0.1, r2: 0.8 },
+      fit6m: { trend: 0.2, r2: 0.9 },
+      fit1y: { trend: 0.3, r2: 0.95 },
+      score: 0.11,
+    })
+    expect(toSimulatedCard(cardDTO({ clean_momentum: null })).cleanMomentum).toBeNull()
+  })
+
   it('keeps an errored card, priceless', () => {
     const ind = toIndicators(cardDTO({ last_close: null, error: 'Not enough history' }))
     expect(ind.currentPrice).toBeNull()
@@ -92,6 +103,7 @@ describe('simulatedRadarRows: the Radar filters and sorts on simulated cards', (
         blindCardDTO('Instrument 12', {
           sma: { ...cardDTO().sma, structure: '4321' },
           momentum: { r1m: -0.1, r3m: -0.1, r6m: -0.1, r1y: -0.1, score: -0.1 },
+          clean_momentum: { ...cardDTO().clean_momentum!, score: 0.5 },
         }),
         blindCardDTO('Instrument 7', { rsi: { ...blindCardDTO('x').rsi, latest: 25 } }),
       ],
@@ -109,6 +121,7 @@ describe('simulatedRadarRows: the Radar filters and sorts on simulated cards', (
     expect(ids(view({ momentum: 'negative' }))).toEqual(['Instrument 12'])
     expect(ids(view({ rsiZone: 'oversold' }))).toEqual(['Instrument 7'])
     expect(ids(view({}, { key: 'rsi', dir: 'desc' }))).toEqual(['Instrument 3', 'Instrument 12', 'Instrument 7'])
+    expect(ids(view({}, { key: 'cleanMomentum', dir: 'asc' }))).toEqual(['Instrument 3', 'Instrument 7', 'Instrument 12'])
   })
 
   it('searches the aliases', () => {

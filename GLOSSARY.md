@@ -112,6 +112,10 @@ The single price series that represents a Basket: its members' daily returns ave
 **Momentum Score**:
 A weighted blend of an instrument's 1-month, 3-month, 6-month and 1-year price returns (0.35 / 0.30 / 0.20 / 0.15).
 
+**Clean Momentum**:
+The Momentum Score's four windows and weights applied to each window's fitted trend instead of its return, each multiplied by the fit's R², so a steady climb ranks above a sudden jump of the same size.
+_Avoid_: Momentum Score (the unweighted measure), quality
+
 **Trend Rate**:
 The slope of an instrument's or index's 50-day linear regression, annualised. A measure of price trend, not a return.
 _Avoid_: TIR (reserved for Simple TIR and XIRR)
@@ -141,7 +145,7 @@ The day-by-day ranking of Baskets and Benchmarks by Vigor over time.
 The day-by-day ranking of a Portfolio's Holdings by Vigor over time.
 
 **Radar**:
-The view of the technical picture of every tracked instrument and Benchmark (SMA structure, trend regressions, Momentum Score, RSI and its divergences), alongside the user's active Trades.
+The view of the technical picture of every tracked instrument and Benchmark (SMA structure, trend regressions, Momentum Score, Clean Momentum, RSI and its divergences), alongside the user's active Trades.
 
 **Radar Preset**:
 A user's saved set of Radar filters and sort order.

@@ -45,6 +45,7 @@ export const RadarBenchmarkCard = observer(function RadarBenchmarkCard({
         linearRegression={linearRegression}
         rsi={rsi}
         momentum={null}
+        cleanMomentum={null}
         fmt={fmt}
       />
     </RadarCardFrame>

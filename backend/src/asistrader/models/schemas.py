@@ -2122,6 +2122,19 @@ class SimulationMomentumSchema(BaseModel):
     score: float | None
 
 
+class SimulationCleanFitSchema(BaseModel):
+    trend: float | None
+    r2: float | None
+
+
+class SimulationCleanMomentumSchema(BaseModel):
+    fit1m: SimulationCleanFitSchema
+    fit3m: SimulationCleanFitSchema
+    fit6m: SimulationCleanFitSchema
+    fit1y: SimulationCleanFitSchema
+    score: float | None
+
+
 class SimulationCardSchema(BaseModel):
     """An instrument's or the Benchmark's card on the Simulation Date: the
     engine's (`simulation.engine.cards.RadarCard`), in the Simulation's
@@ -2141,6 +2154,7 @@ class SimulationCardSchema(BaseModel):
     linear_regression: SimulationRegressionsSchema
     rsi: SimulationRsiSchema
     momentum: SimulationMomentumSchema | None
+    clean_momentum: SimulationCleanMomentumSchema | None
     error: str | None
 
 

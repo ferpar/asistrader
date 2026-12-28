@@ -6,7 +6,15 @@ import type {
   SimulationRegressionDTO,
 } from '../../types/simulation'
 import { applyGroupedView, withoutTrades, type RadarViewState } from '../radar/filterSort'
-import type { DivergenceSignal, LinearRegressionResult, MomentumScore, RsiPivot, TickerIndicators } from '../radar/types'
+import { EMPTY_CLEAN_MOMENTUM, EMPTY_MOMENTUM } from '../radar/indicatorBuild'
+import type {
+  CleanMomentum,
+  DivergenceSignal,
+  LinearRegressionResult,
+  MomentumScore,
+  RsiPivot,
+  TickerIndicators,
+} from '../radar/types'
 
 /**
  * A Simulation's Radar (ADR 0011): the cards the server computed for the
@@ -18,8 +26,8 @@ import type { DivergenceSignal, LinearRegressionResult, MomentumScore, RsiPivot,
  * close (`sessionOffset`), which the card shows instead ("12 sessions ago").
  */
 
-/** A card's indicators as the Radar's sections take them; its Momentum Score is the card's own. */
-export type SimulatedIndicators = Omit<TickerIndicators, 'momentum'>
+/** A card's indicators as the Radar's sections take them; its two momentum measures are the card's own. */
+export type SimulatedIndicators = Omit<TickerIndicators, 'momentum' | 'cleanMomentum'>
 
 /** One card on the simulated Radar. */
 export interface SimulatedCard {
@@ -30,6 +38,8 @@ export interface SimulatedCard {
   lastClose: { close: number; date: string | null } | null
   /** An instrument card's Momentum Score; null on the Benchmark's (the Radar shows none). */
   momentum: MomentumScore | null
+  /** Likewise its Clean Momentum. */
+  cleanMomentum: CleanMomentum | null
   indicators: SimulatedIndicators
 }
 
@@ -116,6 +126,7 @@ export function toSimulatedCard(card: SimulationCardDTO): SimulatedCard {
     name: card.name,
     lastClose: close === null ? null : { close, date: card.last_close?.date ?? null },
     momentum: card.momentum && { ...card.momentum },
+    cleanMomentum: card.clean_momentum && { ...card.clean_momentum },
     indicators: toIndicators(card),
   }
 }
@@ -132,22 +143,25 @@ export function mapSimulatedRadar(dto: SimulationRadarResponse): SimulatedRadar 
 }
 
 /**
- * Instrument cards always have a Momentum Score; one without (only the
- * Benchmark's, which isn't filtered) filters and sorts as one with too little
- * history for a score.
- */
-const NO_MOMENTUM_SCORE: MomentumScore = { r1m: null, r3m: null, r6m: null, r1y: null, score: null }
-
-/**
  * The cards the Radar shows under `view`, in its order: its filters and sort
  * on the cards, with everything about Trades set aside as the engine does
  * (`withoutTrades`). A Blind card's id is its alias, so sorting and
  * searching by Symbol reads aliases and gives nothing away.
+ *
+ * Instrument cards always have both momentum measures; one without (only the
+ * Benchmark's, which isn't filtered) filters and sorts as one with too little
+ * history for a score.
  */
 export function simulatedRadarRows(cards: readonly SimulatedCard[], view: RadarViewState): SimulatedCard[] {
   const byId = new Map(cards.map((c) => [c.id, c]))
   const { indicators } = applyGroupedView(
-    cards.map((c): TickerIndicators => ({ ...c.indicators, momentum: c.momentum ?? NO_MOMENTUM_SCORE })),
+    cards.map(
+      (c): TickerIndicators => ({
+        ...c.indicators,
+        momentum: c.momentum ?? EMPTY_MOMENTUM,
+        cleanMomentum: c.cleanMomentum ?? EMPTY_CLEAN_MOMENTUM,
+      }),
+    ),
     {},
     {},
     withoutTrades(view),

@@ -202,6 +202,14 @@ async def test_get_radar_filters_by_a_preset_and_reports_its_trade_settings(
         # Inline settings override the Preset's.
         ascending = await call(client, "get_radar", simulation_id=sid, preset_id=preset.id, sort_dir="asc")
         assert [row[0] for row in ascending["rows"]] == [row[0] for row in reversed(radar["rows"])]
+        # Clean Momentum has its own column and sort, and the stricter filters apply.
+        clean = await call(client, "get_radar", simulation_id=sid, sort_key="cleanMomentum")
+        scores = [row[clean["columns"].index("clean_momentum")] for row in clean["rows"]]
+        assert scores == sorted(scores, reverse=True) and None not in scores
+        assert clean["benchmark"][clean["columns"].index("clean_momentum")] is None
+        stacked = await call(client, "get_radar", simulation_id=sid, structure="stacked", trend_sign="allUp")
+        structures = {row[stacked["columns"].index("sma_structure")] for row in stacked["rows"]}
+        assert structures <= {"01234"}
         # A search for a real Symbol finds nothing.
         assert (await call(client, "get_radar", simulation_id=sid, search="ACME"))["rows"] == []
         assert await refused(client, "get_radar", simulation_id=sid, preset_id=preset.id + 1)

@@ -28,7 +28,8 @@ So the result also reports the trade settings it dropped
 refuse a Preset with trade settings (`selection.refused_trade_settings`).
 
 The Radar applies Presets to instrument cards only (Benchmarks are drawn
-apart, unfiltered); a Benchmark card given here has no Momentum Score.
+apart, unfiltered); a Benchmark card given here has no Momentum Score or
+Clean Momentum.
 
 Blind Simulations: the sort breaks ties by Symbol and the search matches
 Symbols and names, so a caller hiding identities must relabel the cards with
@@ -49,8 +50,12 @@ from asistrader.simulation.engine.cards import RadarCard
 from asistrader.simulation.engine.indicators import RSI_OVERBOUGHT, RSI_OVERSOLD
 
 SortDir = Literal["asc", "desc"]
-StructureFilter = Literal["any", "bullish", "bearish", "mixed"]
-TrendSignFilter = Literal["any", "up", "down"]
+#: "stacked" is price > SMA5 > SMA20 > SMA50 > SMA200, strictly; "bullish" only
+#: asks for the price above all four SMAs.
+StructureFilter = Literal["any", "stacked", "bullish", "bearish", "mixed"]
+#: "up" and "down" read the 50-day slope; "allUp" needs the 20, 50 and 200-day
+#: ones all rising.
+TrendSignFilter = Literal["any", "up", "allUp", "down"]
 #: Sign of the Momentum Score; an empty score matches only "any".
 MomentumFilter = Literal["any", "positive", "negative"]
 RsiZoneFilter = Literal["any", "overbought", "oversold", "neutral"]
@@ -91,6 +96,10 @@ def _momentum_score(card: RadarCard) -> float | None:
     return card.momentum.score if card.momentum else None
 
 
+def _clean_momentum_score(card: RadarCard) -> float | None:
+    return card.clean_momentum.score if card.clean_momentum else None
+
+
 #: The sort keys that read only the card: each one's value on a card
 #: (`tickerSortKeyValue`; None for symbol, sorted apart) and its default
 #: direction (`SORT_KEY_DEFAULT_DIR`).
@@ -98,6 +107,7 @@ _CARD_SORTS: dict[str, tuple[Callable[[RadarCard], float | None] | None, SortDir
     "symbol": (None, "asc"),
     "lrSlope50": (lambda c: c.linear_regression.lr50.slope, "desc"),
     "momentum": (_momentum_score, "desc"),
+    "cleanMomentum": (_clean_momentum_score, "desc"),
     "rsi": (lambda c: c.rsi.latest, "desc"),
     "divergenceStrength": (_divergence_score, "desc"),
 }
@@ -234,6 +244,26 @@ def classify_structure(structure: str | None) -> str | None:
     return "mixed"
 
 
+#: Every one of the ten pairs in bullish order: the score is the test, since
+#: ties also give the code "01234".
+STACKED_SCORE = 10
+
+
+def _matches_structure(card: RadarCard, wanted: StructureFilter) -> bool:
+    if wanted == "any":
+        return True
+    if wanted == "stacked":
+        return card.sma.bullish_score == STACKED_SCORE
+    return classify_structure(card.sma.structure) == wanted
+
+
+def _matches_trend(card: RadarCard, wanted: TrendSignFilter) -> bool:
+    lr = card.linear_regression
+    if wanted == "allUp":
+        return all(_signed(line.slope, "up", "up") for line in (lr.lr20, lr.lr50, lr.lr200))
+    return _signed(lr.lr50.slope, wanted, "up")
+
+
 def classify_rsi_zone(latest: float | None) -> str | None:
     if latest is None:
         return None
@@ -282,9 +312,9 @@ def _passes(card: RadarCard, scope: TickerScope, name: str | None) -> bool:
         return False
     if not matches_text(scope.search, [card.symbol, name]):
         return False
-    if scope.structure != "any" and classify_structure(card.sma.structure) != scope.structure:
+    if not _matches_structure(card, scope.structure):
         return False
-    if not _signed(card.linear_regression.lr50.slope, scope.trend_sign, "up"):
+    if not _matches_trend(card, scope.trend_sign):
         return False
     if not _signed(_momentum_score(card), scope.momentum, "positive"):
         return False

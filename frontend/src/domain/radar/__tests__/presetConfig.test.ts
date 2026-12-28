@@ -108,6 +108,19 @@ describe('diff/merge round-trip', () => {
     expect(mergeWithDefault(diffFromDefault(view))).toEqual(view)
   })
 
+  it('keeps the Clean Momentum sort and the stacked and allUp filters', () => {
+    const view = buildViewState({
+      ticker: { structure: 'stacked', trendSign: 'allUp' },
+      sort: { key: 'cleanMomentum', dir: 'desc' },
+    })
+    const config = diffFromDefault(view)
+    expect(config).toEqual({
+      ticker: { structure: 'stacked', trendSign: 'allUp' },
+      sort: { key: 'cleanMomentum', dir: 'desc' },
+    })
+    expect(mergeWithDefault(config)).toEqual(view)
+  })
+
   it('round-trips the default view', () => {
     expect(mergeWithDefault(diffFromDefault(DEFAULT_VIEW_STATE))).toEqual(DEFAULT_VIEW_STATE)
   })

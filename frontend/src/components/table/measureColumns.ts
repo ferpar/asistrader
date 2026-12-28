@@ -12,6 +12,7 @@ import { fmtPct } from '../portfolio/format'
 
 export type MeasureKey =
   | 'momentum'
+  | 'cleanMomentum'
   | 'r1m'
   | 'r3m'
   | 'r6m'
@@ -72,6 +73,16 @@ export const MEASURE_COLUMNS: readonly MeasureColumn[] = [
     percent: true,
     tone: bySign,
     strong: true,
+  },
+  {
+    key: 'cleanMomentum',
+    label: 'Clean Mom.',
+    title:
+      "Clean Momentum: the Momentum Score's weights on each window's fitted trend × its R² (adjusted closes), so steady climbs score above sudden jumps. A ranking score, not a return",
+    value: (ind) => ind.cleanMomentum.score,
+    format: fmtPct,
+    percent: true,
+    tone: bySign,
   },
   ret('r1m', 'r1M', 21),
   ret('r3m', 'r3M', 63),

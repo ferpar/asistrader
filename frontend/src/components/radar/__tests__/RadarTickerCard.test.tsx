@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { render, screen, within } from '@testing-library/react'
 import { RadarTickerCard } from '../RadarTickerCard'
 import { buildTickerIndicators } from '../../../domain/radar/indicatorBuild'
 
@@ -29,5 +29,33 @@ describe('RadarTickerCard', () => {
     const lastClose = screen.getByTitle(/Last Close/)
     expect(lastClose).toHaveTextContent('101.5')
     expect(lastClose).toHaveTextContent(/close 22 Dec/)
+    // Two closes: no year to score.
+    expect(within(screen.getByTestId('clean-momentum')).getByTitle('Needs a year of adjusted closes')).toHaveTextContent('-')
+  })
+
+  it("shows Clean Momentum with each window's R²", () => {
+    // Flat, then up 22% in one day 15 sessions ago.
+    const closes = Array.from({ length: 253 }, (_, i) => {
+      const date = new Date(Date.UTC(2025, 0, 1 + i)).toISOString().slice(0, 10)
+      const close = i < 238 ? 100 : 122
+      return { date, close, adjClose: close }
+    })
+    render(
+      <RadarTickerCard
+        indicators={buildTickerIndicators('AAA', closes, null)}
+        ticker={null}
+        trades={[]}
+        liveMetrics={{}}
+        isFavorite={false}
+        onToggleFavorite={vi.fn()}
+        onNewTrade={vi.fn()}
+      />,
+    )
+
+    const section = screen.getByTestId('clean-momentum')
+    expect(section).toHaveTextContent('10.9%')
+    expect(section).toHaveTextContent('1M0.61')
+    expect(section).toHaveTextContent('1Y0.17')
+    expect(within(section).getByTitle('1M trend 27.6%')).toBeInTheDocument()
   })
 })

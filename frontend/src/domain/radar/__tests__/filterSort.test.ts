@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest'
 import { Decimal } from '../../shared/Decimal'
 import { buildTrade } from '../../trade/testing/fixtures'
 import {
+  buildCleanMomentum,
   buildTickerIndicators,
   buildLiveMetrics,
   buildSmaStructure,
@@ -126,6 +127,44 @@ describe('filterTicker', () => {
     it('rejects null structure for any non-any filter', () => {
       const ind = buildTickerIndicators({ sma: buildSmaStructure({ structure: null }) })
       expect(filterTicker(ind, [], { ...DEFAULT_VIEW_STATE.ticker, structure: 'bullish' })).toBe(false)
+    })
+  })
+
+  describe('structure: stacked', () => {
+    const scope = { ...DEFAULT_VIEW_STATE.ticker, structure: 'stacked' as const }
+    const withSma = (structure: string | null, bullishScore: number | null) =>
+      buildTickerIndicators({ sma: buildSmaStructure({ structure, bullishScore }) })
+    it('passes price > SMA5 > SMA20 > SMA50 > SMA200', () => {
+      expect(filterTicker(withSma('01234', 10), [], scope)).toBe(true)
+    })
+    it('rejects a tie, which has the same code', () => {
+      expect(filterTicker(withSma('01234', 9), [], scope)).toBe(false)
+      expect(filterTicker(withSma('01234', 9), [], { ...scope, structure: 'bullish' })).toBe(true)
+    })
+    it('rejects the price on top of SMAs out of order, and no SMAs', () => {
+      expect(filterTicker(withSma('02134', 9), [], scope)).toBe(false)
+      expect(filterTicker(withSma(null, null), [], scope)).toBe(false)
+    })
+  })
+
+  describe('trendSign: allUp', () => {
+    const scope = { ...DEFAULT_VIEW_STATE.ticker, trendSign: 'allUp' as const }
+    const slopes = (s20: number | null, s50: number | null, s200: number | null) =>
+      buildTickerIndicators({
+        linearRegression: buildLinearRegression({
+          lr20: buildLinearRegressionResult({ slope: s20 }),
+          lr50: buildLinearRegressionResult({ slope: s50 }),
+          lr200: buildLinearRegressionResult({ slope: s200 }),
+        }),
+      })
+    it('passes only when the 20, 50 and 200-day slopes all rise', () => {
+      expect(filterTicker(slopes(0.1, 0.1, 0.1), [], scope)).toBe(true)
+      expect(filterTicker(slopes(-0.1, 0.1, 0.1), [], scope)).toBe(false)
+      expect(filterTicker(slopes(0.1, 0, 0.1), [], scope)).toBe(false)
+      expect(filterTicker(slopes(0.1, 0.1, null), [], scope)).toBe(false)
+    })
+    it("leaves 'up' reading the 50-day slope alone", () => {
+      expect(filterTicker(slopes(-0.1, 0.1, null), [], { ...scope, trendSign: 'up' })).toBe(true)
     })
   })
 
@@ -539,6 +578,24 @@ describe('sortTickers', () => {
       NOW,
     )
     expect(sorted.map((i) => i.symbol)).toEqual(['XXX', 'YYY'])
+  })
+})
+
+describe('sorting by Clean Momentum', () => {
+  const ind = (symbol: string, score: number | null) =>
+    buildTickerIndicators({ symbol, cleanMomentum: buildCleanMomentum(score) })
+  const rows = [ind('NONE', null), ind('LOW', -0.1), ind('HIGH', 0.3), ind('ALSO', 0.3)]
+
+  it('orders tickers by score, ties by symbol and no score last in both directions', () => {
+    const by = (dir: 'asc' | 'desc') =>
+      sortTickers(rows, {}, {}, { key: 'cleanMomentum', dir }, NOW).map((i) => i.symbol)
+    expect(by('desc')).toEqual(['ALSO', 'HIGH', 'LOW', 'NONE'])
+    expect(by('asc')).toEqual(['LOW', 'ALSO', 'HIGH', 'NONE'])
+  })
+
+  it("orders the flat view by the trade's instrument", () => {
+    const row = { trade: buildTrade({ id: 1, ticker: 'HIGH' }), indicator: rows[2] }
+    expect(tradeSortKeyValue('cleanMomentum', row, {}, NOW)).toBe(0.3)
   })
 })
 

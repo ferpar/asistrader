@@ -41,6 +41,9 @@ def card(
     structure: str | None = None,
     slope: float | None = None,
     score: float | None = None,
+    clean: float | None = None,
+    bullish_score: int | None = None,
+    slopes: tuple[float | None, float | None] = (None, None),
     rsi: float | None = None,
     bearish: int | None = None,
     bullish: int | None = None,
@@ -50,11 +53,15 @@ def card(
     return replace(
         EMPTY,
         symbol=symbol,
-        sma=replace(EMPTY.sma, structure=structure),
+        sma=replace(EMPTY.sma, structure=structure, bullish_score=bullish_score),
         linear_regression=replace(
-            EMPTY.linear_regression, lr50=LinearRegression(slope, None, None, None)
+            EMPTY.linear_regression,
+            lr20=LinearRegression(slopes[0], None, None, None),
+            lr50=LinearRegression(slope, None, None, None),
+            lr200=LinearRegression(slopes[1], None, None, None),
         ),
         momentum=MomentumScore(None, None, None, None, score),
+        clean_momentum=replace(EMPTY.clean_momentum, score=clean),
         rsi=replace(
             EMPTY.rsi,
             latest=rsi,
@@ -221,6 +228,21 @@ def test_structure_is_classified_by_where_the_price_stands() -> None:
     assert filtered({"structure": "mixed"}, cards) == ["MIX"]
 
 
+def test_stacked_is_every_pair_in_order_and_not_a_tie_with_the_same_code() -> None:
+    cards = [card("STACK", structure="01234", bullish_score=10), card("TIE", structure="01234", bullish_score=9),
+             card("SHUFFLED", structure="02134", bullish_score=9), card("NONE")]
+    assert filtered({"structure": "stacked"}, cards) == ["STACK"]
+    assert filtered({"structure": "bullish"}, cards) == ["SHUFFLED", "STACK", "TIE"]
+
+
+def test_all_up_needs_the_three_slopes_rising() -> None:
+    cards = [card("ALL", slope=1, slopes=(1, 1)), card("SHORT", slope=1, slopes=(-1, 1)),
+             card("LONG", slope=1, slopes=(1, 0)), card("YOUNG", slope=1, slopes=(1, None)),
+             card("DOWN", slope=-1, slopes=(1, 1))]
+    assert filtered({"trendSign": "allUp"}, cards) == ["ALL"]
+    assert filtered({"trendSign": "up"}, cards) == ["ALL", "LONG", "SHORT", "YOUNG"]
+
+
 def test_trend_and_momentum_signs_exclude_empty_and_zero_values() -> None:
     cards = [card("UP", slope=1, score=0.1), card("DOWN", slope=-1, score=-0.1),
              card("ZERO", slope=0, score=0), card("NONE")]
@@ -289,6 +311,13 @@ def test_divergence_strength_is_the_strongest_line_s_touch_count() -> None:
     cards = [card("A", bearish=2, bullish=4), card("B", bullish=3), card("C")]
     assert sorted_by("divergenceStrength", "desc", cards) == ["A", "B", "C"]
     assert sorted_by("divergenceStrength", "asc", cards) == ["B", "A", "C"]
+
+
+def test_clean_momentum_sorts_apart_from_the_momentum_score() -> None:
+    cards = [card("JUMP", score=0.3, clean=0.1), card("STEADY", score=0.2, clean=0.2), card("NONE", score=0.4),
+             replace(card("^IDX"), clean_momentum=None)]
+    assert sorted_by("cleanMomentum", "desc", cards) == ["STEADY", "JUMP", "^IDX", "NONE"]
+    assert sorted_by("cleanMomentum", "asc", cards) == ["JUMP", "STEADY", "^IDX", "NONE"]
 
 
 def test_momentum_and_rsi_sorts() -> None:

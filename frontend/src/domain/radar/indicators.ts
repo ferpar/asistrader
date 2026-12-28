@@ -10,6 +10,8 @@ import type {
   DivergenceSignal,
   DivergenceStrength,
   MomentumScore,
+  CleanFit,
+  CleanMomentum,
 } from './types'
 
 const EMPTY_LR_RESULT: LinearRegressionResult = { slope: null, slopePct: null, r2: null }
@@ -403,4 +405,68 @@ export function computeMomentum(adjCloses: (number | null | undefined)[]): Momen
         MOMENTUM_WEIGHTS.r6m * r6m +
         MOMENTUM_WEIGHTS.r1y * r1y
   return { r1m, r3m, r6m, r1y, score }
+}
+
+const NO_FIT: CleanFit = { trend: null, r2: null }
+
+/**
+ * The least-squares line through the log of the last `sessions` adjusted
+ * closes. No fit when there are too few, or any is missing or not positive.
+ * A flat window (all its closes equal, or too close to tell apart) has no
+ * trend, and no R² to give.
+ */
+function cleanFit(adjCloses: (number | null | undefined)[], sessions: number): CleanFit {
+  if (adjCloses.length < sessions) return { ...NO_FIT }
+  const logs: number[] = []
+  let flat = true
+  const window = adjCloses.slice(-sessions)
+  for (const close of window) {
+    if (close == null || !(close > 0)) return { ...NO_FIT }
+    if (close !== window[0]) flat = false
+    logs.push(Math.log(close))
+  }
+  if (flat) return { trend: 0, r2: null }
+
+  let sumY = 0
+  for (const y of logs) sumY += y
+  const meanY = sumY / sessions
+  const meanX = (sessions - 1) / 2
+  let num = 0
+  let denX = 0
+  let ssTot = 0
+  for (let i = 0; i < sessions; i++) {
+    const dx = i - meanX
+    const dy = logs[i] - meanY
+    num += dx * dy
+    denX += dx * dx
+    ssTot += dy * dy
+  }
+  if (ssTot === 0) return { trend: 0, r2: null }
+  return { trend: Math.exp((num / denX) * sessions) - 1, r2: (num * num) / (denX * ssTot) }
+}
+
+/**
+ * Clean Momentum over a trading-day-indexed series of adjusted closes (oldest
+ * first): the Momentum Score's windows and weights on each window's fitted
+ * trend times its R². It equals the Momentum Score on a perfectly steady
+ * series. The score needs all four fits.
+ */
+export function computeCleanMomentum(adjCloses: (number | null | undefined)[]): CleanMomentum {
+  const fit1m = cleanFit(adjCloses, MOMENTUM_WINDOWS.r1m)
+  const fit3m = cleanFit(adjCloses, MOMENTUM_WINDOWS.r3m)
+  const fit6m = cleanFit(adjCloses, MOMENTUM_WINDOWS.r6m)
+  const fit1y = cleanFit(adjCloses, MOMENTUM_WINDOWS.r1y)
+  const clean = ({ trend, r2 }: CleanFit): number | null => (trend === null ? null : trend * (r2 ?? 0))
+  const c1m = clean(fit1m)
+  const c3m = clean(fit3m)
+  const c6m = clean(fit6m)
+  const c1y = clean(fit1y)
+  const score =
+    c1m === null || c3m === null || c6m === null || c1y === null
+      ? null
+      : MOMENTUM_WEIGHTS.r1m * c1m +
+        MOMENTUM_WEIGHTS.r3m * c3m +
+        MOMENTUM_WEIGHTS.r6m * c6m +
+        MOMENTUM_WEIGHTS.r1y * c1y
+  return { fit1m, fit3m, fit6m, fit1y, score }
 }

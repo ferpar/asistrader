@@ -39,7 +39,8 @@ export const RadarTickerCard = observer(function RadarTickerCard({
   onToggleFavorite,
   onNewTrade,
 }: RadarTickerCardProps) {
-  const { symbol, currentPrice, sma, priceChanges, linearRegression, rsi, momentum, datedCloses, error } = indicators
+  const { symbol, currentPrice, sma, priceChanges, linearRegression, rsi, momentum, cleanMomentum, datedCloses, error } =
+    indicators
   // The headline price and the SMA position are measured at the Last Close,
   // like every indicator below (ADR 0010).
   const fmt = (value: number) => formatPrice(value, ticker?.currency, ticker?.priceHint)
@@ -106,6 +107,7 @@ export const RadarTickerCard = observer(function RadarTickerCard({
         linearRegression={linearRegression}
         rsi={rsi}
         momentum={momentum}
+        cleanMomentum={cleanMomentum}
         fmt={fmt}
       />
 

@@ -3,7 +3,8 @@
 A card is what the Radar draws for an instrument or a Benchmark, minus
 anything about Trades: the Last Close, the SMA structure and its proportion
 strip, the average daily changes, the 20/50/200-day regressions, RSI(14) with
-its pivots and divergence lines, and (instruments only) the Momentum Score.
+its pivots and divergence lines, and (instruments only) the Momentum Score
+and Clean Momentum.
 It mirrors the frontend's `buildTickerIndicators` and the card components,
 and is checked against them on a shared parity fixture
 (`frontend/src/domain/radar/__fixtures__/cardParity.json`, checked by
@@ -12,7 +13,8 @@ and is checked against them on a shared parity fixture
 A card stands on a day and sees nothing after it: it is computed from the
 closes in the Radar's window ending that day (`CARD_WINDOW_DAYS`), whatever
 the Bars source returns. SMAs, regressions and RSI read raw closes, the
-Momentum Score adjusted ones (ADR 0002), as the frontend does.
+Momentum Score and Clean Momentum adjusted ones (ADR 0002), as the frontend
+does.
 """
 
 from collections.abc import Sequence
@@ -21,12 +23,14 @@ from datetime import date, timedelta
 
 from asistrader.market_data.bars import Bars, CloseSeries
 from asistrader.simulation.engine.indicators import (
+    CleanMomentum,
     LinearRegression,
     MomentumScore,
     PriceChanges,
     RsiIndicator,
     SmaProportion,
     SmaStructure,
+    clean_momentum,
     linear_regression,
     momentum,
     price_changes,
@@ -63,7 +67,8 @@ class LinearRegressions:
 class RadarCard:
     """An instrument's or Benchmark's Radar card on a day.
 
-    `momentum` is None on a Benchmark card (the Radar shows none). A Symbol
+    `momentum` and `clean_momentum` are None on a Benchmark card (the Radar
+    shows none). A Symbol
     without closes in the window gets `error` and empty sections, as on the
     Radar.
     """
@@ -76,6 +81,7 @@ class RadarCard:
     linear_regression: LinearRegressions
     rsi: RsiIndicator
     momentum: MomentumScore | None
+    clean_momentum: CleanMomentum | None
     error: str | None
 
 
@@ -108,6 +114,7 @@ def radar_card(
         ),
         rsi=rsi_indicator(closes, dates),
         momentum=None if benchmark else momentum(adj_closes),
+        clean_momentum=None if benchmark else clean_momentum(adj_closes),
         error=None if closes else NO_DATA,
     )
 
@@ -117,7 +124,7 @@ def radar_cards(
 ) -> dict[str, RadarCard]:
     """Each Symbol's card on `as_of`, keyed by upper-cased Symbol: an
     instrument's, or with `benchmark` a Benchmark's (an index Instrument's,
-    without a Momentum Score).
+    without a Momentum Score or Clean Momentum).
 
     Raises the port's `BarsUnavailableError` when the Bars source can't be
     asked: a card is never drawn on missing bars.

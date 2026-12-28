@@ -40,7 +40,7 @@ describe('Radar Preset parity fixture', () => {
       const keys = Object.keys(p.config ?? {})
       return keys.length === 1 && !!ticker && Object.keys(ticker).every((k) => FILTERS.includes(k))
     })
-    expect(single).toHaveLength(14)
+    expect(single).toHaveLength(16)
     for (const p of single) {
       expect(p.expected.length, p.name).toBeGreaterThan(0)
       expect(p.expected.length, p.name).toBeLessThan(cards.length)

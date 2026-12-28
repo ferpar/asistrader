@@ -34,7 +34,7 @@ interface RadarFilterBarProps {
 
 interface PillGroupProps<T extends string> {
   label: string
-  options: readonly { value: T; label: string }[]
+  options: readonly { value: T; label: string; title?: string }[]
   value: T
   onChange: (value: T) => void
 }
@@ -48,6 +48,7 @@ function PillGroup<T extends string>({ label, options, value, onChange }: PillGr
           <button
             key={opt.value}
             type="button"
+            title={opt.title}
             className={`${styles.pill} ${value === opt.value ? styles.active : ''}`}
             onClick={() => onChange(opt.value)}
           >
@@ -59,16 +60,18 @@ function PillGroup<T extends string>({ label, options, value, onChange }: PillGr
   )
 }
 
-const STRUCTURE_OPTIONS: readonly { value: StructureCategory; label: string }[] = [
+const STRUCTURE_OPTIONS: readonly { value: StructureCategory; label: string; title?: string }[] = [
   { value: 'any', label: 'Any' },
-  { value: 'bullish', label: 'Bullish' },
+  { value: 'stacked', label: 'Stacked', title: 'Price > SMA5 > SMA20 > SMA50 > SMA200' },
+  { value: 'bullish', label: 'Bullish', title: 'Price above all four SMAs, in any order' },
   { value: 'bearish', label: 'Bearish' },
   { value: 'mixed', label: 'Mixed' },
 ]
 
-const TREND_OPTIONS: readonly { value: TrendSignFilter; label: string }[] = [
+const TREND_OPTIONS: readonly { value: TrendSignFilter; label: string; title?: string }[] = [
   { value: 'any', label: 'Any' },
   { value: 'up', label: 'Up' },
+  { value: 'allUp', label: 'All up', title: 'The 20, 50 and 200-day slopes all rising' },
   { value: 'down', label: 'Down' },
 ]
 
@@ -126,6 +129,7 @@ const SORT_KEYS: readonly SortKey[] = [
   'activeCount',
   'lrSlope50',
   'momentum',
+  'cleanMomentum',
   'rsi',
   'divergenceStrength',
   'closestToSL',

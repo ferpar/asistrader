@@ -53,7 +53,7 @@ from asistrader.queue import DEFAULT_RETRY
 from asistrader.queue import app as queue_app
 from asistrader.services.vigor.score import Vigor
 from asistrader.services.vigor.service import SeriesVigor
-from asistrader.simulation import backtest, reveal
+from asistrader.simulation import backtest, radar_store, reveal
 from asistrader.simulation.calendar import horizon_date
 
 START = date(2019, 6, 3)
@@ -536,3 +536,26 @@ def test_a_shared_radar_card_no_longer_a_candidate_is_skipped(
     bought = [o.symbol for o in db_session.get(Simulation, created["id"]).orders]
     assert bought == ["BBB"]
     assert "AAA isn't a candidate any more" in caplog.text
+
+
+def test_a_rule_can_rank_by_clean_momentum(
+    client: TestClient, auth_headers: dict, db_session: Session, sample_user: User, run_jobs
+) -> None:
+    config = {"ticker": {"trendSign": "allUp"}, "sort": {"key": "cleanMomentum", "dir": "desc"}}
+    db_session.add(RadarPreset(id=9, user_id=sample_user.id, name="Clean", config=config))
+    db_session.commit()
+    rule = create_rule(client, auth_headers, name="Cleanest one", preset_id=9, top_n=1, rebalance_sessions=20)
+    created = start_backtest(client, auth_headers, rule).json()
+    run_jobs()
+
+    simulation = db_session.get(Simulation, created["id"])
+    assert simulation.status is SimulationStatus.REVEALED
+    (first, *_) = [o for o in simulation.orders if o.placed_on == START]
+    cards = radar_store.stored(db_session, START, "USD").instruments
+    rising = {
+        s: e.card.clean_momentum.score
+        for s, e in cards.items()
+        if all(lr.slope > 0 for lr in (e.card.linear_regression.lr20, e.card.linear_regression.lr50, e.card.linear_regression.lr200))
+    }
+    assert len(rising) >= 2 and all(score is not None for score in rising.values())
+    assert first.symbol == max(rising, key=rising.__getitem__)

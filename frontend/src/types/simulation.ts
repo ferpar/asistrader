@@ -266,6 +266,11 @@ export interface SimulationRegressionDTO {
 }
 
 /** An instrument's or the Benchmark's card on the Simulation Date, as the engine computed it. */
+export interface SimulationCleanFitDTO {
+  trend: number | null
+  r2: number | null
+}
+
 export interface SimulationCardDTO {
   /** The Symbol when Named, the alias when Blind ("Instrument 17", "Benchmark A"). */
   id: string
@@ -297,6 +302,13 @@ export interface SimulationCardDTO {
     divergence: { bearish: SimulationDivergenceDTO | null; bullish: SimulationDivergenceDTO | null }
   }
   momentum: { r1m: number | null; r3m: number | null; r6m: number | null; r1y: number | null; score: number | null } | null
+  clean_momentum: {
+    fit1m: SimulationCleanFitDTO
+    fit3m: SimulationCleanFitDTO
+    fit6m: SimulationCleanFitDTO
+    fit1y: SimulationCleanFitDTO
+    score: number | null
+  } | null
   error: string | null
 }
 

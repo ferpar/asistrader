@@ -27,14 +27,20 @@ export function classifyStructure(
   return 'mixed'
 }
 
+/** Every one of the ten pairs in bullish order: the score is the test, since ties also give the code "01234". */
+const STACKED_SCORE = 10
+
 function matchesStructure(indicator: TickerIndicators, filter: StructureCategory): boolean {
   if (filter === 'any') return true
+  if (filter === 'stacked') return indicator.sma.bullishScore === STACKED_SCORE
   return classifyStructure(indicator.sma.structure) === filter
 }
 
 function matchesTrend(indicator: TickerIndicators, filter: TrendSignFilter): boolean {
   if (filter === 'any') return true
-  const slope = indicator.linearRegression.lr50.slope
+  const { lr20, lr50, lr200 } = indicator.linearRegression
+  if (filter === 'allUp') return [lr20, lr50, lr200].every((lr) => lr.slope !== null && lr.slope > 0)
+  const slope = lr50.slope
   if (slope === null) return false
   return filter === 'up' ? slope > 0 : slope < 0
 }

@@ -25,6 +25,7 @@ describe('MEASURE_COLUMNS', () => {
   it('lists the measures in the shared column order', () => {
     expect(MEASURE_COLUMNS.map((c) => c.label)).toEqual([
       'Momentum',
+      'Clean Mom.',
       'r1M',
       'r3M',
       'r6M',
@@ -46,6 +47,8 @@ describe('MEASURE_COLUMNS', () => {
   it('reads each measure from an indicator set', () => {
     const ind = buildTickerIndicators('KO', climbing(), null)
     expect(measureValue(ind, 'momentum')).toBeCloseTo(0.63, 10)
+    expect(measureValue(ind, 'cleanMomentum')).toBe(ind.cleanMomentum.score)
+    expect(measureValue(ind, 'cleanMomentum')).toBeGreaterThan(0)
     expect(measureValue(ind, 'r1m')).toBeCloseTo(0.2, 10)
     expect(measureValue(ind, 'r3m')).toBeCloseTo(0.5, 10)
     expect(measureValue(ind, 'r6m')).toBeCloseTo(1.0, 10)
@@ -78,7 +81,7 @@ describe('MEASURE_COLUMNS', () => {
 })
 
 describe('measure colour rules', () => {
-  it.each<MeasureKey>(['momentum', 'r1m', 'r3m', 'r6m', 'r1y', 'lrSlope', 'trendRate'])(
+  it.each<MeasureKey>(['momentum', 'cleanMomentum', 'r1m', 'r3m', 'r6m', 'r1y', 'lrSlope', 'trendRate'])(
     '%s is green above zero, red below, neutral at zero',
     (key) => {
       expect(tone(key, 0.01)).toBe('positive')
@@ -101,7 +104,7 @@ describe('measure colour rules', () => {
   })
 
   it('covers every measure with one of the rules above', () => {
-    const covered = ['momentum', 'r1m', 'r3m', 'r6m', 'r1y', 'lrSlope', 'trendRate', 'rsi', 'bullish', 'lrR2']
+    const covered = ['momentum', 'cleanMomentum', 'r1m', 'r3m', 'r6m', 'r1y', 'lrSlope', 'trendRate', 'rsi', 'bullish', 'lrR2']
     expect(MEASURE_COLUMNS.map((c) => c.key).sort()).toEqual([...covered].sort())
   })
 })

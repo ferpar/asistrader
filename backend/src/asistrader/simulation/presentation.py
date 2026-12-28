@@ -48,6 +48,8 @@ from asistrader.models.schemas import (
     SimulationDivergenceSchema,
     SimulationDivergencesSchema,
     SimulationLastCloseSchema,
+    SimulationCleanFitSchema,
+    SimulationCleanMomentumSchema,
     SimulationMomentumSchema,
     SimulationPivotSchema,
     SelectionRuleSchema,
@@ -76,7 +78,7 @@ from asistrader.simulation.calendar import horizon_date
 from asistrader.simulation.players import PlayerId
 from asistrader.simulation.split_basis import rebasis
 from asistrader.simulation.engine.cards import RadarCard
-from asistrader.simulation.engine.indicators import DivergenceLine, LinearRegression, RsiPivot
+from asistrader.simulation.engine.indicators import CleanFit, DivergenceLine, LinearRegression, RsiPivot
 from asistrader.simulation.engine.baselines import Score
 from asistrader.simulation.engine.radar import SimulationCard, SimulationRadar
 from asistrader.simulation.engine.reveal import RevealScores
@@ -304,7 +306,11 @@ def present_card(entry: SimulationCard, look: _Look) -> SimulationCardSchema:
             strength=line.strength,
         )
 
-    sma, changes, lr, rsi, m = card.sma, card.price_changes, card.linear_regression, card.rsi, card.momentum
+    def fit(f: CleanFit) -> SimulationCleanFitSchema:
+        return SimulationCleanFitSchema(trend=f.trend, r2=f.r2)
+
+    sma, changes, lr, rsi = card.sma, card.price_changes, card.linear_regression, card.rsi
+    m, clean = card.momentum, card.clean_momentum
     return SimulationCardSchema(
         id=look.id,
         symbol=look.symbol,
@@ -352,6 +358,15 @@ def present_card(entry: SimulationCard, look: _Look) -> SimulationCardSchema:
         momentum=None
         if m is None
         else SimulationMomentumSchema(r1m=m.r1m, r3m=m.r3m, r6m=m.r6m, r1y=m.r1y, score=m.score),
+        clean_momentum=None
+        if clean is None
+        else SimulationCleanMomentumSchema(
+            fit1m=fit(clean.fit1m),
+            fit3m=fit(clean.fit3m),
+            fit6m=fit(clean.fit6m),
+            fit1y=fit(clean.fit1y),
+            score=clean.score,
+        ),
         error=card.error,
     )
 

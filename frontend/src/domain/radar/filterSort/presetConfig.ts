@@ -46,8 +46,8 @@ const TRADE_KEYS = [
 // Accepted values per enum field. Anything outside these sets is treated as
 // corrupt input on apply and falls back to the default.
 const ALLOWED = {
-  structure: ['any', 'bullish', 'bearish', 'mixed'],
-  trendSign: ['any', 'up', 'down'],
+  structure: ['any', 'stacked', 'bullish', 'bearish', 'mixed'],
+  trendSign: ['any', 'up', 'allUp', 'down'],
   momentum: ['any', 'positive', 'negative'],
   rsiZone: ['any', 'overbought', 'oversold', 'neutral'],
   divergence: ['any', 'present', 'bullish', 'bearish', 'none'],

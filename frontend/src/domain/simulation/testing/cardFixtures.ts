@@ -48,6 +48,13 @@ export function cardDTO(overrides: Partial<SimulationCardDTO> = {}): SimulationC
       },
     },
     momentum: { r1m: 0.05, r3m: 0.1, r6m: 0.2, r1y: 0.3, score: 0.12 },
+    clean_momentum: {
+      fit1m: { trend: 0.04, r2: 0.5 },
+      fit3m: { trend: 0.1, r2: 0.8 },
+      fit6m: { trend: 0.2, r2: 0.9 },
+      fit1y: { trend: 0.3, r2: 0.95 },
+      score: 0.11,
+    },
     error: null,
     ...overrides,
   }
@@ -87,7 +94,7 @@ export function radarDTO(overrides: Partial<SimulationRadarResponse> = {}): Simu
     sessions_elapsed: 0,
     date: '2019-03-05',
     instruments: [cardDTO()],
-    benchmark: cardDTO({ id: '^GSPC', symbol: '^GSPC', name: 'S&P 500', momentum: null }),
+    benchmark: cardDTO({ id: '^GSPC', symbol: '^GSPC', name: 'S&P 500', momentum: null, clean_momentum: null }),
     ...overrides,
   }
 }
