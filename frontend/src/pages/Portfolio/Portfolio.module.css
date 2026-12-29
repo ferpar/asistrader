@@ -534,3 +534,57 @@
   text-align: right;
   font-variant-numeric: tabular-nums;
 }
+
+/* The Payout Simulation's inputs and the figures calculated from them. */
+.simulationInputs {
+  margin-bottom: 0.75rem;
+  font-size: 0.85rem;
+}
+
+.simulationInputs .link {
+  margin-bottom: 0;
+}
+
+.simulationAmount {
+  width: 8rem;
+}
+
+/* The chart scales with its width: capped, or its text outgrows the page's. */
+.simulationChart {
+  max-width: 60rem;
+}
+
+.simulationFigure {
+  color: var(--color-text);
+  font-variant-numeric: tabular-nums;
+}
+
+/* The Payout Simulation's table: years across, so the row names stay in view
+ * while the years scroll sideways, on phones too (unlike the docked columns). */
+.table th.simulationRow {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  border-right: 2px solid var(--color-border);
+}
+
+.table tbody th.simulationRow {
+  background: var(--color-bg);
+  font-weight: normal;
+}
+
+.table tbody tr:hover th.simulationRow {
+  background: var(--color-table-row-hover);
+}
+
+.table tbody tr.simulationBlock th.simulationRow,
+.table tbody tr.simulationBlock td {
+  background: var(--color-surface-hover);
+  font-weight: 600;
+}
+
+.table tbody tr.simulationPv th.simulationRow {
+  color: var(--color-text-muted);
+  font-size: 0.85rem;
+  font-style: italic;
+}
