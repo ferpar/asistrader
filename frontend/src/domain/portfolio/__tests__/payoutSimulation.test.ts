@@ -33,7 +33,7 @@ describe('simulatePayouts', () => {
     expect(years[9].endDate).toBe('2036-12-27')
   })
 
-  it("matches the spreadsheet's block without dividends", () => {
+  it("matches the spreadsheet's block without Cash Out", () => {
     const { years, finalValueWithoutCashOut } = simulate()
 
     expectClose(
@@ -47,7 +47,7 @@ describe('simulatePayouts', () => {
     expect(finalValueWithoutCashOut).toBeCloseTo(7231366.3744, 2)
   })
 
-  it("matches the spreadsheet's totals with a flat dividend, each before its year's Cash Out", () => {
+  it("matches the spreadsheet's totals with a flat Cash Out, each before its year's", () => {
     const { years } = simulate()
 
     expect(years.map((y) => y.withCashOut.cashOut)).toEqual(Array(10).fill(60000))
@@ -98,6 +98,12 @@ describe('simulatePayouts', () => {
 
     expectClose(sim.years.map((y) => y.withCashOut.reinvestedGain), Array(10).fill(0))
     expect(sim.finalValue).toBeCloseTo(250000)
+  })
+
+  it('reinvests exactly 0, without float residue, when the whole gain is cashed out', () => {
+    const { years } = simulate({ startValue: 276142.95, rate: 0.5511, payoutRatio: 1 })
+
+    expect(years.map((y) => y.withCashOut.reinvestedGain)).toEqual(Array(10).fill(0))
   })
 
   it.each(['flat', 'share'] as const)('cashes nothing out of a loss (%s)', (cashOutRule) => {

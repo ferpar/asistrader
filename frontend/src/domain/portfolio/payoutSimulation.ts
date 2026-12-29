@@ -85,14 +85,17 @@ export function simulatePayouts({
     const gain = value * rate
     const cashOut = cashOutRule === 'flat' ? flatCashOut : cashOutOf(gain)
     const totalValue = value + gain
+    // Cashing out the whole gain leaves exactly 0, not a float residue that would show as "-$0".
+    const kept = gain - cashOut
+    const reinvestedGain = Math.abs(kept) < value * 1e-9 ? 0 : kept
     years.push({
       year,
       endDate: anniversary(start, year),
       withoutCashOut: { totalValue: untouched, gain: untouchedGain },
-      withCashOut: { totalValue, gain, cashOut, reinvestedGain: gain - cashOut },
+      withCashOut: { totalValue, gain, cashOut, reinvestedGain },
     })
     totalCashOut += cashOut
-    value = totalValue - cashOut
+    value += reinvestedGain
   }
 
   return { years, totalCashOut, finalValue: value, finalValueWithoutCashOut: untouched }
