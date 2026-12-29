@@ -4,6 +4,7 @@ import { XAxis, YAxis } from './Axes'
 import { ChartTooltip, useTooltip } from './ChartTooltip'
 import { swatchBackground } from './RebasedLineChart'
 import { usePersistedChoice } from '../../hooks/usePersistedChoice'
+import { Segmented } from '../Segmented'
 import type { VigorHistory } from '../../domain/vigor/types'
 import {
   DEFAULT_ORDER,
@@ -205,35 +206,6 @@ export function VigorRankingChart({
         </p>
       )}
     </figure>
-  )
-}
-
-function Segmented<T extends string>({
-  label,
-  options,
-  value,
-  onChange,
-}: {
-  label: string
-  options: readonly (readonly [T, string])[]
-  value: T
-  onChange: (value: T) => void
-}) {
-  return (
-    <div className={styles.segmented} role="group" aria-label={label}>
-      <span className={styles.segmentedLabel}>{label}</span>
-      {options.map(([v, text]) => (
-        <button
-          key={v}
-          type="button"
-          className={v === value ? `${styles.segment} ${styles.segmentOn}` : styles.segment}
-          aria-pressed={v === value}
-          onClick={() => onChange(v)}
-        >
-          {text}
-        </button>
-      ))}
-    </div>
   )
 }
 

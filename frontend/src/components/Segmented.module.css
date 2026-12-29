@@ -1,0 +1,31 @@
+.segmented {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.segmentedLabel {
+  color: var(--color-text-muted);
+  margin-right: 2px;
+}
+
+.segment {
+  padding: 2px 9px;
+  border: 1px solid var(--color-border);
+  border-radius: 12px;
+  background: none;
+  font: inherit;
+  color: var(--color-text-muted);
+  cursor: pointer;
+}
+
+.segment:hover {
+  border-color: var(--color-text-muted);
+}
+
+.segmentOn {
+  color: var(--color-text);
+  border-color: var(--color-text-muted);
+  background-color: var(--color-bg);
+  font-weight: 600;
+}
