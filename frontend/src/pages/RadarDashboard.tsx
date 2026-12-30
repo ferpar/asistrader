@@ -8,6 +8,10 @@ import { RadarBenchmarkCard } from '../components/radar/RadarBenchmarkCard'
 import { RadarFilterBar } from '../components/radar/RadarFilterBar'
 import { RadarPresetMenu } from '../components/radar/RadarPresetMenu'
 import { RadarFlatTradeRow } from '../components/radar/RadarFlatTradeRow'
+import { StaleClosesNotice } from '../components/StaleClosesNotice'
+import { lastClose } from '../domain/radar/lastClose'
+import { mostlyStaleCloses } from '../domain/shared/staleClose'
+import { parseDateOnly } from '../utils/dateOnly'
 import { useRadarView } from '../hooks/useRadarView'
 import styles from './RadarDashboard.module.css'
 
@@ -20,6 +24,11 @@ export const RadarDashboard = observer(function RadarDashboard() {
     setSelectedTicker('')
     radar.addTickerSymbol(symbol)
   }
+
+  const closeDates = [...radar.indicators, ...radar.benchmarkIndicators].flatMap((ind) => {
+    const last = lastClose(ind.datedCloses)
+    return last ? [parseDateOnly(last.date)] : []
+  })
 
   const renderTickersSection = () => {
     if (radar.indicators.length === 0 && !radar.loading) {
@@ -117,6 +126,7 @@ export const RadarDashboard = observer(function RadarDashboard() {
       </div>
 
       {radar.error && <div className={styles.error}>{radar.error}</div>}
+      <StaleClosesNotice closes={mostlyStaleCloses(closeDates, new Date())} subject="instruments" />
 
       <div className={styles.section}>
         <h3 className={styles.sectionHeading}>Benchmarks</h3>

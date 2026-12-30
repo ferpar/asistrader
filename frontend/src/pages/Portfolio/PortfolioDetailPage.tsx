@@ -5,6 +5,8 @@ import { fmtMoney, fmtXirr } from '../../components/portfolio/format'
 import { signClass } from '../../components/portfolio/signClass'
 import type { ClosedLot, PortfolioSummary, PortfolioTransaction } from '../../domain/portfolio/types'
 import type { Vigor } from '../../domain/vigor/types'
+import { StaleClosesNotice } from '../../components/StaleClosesNotice'
+import { staleCloses } from '../../domain/shared/staleClose'
 import { VigorChip } from '../../components/table/VigorCell'
 import { useGradeSetting } from '../../components/table/useGradeSetting'
 import { ClosedLotsTable } from './ClosedLotsTable'
@@ -117,6 +119,12 @@ export const PortfolioDetailPage = observer(function PortfolioDetailPage({
       {error && <p className={styles.error}>{error}</p>}
       {actionError && <p className={styles.error}>{actionError}</p>}
 
+      {summary && (
+        <StaleClosesNotice
+          closes={staleCloses(summary.holdings.map((h) => h.lastPriceDate), new Date())}
+          subject="Holdings"
+        />
+      )}
       {summary && <SummaryKpis summary={summary} vigor={vigor} />}
 
       {/* Side by side on wide screens, stacked on narrow ones. */}

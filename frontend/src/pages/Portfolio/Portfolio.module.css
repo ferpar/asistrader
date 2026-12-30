@@ -593,3 +593,16 @@
   font-size: 0.85rem;
   font-style: italic;
 }
+
+/* The date of the close a Holding is priced at. */
+.priceDate {
+  display: block;
+  color: var(--color-text-muted);
+  white-space: nowrap;
+}
+
+.staleDate {
+  color: var(--color-warning-dark);
+  font-weight: 600;
+  cursor: help;
+}

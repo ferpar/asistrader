@@ -73,7 +73,8 @@ import type { Ticker } from '../../domain/ticker/types'
 import { detailsOf, identifiersOf } from '../../domain/ticker/instrumentDetails'
 import { targetPaceSortValue, type TargetPace } from '../../domain/targetPace/targetPace'
 import { holdingTargetPace } from '../../domain/targetPace/holdingYear'
-import { localTodayIso } from '../../utils/dateOnly'
+import { isCloseStale } from '../../domain/shared/staleClose'
+import { formatDayMonth, localTodayIso } from '../../utils/dateOnly'
 import { fmtDate, fmtOptionalPct, fmtPrice, fmtUnits } from './format'
 import { GradeMap } from './GradeMap'
 import { HoldingBasketLinks } from './HoldingBasketLinks'
@@ -441,8 +442,9 @@ export const HoldingsTable = observer(function HoldingsTable({
         <ExchangeCell ticker={row.ticker} emptyClassName={styles.muted} />
         <MarketCell ticker={row.ticker} emptyClassName={styles.muted} />
         <td className={styles.num}>{fmtUnits(h.units)}</td>
-        <td className={styles.num} title={fmtDate(h.lastPriceDate)}>
+        <td className={styles.num}>
           {fmtPrice(h.lastPrice)} <span className={styles.muted}>{h.currency}</span>
+          <PriceDate date={h.lastPriceDate} />
         </td>
         <td className={styles.num}>{fmtMoney(h.cost.toNumber(), currency)}</td>
         <td className={styles.num}>{fmtMoney(h.value.toNumber(), currency)}</td>
@@ -618,3 +620,21 @@ export const HoldingsTable = observer(function HoldingsTable({
     </>
   )
 })
+
+/** The date of the close a Holding is priced at, highlighted when it's stale. */
+function PriceDate({ date }: { date: Date }) {
+  const stale = isCloseStale(date, new Date())
+  return (
+    <small
+      className={`${styles.priceDate} ${stale ? styles.staleDate : ''}`}
+      title={
+        stale
+          ? `Stale: no close stored since ${fmtDate(date)}`
+          : `Priced at the close of ${fmtDate(date)}`
+      }
+      data-stale={stale || undefined}
+    >
+      {formatDayMonth(date)}
+    </small>
+  )
+}
