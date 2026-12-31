@@ -1,0 +1,120 @@
+/* The Grade Map scales with its width: capped, or its text outgrows the page's. */
+.map {
+  max-width: 72rem;
+}
+
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.25rem 1rem;
+}
+
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1rem;
+  font-size: 0.8rem;
+}
+
+.axisSelect {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  color: var(--color-text-muted);
+}
+
+.muted {
+  color: var(--color-text-muted);
+  font-weight: 400;
+}
+
+.note {
+  margin: 6px 0 0;
+  font-size: 0.75rem;
+  color: var(--color-text-muted);
+}
+
+.frame {
+  fill: none;
+  stroke: var(--color-border);
+}
+
+.zero {
+  stroke: var(--color-text-muted);
+  opacity: 0.8;
+}
+
+.threshold {
+  stroke: var(--color-text-muted);
+  stroke-dasharray: 5 4;
+}
+
+.band {
+  fill: var(--color-text-muted);
+  opacity: 0.12;
+}
+
+.corner {
+  font-size: 0.7rem;
+  font-style: italic;
+  fill: var(--color-text-muted);
+}
+
+.point {
+  cursor: pointer;
+}
+
+.point:focus {
+  outline: none;
+}
+
+/* The Grade's hues are the table's chips' (GradeCell.module.css). */
+.mark {
+  fill: hsl(var(--grade-hue) 65% 42% / 55%);
+  stroke: hsl(var(--grade-hue) 70% 32%);
+  stroke-width: 1.25;
+}
+
+:global([data-theme='dark']) .mark {
+  stroke: hsl(var(--grade-hue) 70% 62%);
+}
+
+.A {
+  --grade-hue: 120;
+}
+
+.B {
+  --grade-hue: 40;
+}
+
+.C {
+  --grade-hue: 0;
+}
+
+/* Hollow, but still a target for the pointer. */
+.mark.none,
+:global([data-theme='dark']) .mark.none {
+  fill: transparent;
+  stroke: var(--color-text-muted);
+}
+
+.point:hover .mark,
+.point:focus-visible .mark {
+  stroke: var(--color-text);
+  stroke-width: 2.5;
+}
+
+/* placeLabels (gradeMapLayout.ts) estimates widths for this size. */
+.label {
+  font-size: 11px;
+  font-weight: 600;
+  fill: var(--color-text);
+  paint-order: stroke;
+  stroke: var(--color-surface);
+  stroke-width: 3px;
+  stroke-linejoin: round;
+  pointer-events: none;
+}

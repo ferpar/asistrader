@@ -16,6 +16,10 @@ export interface TooltipState {
   /** Anchor y, 0–100, as a percentage of the chart's viewBox height. */
   yPct: number
   title?: string
+  /** A line of text under the title. */
+  note?: string
+  /** Hang the tooltip below its anchor (a tall one near the top of its chart). */
+  below?: boolean
   rows: TooltipRow[]
 }
 
@@ -37,11 +41,12 @@ export function ChartTooltip({ tooltip }: { tooltip: TooltipState | null }) {
   const top = Math.min(90, Math.max(4, tooltip.yPct))
   return (
     <div
-      className={styles.tooltip}
+      className={`${styles.tooltip} ${tooltip.below ? styles.tooltipBelow : ''}`}
       style={{ left: `${left}%`, top: `${top}%` }}
       role="tooltip"
     >
       {tooltip.title && <div className={styles.tooltipTitle}>{tooltip.title}</div>}
+      {tooltip.note && <div className={styles.tooltipNote}>{tooltip.note}</div>}
       {tooltip.rows.map((r) => (
         <div key={r.label} className={styles.tooltipRow}>
           <span className={styles.tooltipLabel}>{r.label}</span>

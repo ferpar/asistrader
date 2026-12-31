@@ -688,3 +688,25 @@ describe('HoldingsTable Exchange, Market and Asset Class', () => {
     expect(within(filterBar()).getByText('3 of 4')).toBeTruthy()
   })
 })
+
+describe('HoldingsTable Grade Map', () => {
+  beforeEach(() => localStorage.clear())
+
+  it('scrolls to the row of the Holding picked on the map, and highlights it', () => {
+    const scrolled: Element[] = []
+    const original = Element.prototype.scrollIntoView
+    Element.prototype.scrollIntoView = function (this: Element) {
+      scrolled.push(this)
+    }
+    try {
+      const gaining = { ...SPY, unrealizedGainPct: 0.3 }
+      renderTable([gaining, QQQ], [ETF_GROUP], { SPY: vigorOf(64) })
+      fireEvent.click(screen.getByRole('button', { name: /^SPY, No Grade/ }))
+      expect(scrolled).toEqual([rowOf('SPY')])
+      expect(rowOf('SPY').className).toContain('pickedRow')
+      expect(rowOf('QQQ').className).not.toContain('pickedRow')
+    } finally {
+      Element.prototype.scrollIntoView = original
+    }
+  })
+})

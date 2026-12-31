@@ -2,18 +2,10 @@ import { fmtConviction } from '../../domain/conviction/format'
 import { fmtVigorThreshold } from '../../domain/grade/grade'
 import type { Agreement, Grade, GradeInput, Reading } from '../../domain/grade/types'
 import { fmtPct } from '../portfolio/format'
-import { GRADE_MEANING } from './gradeColumn'
+import { gradeTitle, type GradeLabels } from './gradeColumn'
 import { useAnchoredPopover } from './useAnchoredPopover'
 import vigorStyles from './VigorCell.module.css'
 import styles from './GradeCell.module.css'
-
-/** How the table names its return and its average ("Unrealized Gain", "Holdings’"). */
-export interface GradeLabels {
-  /** The return the Grade reads: a Holding's Unrealized Gain, a Basket member's Momentum Score. */
-  returnLabel: string
-  /** Whose Vigor an average threshold averages, as a possessive ("Holdings’", "Members’"). */
-  averageOf: string
-}
 
 const READING: Record<Reading, string> = { rising: '▲ rising', falling: '▼ falling', neutral: '● neutral' }
 const AGREEMENT: Record<Agreement, string> = {
@@ -29,15 +21,6 @@ function missingText(input: GradeInput, labels: GradeLabels): string {
   if (input === 'return') return `no ${labels.returnLabel} yet`
   if (input === 'vigor') return 'not scored'
   return 'none set'
-}
-
-function title(grade: Grade, labels: GradeLabels): string {
-  if (grade.letter) return `Grade ${grade.letter}: ${GRADE_MEANING[grade.letter]}`
-  if (grade.missing.length > 0) {
-    const names = grade.missing.map((m) => (m === 'return' ? labels.returnLabel : m === 'vigor' ? 'Vigor' : 'Conviction'))
-    return `No Grade: missing ${names.join(', ')}`
-  }
-  return 'No Grade: no Vigor to average for the threshold'
 }
 
 /**
@@ -79,12 +62,12 @@ export function GradeCell({
         {...anchorProps}
         className={`${styles.chip} ${letter ? styles[letter] : styles.none}`}
         tabIndex={0}
-        aria-label={title(grade, labels)}
+        aria-label={gradeTitle(grade, labels)}
       >
         {text}
         {pos && (
           <span ref={popRef} className={vigorStyles.popover} style={{ left: pos.left, top: pos.top }} role="tooltip">
-            <span className={vigorStyles.popoverTitle}>{title(grade, labels)}</span>
+            <span className={vigorStyles.popoverTitle}>{gradeTitle(grade, labels)}</span>
             <table className={vigorStyles.breakdown}>
               <thead>
                 <tr>

@@ -20,6 +20,24 @@ export const GRADE_MEANING: Record<GradeLetter, string> = {
   C: 'a candidate to exit',
 }
 
+/** How the table names its return and its average ("Unrealized Gain", "Holdings’"). */
+export interface GradeLabels {
+  /** The return the Grade reads: a Holding's Unrealized Gain, a Basket member's Momentum Score. */
+  returnLabel: string
+  /** Whose Vigor an average threshold averages, as a possessive ("Holdings’", "Members’"). */
+  averageOf: string
+}
+
+/** A Grade in words: its letter's meaning, or the inputs it lacks. */
+export function gradeTitle(grade: Grade, labels: GradeLabels): string {
+  if (grade.letter) return `Grade ${grade.letter}: ${GRADE_MEANING[grade.letter]}`
+  if (grade.missing.length > 0) {
+    const names = grade.missing.map((m) => (m === 'return' ? labels.returnLabel : m === 'vigor' ? 'Vigor' : 'Conviction'))
+    return `No Grade: missing ${names.join(', ')}`
+  }
+  return 'No Grade: no Vigor to average for the threshold'
+}
+
 const NONE = 'none'
 
 export { gradeSortValue }
