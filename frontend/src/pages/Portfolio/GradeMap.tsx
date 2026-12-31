@@ -1,7 +1,7 @@
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import { symbol, symbolCircle, symbolSquare, symbolTriangle, type NumberValue } from 'd3'
 import { XAxis, YAxis } from '../../components/charts/Axes'
-import { ChartTooltip, useTooltip, type TooltipRow } from '../../components/charts/ChartTooltip'
+import { ChartTooltip, type TooltipRow, type TooltipState } from '../../components/charts/ChartTooltip'
 import chartStyles from '../../components/charts/charts.module.css'
 import { measureColumn, measureValue, type MeasureKey } from '../../components/table/measureColumns'
 import { gradeTitle, type GradeLabels } from '../../components/table/gradeColumn'
@@ -18,9 +18,9 @@ import {
   MAP_AXES,
   MAP_AXIS_KEYS,
   MAP_H,
-  MAP_M,
   MAP_W,
   mapAxis,
+  PLOT,
   placeLabels,
   type GradeMapRow,
   type MapAxis,
@@ -29,10 +29,7 @@ import {
 } from './gradeMapLayout'
 import styles from './GradeMap.module.css'
 
-const LEFT = MAP_M.left
-const RIGHT = MAP_W - MAP_M.right
-const TOP = MAP_M.top
-const BOTTOM = MAP_H - MAP_M.bottom
+const { left: LEFT, right: RIGHT, top: TOP, bottom: BOTTOM } = PLOT
 
 const SHAPES = { A: symbolCircle, B: symbolSquare, C: symbolTriangle }
 const LEGEND: { letter: GradeLetter | null; text: string }[] = [
@@ -73,6 +70,7 @@ export function GradeMap<R extends GradeMapRow>({
   threshold,
   labels,
   loading = false,
+  measureGap,
   onSelect,
 }: {
   /** The Holdings to show (those matching the table's filters). */
@@ -84,11 +82,15 @@ export function GradeMap<R extends GradeMapRow>({
   labels: GradeLabels
   /** Some measures may still be on their way. */
   loading?: boolean
+  /** Why a Holding has no radar measure (Momentum Score, Bullish, ...). */
+  measureGap: (row: R) => string
   onSelect: (ticker: string) => void
 }) {
   const [xKey, setXKey] = usePersistedChoice<MapAxisKey>('chart:gradeMap:x', MAP_AXIS_KEYS, DEFAULT_X)
   const [yKey, setYKey] = usePersistedChoice<MapAxisKey>('chart:gradeMap:y', MAP_AXIS_KEYS, DEFAULT_Y)
-  const { tooltip, show, hide } = useTooltip()
+  // The Holdings under the pointer and the keyboard focus; the pointer's is described.
+  const [hovered, setHovered] = useState<string | null>(null)
+  const [focused, setFocused] = useState<string | null>(null)
   const xAxis = mapAxis(xKey)
   const yAxis = mapAxis(yKey)
 
@@ -119,7 +121,12 @@ export function GradeMap<R extends GradeMapRow>({
 
   const gradeText = (row: R) => (row.grade.letter === null && loading ? 'Grade: measuring…' : gradeTitle(row.grade, labels))
 
-  const showPoint = (p: MapPoint<R>) => {
+  const gapText = (row: R, axis: MapAxis) => {
+    const reason = axis.missing === undefined ? measureGap(row) : axis.key === 'vigor' && loading ? 'measuring…' : axis.missing
+    return `no ${axis.label}: ${reason}`
+  }
+
+  const describe = (p: MapPoint<R>): TooltipState => {
     const h = p.row.holding
     const measures = TOOLTIP_MEASURES.map((key): TooltipRow => {
       const value = measureValue(p.row.indicators, key)
@@ -130,7 +137,7 @@ export function GradeMap<R extends GradeMapRow>({
       const value = axis.value(p.row)
       return { label: axis.label, value: value === null ? '—' : axis.format(value) }
     }
-    show({
+    return {
       xPct: (p.cx / MAP_W) * 100,
       yPct: (p.cy / MAP_H) * 100,
       below: p.cy < MAP_H / 2,
@@ -145,8 +152,9 @@ export function GradeMap<R extends GradeMapRow>({
         own('daysOpen'),
         ...measures,
       ],
-    })
+    }
   }
+  const described = points.find((p) => p.ticker === hovered) ?? points.find((p) => p.ticker === focused)
 
   const axisSelect = (name: string, value: MapAxisKey, change: (key: MapAxisKey) => void) => (
     <label className={styles.axisSelect}>
@@ -196,8 +204,8 @@ export function GradeMap<R extends GradeMapRow>({
             aria-label={`Holdings by ${xAxis.label} and ${yAxis.label}`}
           >
             <rect className={styles.frame} x={LEFT} y={TOP} width={RIGHT - LEFT} height={BOTTOM - TOP} />
-            <Guides axis={xAxis} scale={x} vertical threshold={threshold} />
-            <Guides axis={yAxis} scale={y} vertical={false} threshold={threshold} />
+            <Guides axis={xAxis} scale={x} vertical threshold={threshold} averageOf={labels.averageOf} />
+            <Guides axis={yAxis} scale={y} vertical={false} threshold={threshold} averageOf={labels.averageOf} />
             <GradeCorners xKey={xKey} yKey={yKey} x={x} y={y} threshold={threshold} />
             <XAxis scale={x} top={BOTTOM} ticks={8} format={tickFormat(xAxis, x, 8)} />
             <YAxis scale={y} left={LEFT} ticks={6} format={tickFormat(yAxis, y, 6)} />
@@ -219,10 +227,10 @@ export function GradeMap<R extends GradeMapRow>({
                 role="button"
                 tabIndex={0}
                 aria-label={`${p.ticker}, ${gradeText(p.row)}. Show in the table`}
-                onMouseEnter={() => showPoint(p)}
-                onMouseLeave={hide}
-                onFocus={() => showPoint(p)}
-                onBlur={hide}
+                onMouseEnter={() => setHovered(p.ticker)}
+                onMouseLeave={() => setHovered(null)}
+                onFocus={() => setFocused(p.ticker)}
+                onBlur={() => setFocused(null)}
                 onClick={() => onSelect(p.ticker)}
                 onKeyDown={(e) => {
                   if (e.key !== 'Enter' && e.key !== ' ') return
@@ -239,7 +247,7 @@ export function GradeMap<R extends GradeMapRow>({
               </text>
             ))}
           </svg>
-          <ChartTooltip tooltip={tooltip} />
+          <ChartTooltip tooltip={described ? describe(described) : null} />
         </div>
       )}
 
@@ -259,9 +267,9 @@ export function GradeMap<R extends GradeMapRow>({
           Off the scale, at the edge: {pinned.map((p) => `${p.ticker} ${pinnedText(p, xAxis, yAxis)}`).join(', ')}
         </p>
       )}
-      {missing.length > 0 && !loading && (
+      {missing.length > 0 && (
         <p className={styles.note}>
-          Not on the map: {missing.map((m) => `${m.row.holding.ticker} (${m.reasons.join('; ')})`).join(', ')}
+          Not on the map: {missing.map((m) => `${m.row.holding.ticker} (${m.axes.map((axis) => gapText(m.row, axis)).join('; ')})`).join(', ')}
         </p>
       )}
     </figure>
@@ -281,11 +289,13 @@ function Guides({
   scale,
   vertical,
   threshold,
+  averageOf,
 }: {
   axis: MapAxis
   scale: Scale
   vertical: boolean
   threshold: ResolvedVigorThreshold
+  averageOf: string
 }) {
   const guide = (value: number, className: string) => {
     const at = scale(value)
@@ -302,7 +312,7 @@ function Guides({
     : { x: LEFT, y: to, width: RIGHT - LEFT, height: from - to }
   return (
     <g>
-      <title>{`Vigor Threshold: ${fmtVigorThreshold(threshold, 'Holdings’')}`}</title>
+      <title>{`Vigor Threshold: ${fmtVigorThreshold(threshold, averageOf)}`}</title>
       {threshold.margin > 0 && <rect className={styles.band} data-testid="vigor-band" {...band} />}
       {guide(threshold.center, styles.threshold)}
     </g>

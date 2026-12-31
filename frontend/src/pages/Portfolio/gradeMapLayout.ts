@@ -1,4 +1,4 @@
-import { quantileSorted, scaleLinear, type ScaleLinear } from 'd3'
+import { median, scaleLinear, type ScaleLinear } from 'd3'
 import { fmtPct, fmtXirr } from '../../components/portfolio/format'
 import { measureColumn, measureValue, type MeasureKey } from '../../components/table/measureColumns'
 import { vigorScore } from '../../components/table/vigorColumn'
@@ -40,8 +40,8 @@ export interface MapAxis {
   domain?: [number, number]
   /** The measure can be negative: 0 is a guide, and has room on both sides. */
   signed?: boolean
-  /** Why a Holding may have no value. */
-  missing: string
+  /** Why a Holding may have no value; left out for a radar measure, whose reason is the row's. */
+  missing?: string
 }
 
 const finite = (value: number | null | undefined): number | null =>
@@ -59,7 +59,6 @@ function measureAxis(
     value: (row) => finite(measureValue(row.indicators, key)),
     format: column.format,
     percent: column.percent,
-    missing: `no ${label}: not enough price history`,
     ...rest,
   }
 }
@@ -76,7 +75,7 @@ export const MAP_AXES: readonly MapAxis[] = [
     value: (row) => finite(vigorScore(row.vigor)),
     format: (v) => v.toFixed(0),
     domain: [0, 100],
-    missing: 'no Vigor: not scored',
+    missing: 'not scored',
   },
   {
     key: 'gain',
@@ -85,7 +84,7 @@ export const MAP_AXES: readonly MapAxis[] = [
     format: fmtPct,
     percent: true,
     signed: true,
-    missing: 'no Unrealized Gain %',
+    missing: 'no cost to compare with',
   },
   {
     key: 'xirr',
@@ -94,14 +93,14 @@ export const MAP_AXES: readonly MapAxis[] = [
     format: fmtXirr,
     percent: true,
     signed: true,
-    missing: 'no XIRR: it needs a Lot at least 30 days old',
+    missing: 'under 30 days old, or no solution exists',
   },
   {
     key: 'daysOpen',
     label: 'Days open',
     value: (row) => finite(row.holding.weightedDaysOpen),
     format: (v) => v.toFixed(0),
-    missing: 'no Days open',
+    missing: 'no Lots',
   },
   measureAxis('momentum', 'Momentum Score', { signed: true }),
   measureAxis('cleanMomentum', 'Clean Momentum', { signed: true }),
@@ -119,20 +118,18 @@ export const DEFAULT_Y: MapAxisKey = 'gain'
 export const mapAxis = (key: MapAxisKey): MapAxis => MAP_AXES.find((a) => a.key === key)!
 
 /**
- * The range that shows the bulk of `values`. One far outside it (over 3
- * interquartile ranges beyond the quartiles) is left out, to be pinned to the
- * edge, but only when keeping it would squash the others into less than half
- * the axis. 0 is always in the range.
+ * The range that shows the bulk of `values`. One far outside it (over 7 times
+ * the median distance to the median, which works for a handful of Holdings
+ * too) is left out, to be pinned to the edge, but only when keeping it would
+ * squash the others into less than half the axis. 0 is always in the range.
  */
 export function fitDomain(values: readonly number[], signed: boolean): [number, number] {
-  const sorted = [...values].sort((a, b) => a - b)
-  const span = (of: number[]): [number, number] => [Math.min(0, ...of), Math.max(0, ...of)]
-  let [lo, hi] = span(sorted)
-  if (sorted.length > 0) {
-    const q1 = quantileSorted(sorted, 0.25)!
-    const q3 = quantileSorted(sorted, 0.75)!
-    const fence = 3 * (q3 - q1)
-    const [bulkLo, bulkHi] = span(sorted.filter((v) => v >= q1 - fence && v <= q3 + fence))
+  const span = (of: readonly number[]): [number, number] => [Math.min(0, ...of), Math.max(0, ...of)]
+  let [lo, hi] = span(values)
+  const middle = median(values)
+  if (middle !== undefined) {
+    const fence = 7 * median(values, (v) => Math.abs(v - middle))!
+    const [bulkLo, bulkHi] = span(values.filter((v) => Math.abs(v - middle) <= fence))
     if (bulkHi > bulkLo && hi - lo > 2 * (bulkHi - bulkLo)) [lo, hi] = [bulkLo, bulkHi]
   }
   if (hi === lo) return signed ? [-0.1, 0.1] : [0, 1]
@@ -146,7 +143,8 @@ export type Pin = 'low' | 'high' | null
 export const MAP_W = 960
 export const MAP_H = 480
 export const MAP_M = { top: 20, right: 32, bottom: 46, left: 64 }
-const PLOT = { left: MAP_M.left, right: MAP_W - MAP_M.right, top: MAP_M.top, bottom: MAP_H - MAP_M.bottom }
+/** The plot's edges inside the margins. */
+export const PLOT = { left: MAP_M.left, right: MAP_W - MAP_M.right, top: MAP_M.top, bottom: MAP_H - MAP_M.bottom }
 /** Smallest bubble that can still be seen and clicked, and the heaviest Holding's. */
 export const MIN_RADIUS = 6
 export const MAX_RADIUS = 26
@@ -169,8 +167,8 @@ export interface MapLayout<R extends GradeMapRow = GradeMapRow> {
   y: ScaleLinear<number, number>
   /** Heaviest first: drawn in this order, light Holdings end up on top. */
   points: MapPoint<R>[]
-  /** Holdings without a value on an axis, and why. */
-  missing: { row: R; reasons: string[] }[]
+  /** Holdings without a value on an axis, and which axes. */
+  missing: { row: R; axes: MapAxis[] }[]
 }
 
 /** Area proportional to Weight, between the two radii. */
@@ -204,7 +202,7 @@ export function layoutMap<R extends GradeMapRow>(
     const vx = xAxis.value(row)
     const vy = yAxis.value(row)
     if (vx !== null && vy !== null) placed.push({ row, vx, vy })
-    else missing.push({ row, reasons: [vx === null ? xAxis.missing : '', vy === null ? yAxis.missing : ''].filter(Boolean) })
+    else missing.push({ row, axes: [...(vx === null ? [xAxis] : []), ...(vy === null ? [yAxis] : [])] })
   }
   const domain = (axis: MapAxis, values: number[]) => axis.domain ?? fitDomain(values, axis.signed ?? false)
   const x = scaleLinear().domain(domain(xAxis, placed.map((p) => p.vx))).range([PLOT.left, PLOT.right])

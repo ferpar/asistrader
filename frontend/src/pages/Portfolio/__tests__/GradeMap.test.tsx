@@ -84,6 +84,11 @@ describe('Grade Map layout', () => {
     expect(fitDomain([-0.2, 0.3], true)[1]).toBeGreaterThan(0.3)
   })
 
+  it('finds outliers among a handful of Holdings, and more than one', () => {
+    expect(fitDomain([0.1, 0.12, 0.15, 5], true)[1]).toBeLessThan(0.3)
+    expect(fitDomain([0.1, 0.15, 0.2, 0.25, 4, 5], true)[1]).toBeLessThan(0.5)
+  })
+
   it('copes with no values, or all of them 0', () => {
     expect(fitDomain([], true)).toEqual([-0.1, 0.1])
     expect(fitDomain([0, 0], false)).toEqual([0, 1])
@@ -98,11 +103,11 @@ describe('Grade Map layout', () => {
     expect(at(rows, 'T4').pinY).toBeNull()
   })
 
-  it('says why a Holding has no place, and never drops one', () => {
+  it('says where a Holding lacks a value, and never drops one', () => {
     const { points, missing } = layoutMap([row('A'), row('NEW', { xirr: null, vigor: null })], VIGOR, mapAxis('xirr'), 0.1)
     expect(points.map((p) => p.ticker)).toEqual(['A'])
     expect(missing[0].row.holding.ticker).toBe('NEW')
-    expect(missing[0].reasons).toHaveLength(2)
+    expect(missing[0].axes.map((a) => a.key)).toEqual(['vigor', 'xirr'])
   })
 
   it('keeps the heaviest Holding’s label when labels collide', () => {
@@ -121,6 +126,7 @@ function renderMap(rows: GradeMapRow[], props: Partial<Parameters<typeof GradeMa
       allRows={rows}
       threshold={resolveVigorThreshold(fixed(margin), [])}
       labels={LABELS}
+      measureGap={() => 'no market data'}
       onSelect={onSelect}
       {...props}
     />,
@@ -207,6 +213,35 @@ describe('GradeMap', () => {
     renderMap([...rows, row('MOON', { gain: 4 }), row('NEW', { vigor: null })])
     expect(screen.getByText(/Off the scale/).textContent).toContain('MOON ▲ 400.00%')
     expect(screen.getByText(/Not on the map/).textContent).toContain('NEW (no Vigor: not scored)')
+  })
+
+  it('lists what is missing while other measures load, with the row’s reason for a radar measure', () => {
+    renderMap([row('AAA'), row('NEW', { xirr: null })], { loading: true })
+    fireEvent.change(up(), { target: { value: 'xirr' } })
+    expect(screen.getByText(/Not on the map/).textContent).toContain('NEW (no XIRR: under 30 days old')
+    fireEvent.change(up(), { target: { value: 'rsi' } })
+    expect(screen.getByText(/Not on the map/).textContent).toContain('AAA (no RSI: no market data)')
+  })
+
+  it('keeps an open tooltip up to date, and the focused one once the pointer leaves', () => {
+    const view = renderMap([row('AAA'), row('BBB', { gain: 0.3 })])
+    fireEvent.focus(bubble('AAA'))
+    fireEvent.mouseEnter(bubble('BBB'))
+    expect(screen.getByRole('tooltip').textContent).toContain('BBB')
+    fireEvent.mouseLeave(bubble('BBB'))
+    expect(screen.getByRole('tooltip').textContent).toContain('Grade A')
+    const updated = [row('AAA', { conviction: -1 })]
+    view.rerender(
+      <GradeMap
+        rows={updated}
+        allRows={updated}
+        threshold={resolveVigorThreshold(fixed(), [])}
+        labels={LABELS}
+        measureGap={() => ''}
+        onSelect={() => {}}
+      />,
+    )
+    expect(screen.getByRole('tooltip').textContent).toContain('Grade B')
   })
 
   it('counts the Holdings the filters leave', () => {

@@ -546,6 +546,7 @@ export const HoldingsTable = observer(function HoldingsTable({
       threshold={threshold}
       labels={GRADE_LABELS}
       loading={loading || vigorLoading || convictionsLoading}
+      measureGap={emptyTitle}
       onSelect={pickHolding}
     />
     <TableToolbar label="Holdings table options">
