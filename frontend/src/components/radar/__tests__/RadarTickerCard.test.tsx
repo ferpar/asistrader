@@ -1,9 +1,32 @@
-import { describe, it, expect, vi } from 'vitest'
+import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest'
 import { render, screen, within } from '@testing-library/react'
 import { RadarTickerCard } from '../RadarTickerCard'
 import { buildTickerIndicators } from '../../../domain/radar/indicatorBuild'
 
 describe('RadarTickerCard', () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-23T12:00:00Z') })
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it('highlights the date of a stale Last Close', () => {
+    vi.setSystemTime(new Date('2026-12-30T12:00:00Z'))
+    render(
+      <RadarTickerCard
+        indicators={buildTickerIndicators('AAA', [{ date: '2026-12-24', close: 100 }], null)}
+        ticker={null}
+        trades={[]}
+        liveMetrics={{}}
+        isFavorite={false}
+        onToggleFavorite={vi.fn()}
+        onNewTrade={vi.fn()}
+      />,
+    )
+    expect(screen.getByTitle(/Stale Last Close/).querySelector('[data-stale]')).toHaveTextContent('close 24 Dec')
+  })
+
   it('shows the Last Close labelled with its date', () => {
     const indicators = buildTickerIndicators(
       'AAA',
@@ -29,6 +52,7 @@ describe('RadarTickerCard', () => {
     const lastClose = screen.getByTitle(/Last Close/)
     expect(lastClose).toHaveTextContent('101.5')
     expect(lastClose).toHaveTextContent(/close 22 Dec/)
+    expect(lastClose.querySelector('[data-stale]')).toBeNull()
     // Two closes: no year to score.
     expect(within(screen.getByTestId('clean-momentum')).getByTitle('Needs a year of adjusted closes')).toHaveTextContent('-')
   })

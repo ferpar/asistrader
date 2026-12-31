@@ -1,3 +1,10 @@
 .date {
   font-size: 0.85em;
 }
+
+/* No newer close for three weekdays or more (`isCloseStale`). */
+.stale {
+  color: var(--color-warning-dark);
+  font-weight: 600;
+  cursor: help;
+}

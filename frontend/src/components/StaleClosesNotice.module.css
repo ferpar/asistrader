@@ -1,0 +1,7 @@
+.notice {
+  margin: 0.75rem 0;
+  padding: 0.6rem 0.8rem;
+  border-left: 3px solid var(--color-warning);
+  border-radius: 4px;
+  background: var(--color-warning-light);
+}

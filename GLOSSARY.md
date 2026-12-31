@@ -225,7 +225,7 @@ An instrument's latest price, possibly taken mid-session, always shown with the 
 _Avoid_: Live price, current price
 
 **Last Close**:
-The close of an instrument's latest finished session, always shown with its date. What Radar and Portfolios are measured at.
+The close of an instrument's latest finished session, always shown with its date. What Radar and Portfolios are measured at. Stale once three weekdays that should have a newer close have none.
 _Avoid_: Current price, latest quote
 
 **Conviction**:

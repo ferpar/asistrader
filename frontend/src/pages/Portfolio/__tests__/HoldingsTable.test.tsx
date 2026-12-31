@@ -115,6 +115,14 @@ describe('HoldingsTable Lot breakdown', () => {
   // The dock toggles are saved in localStorage; start each test from the defaults.
   beforeEach(() => localStorage.clear())
 
+  it("shows the date of each Holding's close, highlighted once it's stale", () => {
+    renderTable()
+    // Priced at a close of February 2024.
+    const date = within(rowOf('SPY')).getByTitle('Stale: no newer price stored since 2024-02-05')
+    expect(date).toHaveTextContent('5 Feb 2024')
+    expect(date).toHaveAttribute('data-stale', 'true')
+  })
+
   it('only offers to expand a Holding with two or more Lots', () => {
     renderTable()
 
