@@ -121,7 +121,7 @@ export const PortfolioDetailPage = observer(function PortfolioDetailPage({
 
       {summary && (
         <StaleClosesNotice
-          closes={staleCloses(summary.holdings.map((h) => h.lastPriceDate), new Date())}
+          closes={staleCloses(summary.holdings.map((h) => ({ symbol: h.ticker, date: h.lastPriceDate })), new Date())}
           subject="Holdings"
         />
       )}

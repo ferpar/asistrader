@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { parseDateOnly } from '../../../utils/dateOnly'
-import { isCloseStale, mostlyStaleCloses, staleCloses } from '../staleClose'
+import { isCloseStale, isMostlyStale, staleCloses } from '../staleClose'
 
 // December 2026: Wed 23, Thu 24, Fri 25, Mon 28, Tue 29, Wed 30.
 const close = (date: string) => parseDateOnly(date)
@@ -36,25 +36,24 @@ describe('isCloseStale', () => {
 
 describe('staleCloses', () => {
   const now = utc('2026-12-30T12:00')
+  const of = (symbol: string, date: string) => ({ symbol, date: close(date) })
 
   it('is null when every close is fresh, or there are none', () => {
-    expect(staleCloses([close('2026-12-29')], now)).toBeNull()
+    expect(staleCloses([of('AAA', '2026-12-29')], now)).toBeNull()
     expect(staleCloses([], now)).toBeNull()
   })
 
-  it('counts the stale ones and gives the newest of them', () => {
-    const dates = [close('2026-12-23'), close('2026-12-29'), close('2026-12-24')]
-    expect(staleCloses(dates, now)).toEqual({ stale: 2, total: 3, newest: close('2026-12-24') })
+  it('identifies the stale ones, most recent first', () => {
+    const closes = [of('OLD', '2026-12-23'), of('FRESH', '2026-12-29'), of('NEWER', '2026-12-24')]
+    expect(staleCloses(closes, now)).toEqual({
+      stale: [of('NEWER', '2026-12-24'), of('OLD', '2026-12-23')],
+      total: 3,
+    })
   })
-})
 
-describe('mostlyStaleCloses', () => {
-  const now = utc('2026-12-30T12:00')
-  const old = close('2026-12-24')
-  const fresh = close('2026-12-29')
-
-  it('ignores a few stopped instruments, and reports half or more', () => {
-    expect(mostlyStaleCloses([old, fresh, fresh], now)).toBeNull()
-    expect(mostlyStaleCloses([old, fresh], now)?.stale).toBe(1)
+  it('is mostly stale from half of them', () => {
+    const [a, b, c] = [of('A', '2026-12-24'), of('B', '2026-12-29'), of('C', '2026-12-29')]
+    expect(isMostlyStale(staleCloses([a, b, c], now)!)).toBe(false)
+    expect(isMostlyStale(staleCloses([a, b], now)!)).toBe(true)
   })
 })

@@ -36,28 +36,29 @@ export function isCloseStale(closeDate: Date, now: Date): boolean {
   return weekdaysThrough(expected) - weekdaysThrough(dayNumber(closeDate)) >= STALE_AFTER_WEEKDAYS
 }
 
+/** An instrument and the date of its Last Close. */
+export interface InstrumentClose {
+  symbol: string
+  date: Date
+}
+
 export interface StaleCloses {
-  /** How many of the closes are stale, of how many. */
-  stale: number
+  /** The instruments whose close is stale, most recent first. */
+  stale: InstrumentClose[]
+  /** How many instruments were looked at. */
   total: number
-  /** The newest of the stale ones. */
-  newest: Date
 }
 
-/** What to say about a group of Last Closes; null when none is stale. */
-export function staleCloses(closeDates: readonly Date[], now: Date): StaleCloses | null {
-  const stale = closeDates.filter((d) => isCloseStale(d, now))
-  if (stale.length === 0) return null
-  return {
-    stale: stale.length,
-    total: closeDates.length,
-    newest: stale.reduce((a, b) => (b.getTime() > a.getTime() ? b : a)),
-  }
+/** The stale ones among a group of Last Closes; null when none is. */
+export function staleCloses(closes: readonly InstrumentClose[], now: Date): StaleCloses | null {
+  const stale = closes
+    .filter((c) => isCloseStale(c.date, now))
+    .sort((a, b) => b.date.getTime() - a.date.getTime() || a.symbol.localeCompare(b.symbol))
+  return stale.length === 0 ? null : { stale, total: closes.length }
 }
 
-/** `staleCloses` for a whole universe: null unless at least half are stale, so
- *  a few instruments that stopped trading don't look like a failing update. */
-export function mostlyStaleCloses(closeDates: readonly Date[], now: Date): StaleCloses | null {
-  const closes = staleCloses(closeDates, now)
-  return closes && closes.stale * 2 >= closes.total ? closes : null
+/** Whether at least half are stale: a failing update rather than a few
+ *  instruments that stopped trading. */
+export function isMostlyStale({ stale, total }: StaleCloses): boolean {
+  return stale.length * 2 >= total
 }
