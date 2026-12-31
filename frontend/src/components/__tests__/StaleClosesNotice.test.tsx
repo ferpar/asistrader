@@ -25,8 +25,13 @@ describe('StaleClosesNotice', () => {
   it('names the stale ones when they are a few, without blaming the update', () => {
     notice('2026-12-29', '2026-12-24', '2026-12-29', '2026-12-23', '2026-12-29')
     const text = screen.getByRole('status')
-    expect(text).toHaveTextContent('2 of 5 Holdings have an out-of-date price: T1 (no close since 24 Dec), T3 (no close since 23 Dec).')
+    expect(text).toHaveTextContent('2 of 5 Holdings have an out-of-date price: T1 (last price 24 Dec), T3 (last price 23 Dec).')
     expect(text).not.toHaveTextContent(/nightly/)
+  })
+
+  it('reads right for a single one', () => {
+    notice('2026-12-24')
+    expect(screen.getByRole('status')).toHaveTextContent(/1 of 1 Holdings has no close newer than 24 Dec/)
   })
 
   it('shows nothing while closes are fresh', () => {

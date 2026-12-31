@@ -621,7 +621,8 @@ export const HoldingsTable = observer(function HoldingsTable({
   )
 })
 
-/** The date of the close a Holding is priced at, highlighted when it's stale. */
+/** The date of the price a Holding is valued at (its Last Close, or its latest
+ *  Transaction's price without one), highlighted when it's stale. */
 function PriceDate({ date }: { date: Date }) {
   const stale = isCloseStale(date, new Date())
   return (
@@ -629,8 +630,8 @@ function PriceDate({ date }: { date: Date }) {
       className={`${styles.priceDate} ${stale ? styles.staleDate : ''}`}
       title={
         stale
-          ? `Stale: no close stored since ${fmtDate(date)}`
-          : `Priced at the close of ${fmtDate(date)}`
+          ? `Stale: no newer price stored since ${fmtDate(date)}`
+          : `Priced as of ${fmtDate(date)}`
       }
       data-stale={stale || undefined}
     >
