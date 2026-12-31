@@ -202,6 +202,14 @@
   white-space: nowrap;
 }
 
+.tooltipBelow {
+  transform: translate(-50%, 28px);
+}
+
+.tooltipNote {
+  margin-bottom: 3px;
+}
+
 .tooltipTitle {
   font-weight: 600;
   margin-bottom: 3px;

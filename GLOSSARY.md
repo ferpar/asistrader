@@ -142,6 +142,10 @@ _Avoid_: Rating (Conviction is the user's rating), score
 **Vigor Threshold**:
 The Vigor a Grade compares against: 50, or the average Vigor of a Portfolio's Holdings (or a Basket's members), widened by a margin into a neutral band. Set by each user per Portfolio and per Basket.
 
+**Grade Map**:
+The view of a Portfolio's Holdings placed by two chosen measures, by default the Vigor and Unrealized Gain their Grade reads, each sized by its share of the Portfolio Value and marked with its Grade.
+_Avoid_: Bubble chart, holdings graph
+
 **BCR (Basket Chronological Reappraisal)**:
 The day-by-day ranking of Baskets and Benchmarks by Vigor over time.
 

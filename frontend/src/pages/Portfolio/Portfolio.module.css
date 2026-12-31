@@ -414,6 +414,11 @@
   background-color: var(--color-table-row-hover);
 }
 
+/* The Holding just picked on the Grade Map. */
+.table tbody tr.pickedRow td,
+.table tbody tr.pickedRow td.pinned {
+  background-color: color-mix(in srgb, var(--color-info) 22%, var(--color-bg));
+}
 
 /* Lot breakdown: a chevron before the ticker of a Holding with two or more
  * Lots expands one sub-row per Lot beneath it, in the Holding's columns. */

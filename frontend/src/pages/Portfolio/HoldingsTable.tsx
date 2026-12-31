@@ -1,4 +1,4 @@
-import { Fragment, useMemo, useState } from 'react'
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import { observer } from '@legendapp/state/react'
 import {
   useConvictionStore,
@@ -21,9 +21,9 @@ import { MeasureCells, MeasureHeaders } from '../../components/table/MeasureCell
 import { VigorCell, VigorHeader } from '../../components/table/VigorCell'
 import { VIGOR_KEY, VIGOR_LABEL, vigorField, vigorScore } from '../../components/table/vigorColumn'
 import { ConvictionCell } from '../../components/table/ConvictionCell'
-import { GradeCell, type GradeLabels } from '../../components/table/GradeCell'
+import { GradeCell } from '../../components/table/GradeCell'
 import { GradeHeader, type GradeSetting } from '../../components/table/GradeHeader'
-import { GRADE_KEY, GRADE_LABEL, gradeChoiceField } from '../../components/table/gradeColumn'
+import { GRADE_KEY, GRADE_LABEL, gradeChoiceField, type GradeLabels } from '../../components/table/gradeColumn'
 import { gradeCounts, gradeOf, gradeSortValue, resolveVigorThreshold } from '../../domain/grade/grade'
 import { DEFAULT_VIGOR_THRESHOLD, type Grade } from '../../domain/grade/types'
 import { TargetPaceCell } from '../../components/table/TargetPaceCell'
@@ -75,6 +75,7 @@ import { targetPaceSortValue, type TargetPace } from '../../domain/targetPace/ta
 import { holdingTargetPace } from '../../domain/targetPace/holdingYear'
 import { localTodayIso } from '../../utils/dateOnly'
 import { fmtDate, fmtOptionalPct, fmtPrice, fmtUnits } from './format'
+import { GradeMap } from './GradeMap'
 import { HoldingBasketLinks } from './HoldingBasketLinks'
 import styles from './Portfolio.module.css'
 
@@ -139,6 +140,9 @@ interface Row {
 const GRADE_LABELS: GradeLabels = { returnLabel: 'Unrealized Gain', averageOf: 'Holdings’' }
 
 const OVERRIDE_CHOICES: AssetClassChoice[] = ['domestic_stock', 'international_stock', 'etf']
+
+/** How long a Holding picked on the Grade Map stays highlighted in the table. */
+const HIGHLIGHT_MS = 4000
 
 const fmtDays = (v: number | null) => (v === null ? '—' : v.toFixed(0))
 
@@ -263,6 +267,8 @@ function paceTitle(row: Row): string {
  * Market) narrows the Holdings within each group (a group with none left is
  * hidden); the subtotals stay whole-group Portfolio figures, and the group
  * label reads "N of M Holdings" while filtering.
+ * The Grade Map above the table shows the same Holdings, filters included;
+ * picking one there scrolls to its row and highlights it for a moment.
  */
 export const HoldingsTable = observer(function HoldingsTable({
   holdings,
@@ -355,6 +361,19 @@ export const HoldingsTable = observer(function HoldingsTable({
   // Docked group rows stick just under the docked header.
   const { boxRef, headRef } = useDockedHeaderHeight()
 
+  const rowRefs = useRef(new Map<string, HTMLTableRowElement>())
+  // An object, so picking the same Holding again restarts its highlight.
+  const [picked, setPicked] = useState<{ ticker: string } | null>(null)
+  useEffect(() => {
+    if (!picked) return
+    const timer = setTimeout(() => setPicked(null), HIGHLIGHT_MS)
+    return () => clearTimeout(timer)
+  }, [picked])
+  const pickHolding = (ticker: string) => {
+    setPicked({ ticker })
+    rowRefs.current.get(ticker)?.scrollIntoView?.({ behavior: 'smooth', block: 'center', inline: 'nearest' })
+  }
+
   const changeOverride = async (symbol: string, value: string) => {
     setSaving(symbol)
     try {
@@ -375,7 +394,13 @@ export const HoldingsTable = observer(function HoldingsTable({
     const open = expandable && expanded.has(h.ticker)
     return (
       <Fragment key={h.ticker}>
-      <tr>
+      <tr
+        ref={(el) => {
+          if (el) rowRefs.current.set(h.ticker, el)
+          else rowRefs.current.delete(h.ticker)
+        }}
+        className={picked?.ticker === h.ticker ? styles.pickedRow : undefined}
+      >
         <td className={pin('pinnedTicker')}>
           {expandable && (
             <button
@@ -515,6 +540,15 @@ export const HoldingsTable = observer(function HoldingsTable({
 
   return (
     <>
+    <GradeMap
+      rows={filter.matching}
+      allRows={rows}
+      threshold={threshold}
+      labels={GRADE_LABELS}
+      loading={loading || vigorLoading || convictionsLoading}
+      measureGap={emptyTitle}
+      onSelect={pickHolding}
+    />
     <TableToolbar label="Holdings table options">
       <FilterBar state={filter} total={rows.length} searchLabel={INSTRUMENT_SEARCH_LABEL} />
       <SortBar sort={sort} labels={SORT_LABELS} />
